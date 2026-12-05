@@ -1,0 +1,39 @@
+name: mood_weather_app
+description: "Mood Weather App - your mood becomes the weather on screen."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # Material Design library (moved out of flutter/material.dart in 3.50).
+  material_ui: ^1.1.0
+
+  # Networking (live weather, Phase 3).
+  http: ^1.2.0
+  # Device location for the live weather city (Phase 3).
+  geolocator: ^13.0.0
+  # Tilt / motion for the leaf and rain effects (Phase 4).
+  sensors_plus: ^6.0.0
+  # Share the mood card (Phase 4).
+  share_plus: ^10.0.0
+  # Render the share card to an image (Phase 4).
+  screenshot: ^3.0.0
+  # Local storage for the daily mood log (Phase 5).
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  # UI transitions only — the liquid weather itself is CustomPainter
+  # + AnimationController (Phase 2).
+  flutter_animate: ^4.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
