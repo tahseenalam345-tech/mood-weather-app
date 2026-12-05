@@ -10,9 +10,9 @@ void main() {
 /// Root of the Mood Weather App.
 ///
 /// Phase 1: home screen + mood system. Phase 2: animated weather.
-/// Phase 3: live Open-Meteo weather + quote polish. Later phases add
-/// interactions (Phase 4), mood log + weekly report (Phase 5) and
-/// polish + APK (Phase 6).
+/// Phase 3: live Open-Meteo weather + quote polish. Phase 4:
+/// interactions (tap ripple, tilt, share card). Later phases add mood
+/// log + weekly report (Phase 5) and polish + APK (Phase 6).
 class MoodWeatherApp extends StatelessWidget {
   const MoodWeatherApp({super.key, this.weatherService});
 

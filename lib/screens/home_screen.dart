@@ -10,9 +10,10 @@ import '../widgets/hero_weather.dart';
 import '../widgets/liquid_background.dart';
 import '../widgets/mood_orb.dart';
 import '../widgets/placeholder_card.dart';
+import '../widgets/share_card.dart';
 import '../widgets/weather_chip.dart';
 
-/// Home screen — Phase 3.
+/// Home screen — Phase 4.
 ///
 /// Title, live Open-Meteo weather chip (device location when granted,
 /// otherwise the default city Kharian), one quote line, and the 6-orb
@@ -20,8 +21,10 @@ import '../widgets/weather_chip.dart';
 /// (~900 ms) and cross-fades the animated weather painted behind the
 /// content. The chip shows a LIVE badge only for real API data; when
 /// the API cannot be reached it says so instead of faking numbers.
-/// Mood log, weekly report and share are honest placeholders until
-/// Phases 4–5.
+/// Tapping the open sky spawns a mood ripple and tilting the phone
+/// drifts the weather particles; the share button renders a mood card
+/// to PNG and opens the share sheet. Mood log and weekly report are
+/// honest placeholders until Phase 5.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.weatherService});
 
@@ -142,6 +145,31 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Renders the mood card to PNG and opens the platform share sheet.
+  /// On failure (no share target, capture error) the user gets an
+  /// honest message instead of a silent nothing.
+  Future<void> _shareMoodCard() async {
+    final MoodTheme theme = MoodTheme.byMood[_selected]!;
+    final String quote = moodQuotes[_selected]![_quoteIndex];
+    try {
+      await shareMoodCard(
+        card: ShareCard(
+          mood: _selected,
+          theme: theme,
+          quote: quote,
+          snapshot: _snapshot,
+        ),
+        context: context,
+        shareText: 'My mood today: ${_selected.labelRoman} — "$quote"',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not share the card ($e).')),
+      );
+    }
+  }
+
   void _openCitySearch() {
     showModalBottomSheet<void>(
       context: context,
@@ -249,6 +277,15 @@ class _HomeScreenState extends State<HomeScreen> {
                     fontSize: 12,
                   ),
                 ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Tap the sky for a ripple · Tilt your phone to stir the weather',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(0xB3FFFFFF),
+                    fontSize: 12,
+                  ),
+                ),
                 const SizedBox(height: 20),
                 const Text(
                   'HOW ARE YOU FEELING TODAY?',
@@ -300,16 +337,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   message: 'Your weekly mood report arrives in Phase 5.',
                 ),
                 const SizedBox(height: 16),
-                // Share button (Phase 4).
+                // Share button (Phase 4): renders the mood card to PNG
+                // and opens the platform share sheet.
                 _ShareButton(
                   theme: theme,
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Share card arrives in Phase 4.'),
-                      ),
-                    );
-                  },
+                  onTap: _shareMoodCard,
                 ),
                 const SizedBox(height: 24),
               ],
@@ -355,7 +387,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Glossy share pill. Tapping it shows a placeholder note until Phase 4.
+/// Glossy share pill. Tapping it renders the mood card to PNG and
+/// opens the platform share sheet.
 class _ShareButton extends StatelessWidget {
   const _ShareButton({required this.theme, required this.onTap});
 

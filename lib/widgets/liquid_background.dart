@@ -9,6 +9,9 @@ import 'weather_canvas.dart';
 /// through AnimatedContainer decoration interpolation. The animated
 /// weather (rain, sun, stars, …) is painted by [WeatherCanvas] between
 /// the blobs and the content, and cross-fades on the same 900 ms beat.
+/// The canvas also handles taps on the open sky (Phase 4 ripples);
+/// interactive content above hit-tests first, so buttons, orbs and the
+/// quote keep working exactly as before.
 class LiquidBackground extends StatelessWidget {
   const LiquidBackground({
     super.key,
@@ -52,12 +55,11 @@ class LiquidBackground extends StatelessWidget {
             left: -100,
             child: _Blob(size: 380, color: theme.blobTwo),
           ),
-          // Animated weather particles; ignores gestures so the
-          // content above stays fully interactive.
+          // Animated weather particles; taps on the open sky spawn a
+          // ripple (Phase 4), while the content above stays fully
+          // interactive — it hit-tests first.
           Positioned.fill(
-            child: IgnorePointer(
-              child: WeatherCanvas(mood: mood, theme: theme),
-            ),
+            child: WeatherCanvas(mood: mood, theme: theme),
           ),
           child,
         ],

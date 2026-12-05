@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mood_weather_app/main.dart';
 import 'package:mood_weather_app/services/weather_service.dart';
 
+import 'test_helpers.dart';
+
 /// Fixed live snapshot so widget tests never touch geolocator or the
 /// network.
 class _FakeWeatherService extends WeatherService {
@@ -20,6 +22,8 @@ class _FakeWeatherService extends WeatherService {
 }
 
 void main() {
+  setUpAll(mockSensorsMethodChannel);
+
   testWidgets('Home screen shows title and all six moods',
       (tester) async {
     await tester.pumpWidget(

@@ -34,6 +34,9 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Mocking platform interfaces in tests (fake SharePlatform).
+  plugin_platform_interface: ^2.1.8
+  share_plus_platform_interface: ^5.0.2
 
 flutter:
   uses-material-design: true

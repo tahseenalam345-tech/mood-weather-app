@@ -9,6 +9,8 @@ import 'package:mood_weather_app/services/weather_service.dart';
 import 'package:mood_weather_app/theme/mood_theme.dart';
 import 'package:mood_weather_app/widgets/weather_canvas.dart';
 
+import 'test_helpers.dart';
+
 /// Fixed live snapshot so widget tests never touch geolocator or the
 /// network.
 class _FakeWeatherService extends WeatherService {
@@ -26,6 +28,8 @@ class _FakeWeatherService extends WeatherService {
 }
 
 void main() {
+  setUpAll(mockSensorsMethodChannel);
+
   test('MoodTheme.lerp blends themes at the midpoint', () {
     final MoodTheme a = MoodTheme.byMood[Mood.khush]!;
     final MoodTheme b = MoodTheme.byMood[Mood.udaas]!;
@@ -49,6 +53,41 @@ void main() {
       painter.paint(Canvas(recorder), const Size(390, 844));
       final ui.Picture picture = recorder.endRecording();
       picture.dispose();
+    }
+  });
+
+  test('WeatherPainter paints ripples and tilt without throwing', () {
+    for (final Mood mood in Mood.values) {
+      // At several loop times, including just after the wrap where
+      // the late-born ripple is still alive.
+      for (final double time in <double>[0.25, 0.26, 0.001]) {
+        final WeatherPainter painter = WeatherPainter(
+          fromMood: mood,
+          toMood: mood,
+          morph: 1.0,
+          time: time,
+          theme: MoodTheme.byMood[mood]!,
+          ripples: <Ripple>[
+            Ripple(
+              position: const Offset(0.5, 0.5),
+              birth: 14.0,
+              mood: mood,
+              seed: 0,
+            ),
+            // Ripple born just before the 60 s loop wraps.
+            Ripple(
+              position: const Offset(0.2, 0.8),
+              birth: 59.9,
+              mood: mood,
+              seed: 1,
+            ),
+          ],
+          tilt: const Offset(0.5, -0.3),
+        );
+        final ui.PictureRecorder recorder = ui.PictureRecorder();
+        painter.paint(Canvas(recorder), const Size(390, 844));
+        recorder.endRecording().dispose();
+      }
     }
   });
 

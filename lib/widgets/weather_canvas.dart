@@ -1,10 +1,41 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import '../models/mood.dart';
 import '../theme/mood_theme.dart';
+
+/// One tap ripple: a short-lived burst drawn at [position] (0..1
+/// fractions of the canvas) in the style of [mood].
+///
+/// [birth] is the loop time in seconds (0..60) when the tap landed;
+/// [Ripple.progress] wraps it across the 60 s loop boundary.
+class Ripple {
+  const Ripple({
+    required this.position,
+    required this.birth,
+    required this.mood,
+    required this.seed,
+  });
+
+  /// Ripple lifetime in seconds.
+  static const double lifetime = 1.4;
+
+  /// 0..1 progress of a ripple born at [birth] at loop time [seconds];
+  /// >= 1.0 once it has faded out.
+  static double progress(double birth, double seconds) {
+    return ((seconds - birth) % 60.0) / lifetime;
+  }
+
+  final Offset position;
+  final double birth;
+  final Mood mood;
+  final int seed;
+}
 
 /// Full-screen animated weather layer, painted between the liquid
 /// gradient blobs and the home content.
@@ -14,6 +45,12 @@ import '../theme/mood_theme.dart';
 /// systems when the mood changes, so the weather morphs instead of
 /// snapping. Colours come from the lerped [MoodTheme], so particles
 /// tint along with the gradient.
+///
+/// Phase 4: taps on the open sky spawn a ripple in the current mood's
+/// style, and the device accelerometer drifts the particles slightly
+/// (leaves, rain, embers, stars). Both degrade gracefully: no sensor
+/// means zero tilt, and taps on interactive content above never spawn
+/// ripples because that content wins the gesture arena first.
 ///
 /// Performance: particle positions are precomputed once per mood from
 /// fixed seeds and derived from the loop time — nothing is allocated
@@ -42,6 +79,15 @@ class _WeatherCanvasState extends State<WeatherCanvas>
   late MoodTheme _fromTheme;
   late MoodTheme _toTheme;
 
+  /// Active tap ripples. Pruned once they fade out (~1.4 s each).
+  List<Ripple> _ripples = <Ripple>[];
+
+  /// Latest device tilt, -1..1 on each axis (0 = upright). Stays zero
+  /// when the device has no accelerometer (web/desktop), so particles
+  /// behave exactly as before.
+  Offset _tilt = Offset.zero;
+  StreamSubscription<AccelerometerEvent>? _tiltSub;
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +103,68 @@ class _WeatherCanvasState extends State<WeatherCanvas>
     _toMood = widget.mood;
     _fromTheme = widget.theme;
     _toTheme = widget.theme;
+    _startTilt();
+  }
+
+  /// Subscribes to the accelerometer for the tilt drift. Any failure —
+  /// no sensor, missing plugin, stream error — leaves [_tilt] at zero
+  /// and the particles behave as before.
+  ///
+  /// Phones only: on web/desktop the sensors method channel has no
+  /// implementation, and its fire-and-forget sampling-period call
+  /// would surface as an unhandled MissingPluginException that no
+  /// try/catch or stream onError can reach. Those platforms simply
+  /// get no tilt, which is the graceful fallback.
+  void _startTilt() {
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    try {
+      _tiltSub = accelerometerEventStream().listen(
+        (AccelerometerEvent event) {
+          // No setState: the 60 s loop controller rebuilds every frame
+          // anyway, so the new tilt is picked up on the next frame.
+          // x: tilting right drifts particles right; z: tilting the
+          // top away drifts them down the screen.
+          _tilt = Offset(
+            (event.x / 9.81).clamp(-1.0, 1.0),
+            (event.z / 9.81).clamp(-1.0, 1.0),
+          );
+        },
+        onError: (_) {
+          _tiltSub = null;
+        },
+        cancelOnError: true,
+      );
+    } catch (_) {
+      _tiltSub = null;
+    }
+  }
+
+  /// A tap on the open sky spawns a ripple in the current mood's
+  /// style. Taps on interactive content above (orbs, buttons, quote)
+  /// win the gesture arena first, so they never spawn ripples.
+  void _onTapDown(TapDownDetails details) {
+    final RenderBox? box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final Offset local = box.globalToLocal(details.globalPosition);
+    final Offset fraction = Offset(
+      (local.dx / box.size.width).clamp(0.0, 1.0),
+      (local.dy / box.size.height).clamp(0.0, 1.0),
+    );
+    setState(() {
+      _ripples.add(Ripple(
+        position: fraction,
+        birth: _loop.value * 60.0,
+        mood: widget.mood,
+        seed: _ripples.length,
+      ));
+      // Cap the list so frantic tapping can't grow it unboundedly.
+      if (_ripples.length > 32) {
+        _ripples.removeRange(0, _ripples.length - 32);
+      }
+    });
   }
 
   @override
@@ -76,6 +184,7 @@ class _WeatherCanvasState extends State<WeatherCanvas>
 
   @override
   void dispose() {
+    _tiltSub?.cancel();
     _loop.dispose();
     _morph.dispose();
     super.dispose();
@@ -83,21 +192,43 @@ class _WeatherCanvasState extends State<WeatherCanvas>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([_loop, _morph]),
-      builder: (context, child) {
-        final double eased = Curves.easeInOut.transform(_morph.value);
-        final MoodTheme theme = MoodTheme.lerp(_fromTheme, _toTheme, eased);
-        return CustomPaint(
-          painter: WeatherPainter(
-            fromMood: _fromMood,
-            toMood: _toMood,
-            morph: eased,
-            time: _loop.value,
-            theme: theme,
-          ),
-        );
-      },
+    // The detector sits under the content: interactive widgets above
+    // hit-test first and win their taps, while taps on the open sky
+    // reach this detector and spawn a ripple.
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTapDown: _onTapDown,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_loop, _morph]),
+        builder: (context, child) {
+          final double eased = Curves.easeInOut.transform(_morph.value);
+          final MoodTheme theme = MoodTheme.lerp(_fromTheme, _toTheme, eased);
+          final double seconds = _loop.value * 60.0;
+          final List<Ripple> alive = _ripples
+              .where((Ripple r) => Ripple.progress(r.birth, seconds) < 1.0)
+              .toList();
+          if (alive.length != _ripples.length) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                setState(() {
+                  _ripples = alive;
+                });
+              }
+            });
+          }
+          return CustomPaint(
+            painter: WeatherPainter(
+              fromMood: _fromMood,
+              toMood: _toMood,
+              morph: eased,
+              time: _loop.value,
+              theme: theme,
+              ripples: alive,
+              tilt: _tilt,
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -211,6 +342,8 @@ class WeatherPainter extends CustomPainter {
     required this.morph,
     required this.time,
     required this.theme,
+    this.ripples = const <Ripple>[],
+    this.tilt = Offset.zero,
   });
 
   final Mood fromMood;
@@ -218,6 +351,13 @@ class WeatherPainter extends CustomPainter {
   final double morph;
   final double time;
   final MoodTheme theme;
+
+  /// Live tap ripples, painted above the weather.
+  final List<Ripple> ripples;
+
+  /// Device tilt, -1..1 on each axis (0 = upright). Drifts particles
+  /// slightly; zero on devices without an accelerometer.
+  final Offset tilt;
 
   final Paint _fill = Paint();
   final Paint _stroke = Paint()
@@ -235,6 +375,7 @@ class WeatherPainter extends CustomPainter {
       _paintMood(canvas, size, fromMood, seconds, 1.0 - morph);
       _paintMood(canvas, size, toMood, seconds, morph);
     }
+    _paintRipples(canvas, size, seconds);
   }
 
   @override
@@ -243,7 +384,117 @@ class WeatherPainter extends CustomPainter {
         oldDelegate.toMood != toMood ||
         oldDelegate.morph != morph ||
         oldDelegate.time != time ||
-        oldDelegate.theme != theme;
+        oldDelegate.theme != theme ||
+        oldDelegate.ripples != ripples ||
+        oldDelegate.tilt != tilt;
+  }
+
+  /// Tilt drift as a fraction of the canvas, scaled per particle type.
+  /// Kept small on purpose — a gentle stir, not a storm.
+  double _tiltX(double factor) => tilt.dx * factor;
+  double _tiltY(double factor) => tilt.dy * factor;
+
+  /// Tap ripples, painted above the weather. Each ripple fades out
+  /// over [Ripple.lifetime] seconds; expired ones are pruned by the
+  /// state, so this only ever sees live ripples.
+  void _paintRipples(Canvas canvas, Size size, double seconds) {
+    for (final Ripple ripple in ripples) {
+      final double p = Ripple.progress(ripple.birth, seconds);
+      if (p < 0.0 || p >= 1.0) continue;
+      final Offset center = Offset(
+        ripple.position.dx * size.width,
+        ripple.position.dy * size.height,
+      );
+      _paintRipple(canvas, size, center, ripple, p);
+    }
+  }
+
+  void _paintRipple(
+    Canvas canvas,
+    Size size,
+    Offset center,
+    Ripple ripple,
+    double p,
+  ) {
+    final double fade = 1.0 - p;
+    final double maxR = math.min(size.width, size.height) * 0.22;
+    switch (ripple.mood) {
+      case Mood.khush:
+        // Light pulse: expanding ring + soft glow.
+        _fill.color = theme.orbGlow.withValues(alpha: 0.14 * fade);
+        canvas.drawCircle(center, maxR * (0.25 + 0.55 * p), _fill);
+        _stroke.color = theme.orbGlow.withValues(alpha: 0.6 * fade);
+        _stroke.strokeWidth = 3;
+        canvas.drawCircle(center, maxR * (0.2 + 0.8 * p), _stroke);
+      case Mood.udaas:
+        // Rain rings: three concentric ripples, staggered.
+        _stroke.strokeWidth = 2;
+        for (int i = 0; i < 3; i++) {
+          final double local = (p - i * 0.18).clamp(0.0, 1.0);
+          if (local <= 0.0) continue;
+          _stroke.color =
+              theme.orbGlow.withValues(alpha: 0.5 * (1.0 - local));
+          canvas.drawCircle(center, maxR * (0.15 + 0.85 * local), _stroke);
+        }
+      case Mood.ghussa:
+        // Ember burst: ten sparks flying out from the tap point.
+        for (int i = 0; i < 10; i++) {
+          final double angle =
+              _hash(ripple.seed * 31 + i * 7) * math.pi * 2;
+          final double distance = maxR * (0.1 + 0.9 * p);
+          final Offset pos = center +
+              Offset(math.cos(angle), math.sin(angle)) * distance;
+          _fill.color = theme.orbGlow.withValues(alpha: 0.9 * fade);
+          canvas.drawCircle(pos, 3.0 * (1.0 - p) + 1.0, _fill);
+        }
+      case Mood.thakaHua:
+        // Star sparkle: a four-point star that grows and fades.
+        final double len = maxR * (0.25 + 0.45 * p);
+        _stroke.color = Colors.white.withValues(alpha: 0.9 * fade);
+        _stroke.strokeWidth = 2;
+        canvas.drawLine(
+            center + Offset(-len, 0), center + Offset(len, 0), _stroke);
+        canvas.drawLine(
+            center + Offset(0, -len), center + Offset(0, len), _stroke);
+        _fill.color = Colors.white.withValues(alpha: 0.9 * fade);
+        canvas.drawCircle(center, 3.0, _fill);
+        for (int i = 0; i < 6; i++) {
+          final double angle =
+              _hash(ripple.seed * 17 + i * 3) * math.pi * 2;
+          final Offset pos = center +
+              Offset(math.cos(angle), math.sin(angle)) * maxR * 0.45 * p;
+          _fill.color = Colors.white.withValues(alpha: 0.6 * fade);
+          canvas.drawCircle(pos, 1.6, _fill);
+        }
+      case Mood.pareshan:
+        // Fog puff: soft expanding discs, like the fog banks.
+        final double radius = maxR * (0.3 + 0.7 * p);
+        _fill.color = theme.blobOne.withValues(alpha: 0.05 * fade);
+        canvas.drawCircle(center, radius * 1.35, _fill);
+        _fill.color = theme.blobOne.withValues(alpha: 0.09 * fade);
+        canvas.drawCircle(center, radius, _fill);
+        _fill.color = theme.blobOne.withValues(alpha: 0.12 * fade);
+        canvas.drawCircle(center, radius * 0.7, _fill);
+      case Mood.purSukoon:
+        // Leaf flutter: three small leaves drifting out and up.
+        for (int i = 0; i < 3; i++) {
+          final double angle =
+              _hash(ripple.seed * 13 + i * 5) * math.pi * 2;
+          final Offset pos = center +
+              Offset(math.cos(angle), math.sin(angle)) *
+                  maxR *
+                  (0.2 + 0.8 * p) +
+              Offset(0, -p * 24);
+          final Color leafColor = i.isEven ? theme.orbGlow : theme.orbBase;
+          canvas.save();
+          canvas.translate(pos.dx, pos.dy);
+          canvas.rotate(p * 2.0 + i * 1.1);
+          canvas.scale(14.0, 14.0);
+          _fill.color = leafColor.withValues(alpha: 0.8 * fade);
+          canvas.drawPath(_leafPath, _fill);
+          canvas.restore();
+        }
+    }
   }
 
   void _paintMood(
@@ -287,7 +538,10 @@ class WeatherPainter extends CustomPainter {
     final double w = size.width;
     final double h = size.height;
     final double r = math.min(w, h) * 0.16;
-    final Offset center = Offset(w * 0.72, h * 0.15);
+    final Offset center = Offset(
+      w * (0.72 + _tiltX(0.008)),
+      h * (0.15 + _tiltY(0.008)),
+    );
 
     _glow(canvas, center, r, theme.orbGlow, alpha);
 
@@ -335,12 +589,19 @@ class WeatherPainter extends CustomPainter {
       );
     }
 
-    // Twinkling sparkles.
+    // Twinkling sparkles, drifting a touch with the tilt.
     for (final _Particle p in _sparkles) {
       final double twinkle =
           0.25 + 0.75 * math.sin(seconds * p.speed + p.phase).abs();
       _fill.color = Colors.white.withValues(alpha: 0.7 * twinkle * alpha);
-      canvas.drawCircle(Offset(p.x * w, p.y * h), p.size, _fill);
+      canvas.drawCircle(
+        Offset(
+          (p.x + _tiltX(0.01)) * w,
+          (p.y + _tiltY(0.01)) * h,
+        ),
+        p.size,
+        _fill,
+      );
     }
   }
 
@@ -370,16 +631,16 @@ class WeatherPainter extends CustomPainter {
       _fill,
     );
 
-    // Rain streaks, slightly slanted.
+    // Rain streaks, slightly slanted — the tilt leans them further.
     _stroke.color = theme.orbGlow.withValues(alpha: 0.38 * alpha);
     _stroke.strokeWidth = 1.5;
     for (final _Particle p in _rain) {
-      final double x = _wrap01(p.x + seconds * 0.01) * w;
+      final double x = (_wrap01(p.x + seconds * 0.01) + _tiltX(0.02)) * w;
       final double y = _wrap01(p.y + seconds * p.speed) * h;
       final double len = p.size * h;
       canvas.drawLine(
         Offset(x, y),
-        Offset(x - w * 0.012, y + len),
+        Offset(x - w * 0.012 + tilt.dx * w * 0.012, y + len),
         _stroke,
       );
     }
@@ -414,11 +675,11 @@ class WeatherPainter extends CustomPainter {
     final double w = size.width;
     final double h = size.height;
 
-    // Slow storm clouds across the top third.
+    // Slow storm clouds across the top third, nudged by the tilt.
     for (int i = 0; i < 4; i++) {
       final double drift = math.sin(seconds * 0.04 + i * 1.7) * w * 0.05;
       final Offset center = Offset(
-        w * (0.15 + 0.24 * i) + drift,
+        w * (0.15 + 0.24 * i) + drift + _tiltX(0.02) * w,
         h * (0.05 + 0.05 * (i % 2)),
       );
       _fill.color = theme.blobTwo.withValues(alpha: 0.30 * alpha);
@@ -439,11 +700,13 @@ class WeatherPainter extends CustomPainter {
       canvas.drawLine(Offset(x, y), Offset(x + len, y + 4), _stroke);
     }
 
-    // Rising embers, flickering.
+    // Rising embers, flickering, drifting with the tilt.
     for (final _Particle p in _embers) {
-      final double y = (1.0 - _wrap01(p.y + seconds * p.speed)) * h;
-      final double x =
-          (p.x + math.sin(seconds * 0.9 + p.phase) * 0.02) * w;
+      final double y =
+          (1.0 - _wrap01(p.y + seconds * p.speed)) * h + _tiltY(0.01) * h;
+      final double x = (p.x + math.sin(seconds * 0.9 + p.phase) * 0.02 +
+              _tiltX(0.03)) *
+          w;
       final double flicker =
           0.35 + 0.65 * math.sin(seconds * 3.0 + p.phase).abs();
       _fill.color = theme.orbGlow.withValues(alpha: 0.85 * flicker * alpha);
@@ -457,7 +720,10 @@ class WeatherPainter extends CustomPainter {
     final double w = size.width;
     final double h = size.height;
     final double r = math.min(w, h) * 0.11;
-    final Offset center = Offset(w * 0.72, h * 0.15);
+    final Offset center = Offset(
+      w * (0.72 + _tiltX(0.008)),
+      h * (0.15 + _tiltY(0.008)),
+    );
 
     _glow(canvas, center, r, theme.orbGlow, alpha);
 
@@ -480,12 +746,19 @@ class WeatherPainter extends CustomPainter {
     canvas.drawPath(crescent, _fill);
     _fill.shader = null;
 
-    // Twinkling stars.
+    // Twinkling stars, with a whisper of tilt parallax.
     for (final _Particle p in _stars) {
       final double twinkle =
           0.25 + 0.75 * math.sin(seconds * p.speed + p.phase).abs();
       _fill.color = Colors.white.withValues(alpha: 0.85 * twinkle * alpha);
-      canvas.drawCircle(Offset(p.x * w, p.y * h), p.size, _fill);
+      canvas.drawCircle(
+        Offset(
+          (p.x + _tiltX(0.01)) * w,
+          (p.y + _tiltY(0.01)) * h,
+        ),
+        p.size,
+        _fill,
+      );
     }
 
     // Shooting star.
@@ -529,10 +802,12 @@ class WeatherPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, _fill);
     _fill.shader = null;
 
-    // Fog banks, layered in three discs for a soft edge.
+    // Fog banks, layered in three discs for a soft edge, drifting
+    // with the tilt.
     for (final _Particle p in _fog) {
       final double drift = math.sin(seconds * p.speed * 2 + p.phase) * w * 0.10;
-      final Offset center = Offset(p.x * w + drift, p.y * h);
+      final Offset center =
+          Offset(p.x * w + drift + _tiltX(0.03) * w, p.y * h);
       final double fw = p.size * w;
       final double fh = h * 0.10;
       _fill.color = theme.blobOne.withValues(alpha: 0.05 * alpha);
@@ -576,12 +851,14 @@ class WeatherPainter extends CustomPainter {
       alpha * 0.7,
     );
 
-    // Leaves drifting down, swaying side to side.
+    // Leaves drifting down, swaying side to side — the tilt pushes
+    // them across the screen.
     for (int i = 0; i < _leaves.length; i++) {
       final _Particle p = _leaves[i];
-      final double y = _wrap01(p.y + seconds * p.speed) * h * 1.05 - h * 0.02;
+      final double y =
+          _wrap01(p.y + seconds * p.speed) * h * 1.05 - h * 0.02 + _tiltY(0.02) * h;
       final double x =
-          (p.x + math.sin(seconds * 0.6 + p.phase) * 0.03) * w;
+          (p.x + math.sin(seconds * 0.6 + p.phase) * 0.03 + _tiltX(0.06)) * w;
       final double angle = math.sin(seconds * 0.7 + p.phase) * 0.6;
       final Color leafColor = i.isEven ? theme.orbGlow : theme.orbBase;
       canvas.save();
@@ -593,10 +870,10 @@ class WeatherPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // Tiny pollen dots.
+    // Tiny pollen dots, drifting with the tilt.
     for (int i = 0; i < 8; i++) {
       final _Particle p = _sparkles[i];
-      final double x = _wrap01(p.x + seconds * 0.008) * w;
+      final double x = (_wrap01(p.x + seconds * 0.008) + _tiltX(0.02)) * w;
       final double y = _wrap01(p.y + seconds * 0.01) * h;
       _fill.color = Colors.white.withValues(alpha: 0.35 * alpha);
       canvas.drawCircle(Offset(x, y), 1.5, _fill);
