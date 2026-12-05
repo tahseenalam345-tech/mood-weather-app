@@ -5,16 +5,18 @@ import '../data/quotes.dart';
 import '../models/mood.dart';
 import '../services/weather_service.dart';
 import '../theme/mood_theme.dart';
+import '../widgets/hero_weather.dart';
 import '../widgets/liquid_background.dart';
 import '../widgets/mood_orb.dart';
 import '../widgets/placeholder_card.dart';
 import '../widgets/weather_chip.dart';
 
-/// Home screen — Phase 1.
+/// Home screen — Phase 2.
 ///
 /// Title, live-weather chip (stub placeholder for now), one quote line,
 /// and the 6-orb mood selector. Selecting a mood morphs the whole
-/// liquid background (~900 ms). Mood log, weekly report and share are
+/// liquid background (~900 ms) and cross-fades the animated weather
+/// painted behind the content. Mood log, weekly report and share are
 /// honest placeholders until Phases 4–5.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -57,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LiquidBackground(
+        mood: _selected,
         theme: theme,
         child: SafeArea(
           child: SingleChildScrollView(
@@ -75,9 +78,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ).animate().fadeIn(duration: 500.ms),
                 const SizedBox(height: 18),
-                // Hero liquid orb — Phase 2 turns this into live
-                // weather art (sun, moon, rain drop, …).
-                _HeroOrb(mood: _selected, theme: theme),
+                // Hero weather art — animated per mood (Phase 2):
+                // sun rays, rain, lightning, stars, fog, leaves.
+                HeroWeather(mood: _selected, theme: theme),
                 const SizedBox(height: 16),
                 // Live-weather chip (Phase 1 placeholder).
                 Center(
@@ -194,49 +197,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Large glossy orb at the top of the screen, showing the current mood.
-class _HeroOrb extends StatelessWidget {
-  const _HeroOrb({required this.mood, required this.theme});
-
-  final Mood mood;
-  final MoodTheme theme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 900),
-        curve: Curves.easeInOut,
-        width: 170,
-        height: 170,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            center: const Alignment(-0.3, -0.35),
-            radius: 0.95,
-            colors: [
-              Colors.white.withValues(alpha: 0.75),
-              theme.orbGlow.withValues(alpha: 0.65),
-              theme.orbBase.withValues(alpha: 0.25),
-            ],
-            stops: const [0.0, 0.45, 1.0],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: theme.orbGlow.withValues(alpha: 0.45),
-              blurRadius: 40,
-              spreadRadius: 4,
-            ),
-          ],
-        ),
-        child: Center(
-          child: Icon(mood.icon, color: Colors.white, size: 64),
         ),
       ),
     );

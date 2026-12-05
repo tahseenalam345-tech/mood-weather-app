@@ -1,0 +1,77 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mood_weather_app/data/quotes.dart';
+import 'package:mood_weather_app/main.dart';
+import 'package:mood_weather_app/models/mood.dart';
+import 'package:mood_weather_app/theme/mood_theme.dart';
+import 'package:mood_weather_app/widgets/weather_canvas.dart';
+
+void main() {
+  test('MoodTheme.lerp blends themes at the midpoint', () {
+    final MoodTheme a = MoodTheme.byMood[Mood.khush]!;
+    final MoodTheme b = MoodTheme.byMood[Mood.udaas]!;
+    final MoodTheme mid = MoodTheme.lerp(a, b, 0.5);
+    expect(mid.gradientTop, Color.lerp(a.gradientTop, b.gradientTop, 0.5));
+    expect(mid.orbGlow, Color.lerp(a.orbGlow, b.orbGlow, 0.5));
+    expect(mid.gradientTop, isNot(a.gradientTop));
+    expect(mid.gradientTop, isNot(b.gradientTop));
+  });
+
+  test('WeatherPainter paints every mood without throwing', () {
+    for (final Mood mood in Mood.values) {
+      final WeatherPainter painter = WeatherPainter(
+        fromMood: mood,
+        toMood: mood,
+        morph: 1.0,
+        time: 0.25,
+        theme: MoodTheme.byMood[mood]!,
+      );
+      final ui.PictureRecorder recorder = ui.PictureRecorder();
+      painter.paint(Canvas(recorder), const Size(390, 844));
+      final ui.Picture picture = recorder.endRecording();
+      picture.dispose();
+    }
+  });
+
+  test('WeatherPainter paints mid-morph and at loop edges', () {
+    // Cross-fade halfway between two moods, at several loop times.
+    for (final double time in <double>[0.0, 0.33, 0.66, 0.99]) {
+      final WeatherPainter painter = WeatherPainter(
+        fromMood: Mood.khush,
+        toMood: Mood.ghussa,
+        morph: 0.5,
+        time: time,
+        theme: MoodTheme.lerp(
+          MoodTheme.byMood[Mood.khush]!,
+          MoodTheme.byMood[Mood.ghussa]!,
+          0.5,
+        ),
+      );
+      final ui.PictureRecorder recorder = ui.PictureRecorder();
+      painter.paint(Canvas(recorder), const Size(390, 844));
+      recorder.endRecording().dispose();
+    }
+  });
+
+  testWidgets('Home screen morphs through every mood without errors',
+      (tester) async {
+    await tester.pumpWidget(const MoodWeatherApp());
+    await tester.pump(const Duration(milliseconds: 500));
+    for (final Mood mood in Mood.values) {
+      // The second orb row sits below the fold in the 800x600 test
+      // viewport — scroll it into view or the tap misses.
+      await tester.ensureVisible(find.text(mood.labelRoman));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text(mood.labelRoman));
+      await tester.pump(const Duration(milliseconds: 200));
+      // Let the 900 ms morph finish.
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(tester.takeException(), isNull);
+      // The tap registered: the quote is now this mood's first quote.
+      expect(find.text('"${moodQuotes[mood]![0]}"'), findsOneWidget);
+    }
+    expect(find.text('Mood Weather'), findsOneWidget);
+  });
+}

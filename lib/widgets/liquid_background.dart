@@ -1,18 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/mood.dart';
 import '../theme/mood_theme.dart';
+import 'weather_canvas.dart';
 
 /// Full-screen liquid background. The gradient and the two translucent
 /// blobs morph smoothly (~900 ms) whenever the mood theme changes,
-/// through AnimatedContainer decoration interpolation.
-/// Particle weather (rain, sun, stars, …) arrives in Phase 2.
+/// through AnimatedContainer decoration interpolation. The animated
+/// weather (rain, sun, stars, …) is painted by [WeatherCanvas] between
+/// the blobs and the content, and cross-fades on the same 900 ms beat.
 class LiquidBackground extends StatelessWidget {
   const LiquidBackground({
     super.key,
+    required this.mood,
     required this.theme,
     required this.child,
   });
 
+  final Mood mood;
   final MoodTheme theme;
   final Widget child;
 
@@ -46,6 +51,13 @@ class LiquidBackground extends StatelessWidget {
             bottom: -110,
             left: -100,
             child: _Blob(size: 380, color: theme.blobTwo),
+          ),
+          // Animated weather particles; ignores gestures so the
+          // content above stays fully interactive.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: WeatherCanvas(mood: mood, theme: theme),
+            ),
           ),
           child,
         ],

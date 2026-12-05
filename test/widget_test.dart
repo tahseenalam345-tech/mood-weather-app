@@ -6,7 +6,9 @@ void main() {
   testWidgets('Home screen shows title and all six moods',
       (tester) async {
     await tester.pumpWidget(const MoodWeatherApp());
-    await tester.pumpAndSettle();
+    // Bounded pumps only: the weather painters run repeating
+    // controllers, so pumpAndSettle would never settle.
+    await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('Mood Weather'), findsOneWidget);
     for (final label in [
@@ -21,5 +23,6 @@ void main() {
     }
     expect(find.text('HOW ARE YOU FEELING TODAY?'), findsOneWidget);
     expect(find.text('Share Mood & Weather Card'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
