@@ -7,11 +7,17 @@ import '../services/weather_service.dart';
 /// approved liquid mockup. The strip is driven by the live Open-Meteo
 /// daily forecast; when the forecast cannot be loaded the caller
 /// hides the strip instead of faking days.
+///
+/// v3.1: [accent] is the active mood's accent colour — today's cell
+/// is ringed in it.
 class ForecastStrip extends StatelessWidget {
-  const ForecastStrip({super.key, required this.days});
+  const ForecastStrip({super.key, required this.days, required this.accent});
 
   /// Exactly the forecast days to show (usually 7), oldest first.
   final List<ForecastDay> days;
+
+  /// Active mood's accent colour (v3.1) — today ring.
+  final Color accent;
 
   static const List<String> _weekdayLabels = [
     'Mon',
@@ -31,7 +37,7 @@ class ForecastStrip extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: _ForecastCell(day: day),
+              child: _ForecastCell(day: day, accent: accent),
             ),
           ),
       ],
@@ -40,9 +46,12 @@ class ForecastStrip extends StatelessWidget {
 }
 
 class _ForecastCell extends StatelessWidget {
-  const _ForecastCell({required this.day});
+  const _ForecastCell({required this.day, required this.accent});
 
   final ForecastDay day;
+
+  /// Active mood's accent colour (v3.1) — today ring.
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +68,7 @@ class _ForecastCell extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isToday
-              ? const Color(0xFFFF8A3D)
+              ? accent
               : Colors.white.withValues(alpha: 0.6),
           width: isToday ? 1.5 : 1,
         ),

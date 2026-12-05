@@ -40,22 +40,31 @@ class Ripple {
 /// Full-screen animated weather layer, painted between the liquid
 /// gradient blobs and the home content.
 ///
+/// v3.1: the canvas no longer draws celestial bodies or nature
+/// shapes — no sun disc, no crescent moon, no rainbow, no leaves,
+/// no lightning bolt. Those now come from real assets: the mood's
+/// 3D liquid hero PNG and its ambient Lottie animation
+/// ([AmbientLayer]). What the canvas still paints is soft,
+/// shape-free ambience: warm glows, rain streaks, rising embers,
+/// twinkling stars, drifting fog and pollen dots. Nothing here
+/// reads as a flat drawn object.
+///
 /// Two controllers: one repeats forever (60 s loop) and drives all
-/// particle motion; a second 900 ms controller cross-fades the particle
-/// systems when the mood changes, so the weather morphs instead of
-/// snapping. Colours come from the lerped [MoodTheme], so particles
+/// particle motion; a second 600 ms controller cross-fades the particle
+/// systems when the mood changes, on the same beat as the mesh
+/// gradient morph. Colours come from the lerped [MoodTheme], so particles
 /// tint along with the gradient.
 ///
 /// Phase 4: taps on the open sky spawn a ripple in the current mood's
 /// style, and the device accelerometer drifts the particles slightly
-/// (leaves, rain, embers, stars). Both degrade gracefully: no sensor
+/// (rain, embers, stars). Both degrade gracefully: no sensor
 /// means zero tilt, and taps on interactive content above never spawn
 /// ripples because that content wins the gesture arena first.
 ///
 /// Performance: particle positions are precomputed once per mood from
 /// fixed seeds and derived from the loop time — nothing is allocated
-/// inside [WeatherPainter.paint] except one radial-gradient shader for
-/// the sun, moon and fog glow.
+/// inside [WeatherPainter.paint] except one radial-gradient shader
+/// for the fog glow.
 class WeatherCanvas extends StatefulWidget {
   const WeatherCanvas({
     super.key,
@@ -97,7 +106,7 @@ class _WeatherCanvasState extends State<WeatherCanvas>
     )..repeat();
     _morph = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 600),
     )..value = 1.0;
     _fromMood = widget.mood;
     _toMood = widget.mood;
@@ -284,40 +293,11 @@ final List<_Particle> _fog = _field(67, 6, 0.5, 0.9, 0.015, 0.04);
 // Sparkles: size = radius in px, speed = twinkle frequency.
 final List<_Particle> _sparkles = _field(71, 16, 1.5, 3.5, 0.6, 2.2);
 
-/// Unit leaf centred on the origin, pointing up; scaled at draw time.
-final Path _leafPath = Path()
-  ..moveTo(0, -0.5)
-  ..quadraticBezierTo(0.45, -0.15, 0, 0.5)
-  ..quadraticBezierTo(-0.45, -0.15, 0, -0.5)
-  ..close();
-
 double _wrap01(double value) => value - value.floorToDouble();
 
 double _hash(int n) {
   final double h = math.sin(n * 127.1 + 311.7) * 43758.5453;
   return h - h.floorToDouble();
-}
-
-double _gauss(double x, double center, double width) {
-  final double d = (x - center) / width;
-  return math.exp(-d * d);
-}
-
-/// Soft, infrequent lightning flash, 0..1. Deterministic so it never
-/// strobes: at most one short double-blink per 7 s window, and only in
-/// about half of the windows.
-double _flashEnvelope(double seconds) {
-  const double period = 7.0;
-  final int slot = (seconds / period).floor();
-  final double h = _hash(slot);
-  if (h < 0.5) return 0.0;
-  final double start = 1.0 + h * 3.5;
-  final double local = seconds % period - start;
-  if (local < 0.0 || local > 0.5) return 0.0;
-  return math.max(
-    _gauss(local, 0.06, 0.05),
-    _gauss(local, 0.28, 0.07),
-  );
 }
 
 /// Shooting-star progress 0..1 while one is crossing, else -1.
@@ -476,7 +456,7 @@ class WeatherPainter extends CustomPainter {
         _fill.color = theme.blobOne.withValues(alpha: 0.12 * fade);
         canvas.drawCircle(center, radius * 0.7, _fill);
       case Mood.purSukoon:
-        // Leaf flutter: three small leaves drifting out and up.
+        // Pollen drift: three soft glowing dots floating out and up.
         for (int i = 0; i < 3; i++) {
           final double angle =
               _hash(ripple.seed * 13 + i * 5) * math.pi * 2;
@@ -485,14 +465,11 @@ class WeatherPainter extends CustomPainter {
                   maxR *
                   (0.2 + 0.8 * p) +
               Offset(0, -p * 24);
-          final Color leafColor = i.isEven ? theme.orbGlow : theme.orbBase;
-          canvas.save();
-          canvas.translate(pos.dx, pos.dy);
-          canvas.rotate(p * 2.0 + i * 1.1);
-          canvas.scale(14.0, 14.0);
-          _fill.color = leafColor.withValues(alpha: 0.8 * fade);
-          canvas.drawPath(_leafPath, _fill);
-          canvas.restore();
+          final Color dotColor = i.isEven ? theme.orbGlow : theme.orbBase;
+          _fill.color = dotColor.withValues(alpha: 0.7 * fade);
+          canvas.drawCircle(pos, 5.0 * (1.0 - p * 0.5), _fill);
+          _fill.color = Colors.white.withValues(alpha: 0.7 * fade);
+          canvas.drawCircle(pos, 2.0, _fill);
         }
     }
   }
@@ -532,8 +509,11 @@ class WeatherPainter extends CustomPainter {
     canvas.drawCircle(center, radius * 2.5, _fill);
   }
 
-  /// Khush — glowing liquid sun with slowly rotating rays, a soft
-  /// rainbow arc, and twinkling sparkles.
+  /// Khush — a soft warm sunlight glow and twinkling sparkles.
+  ///
+  /// v3.1: no drawn sun disc, no rays, no rainbow arc — the sun
+  /// itself is the real clear-day Lottie in [AmbientLayer]. The
+  /// canvas only adds the warm glow and the sparkle field.
   void _paintKhush(Canvas canvas, Size size, double seconds, double alpha) {
     final double w = size.width;
     final double h = size.height;
@@ -543,51 +523,9 @@ class WeatherPainter extends CustomPainter {
       h * (0.15 + _tiltY(0.008)),
     );
 
+    // Soft warm glow where the sun sits — concentric soft discs,
+    // never a hard circle.
     _glow(canvas, center, r, theme.orbGlow, alpha);
-
-    // Core disc: white centre fading to the mood's orb colours.
-    _fill.shader = ui.Gradient.radial(
-      center,
-      r,
-      <Color>[Colors.white, theme.orbGlow, theme.orbBase],
-      const <double>[0.0, 0.55, 1.0],
-    );
-    canvas.drawCircle(center, r, _fill);
-    _fill.shader = null;
-
-    // Twelve rays, rotating very slowly.
-    _stroke.color = theme.orbGlow.withValues(alpha: 0.55 * alpha);
-    _stroke.strokeWidth = 3;
-    final double baseAngle = seconds * 0.05;
-    for (int i = 0; i < 12; i++) {
-      final double angle = baseAngle + i * math.pi / 6;
-      final Offset direction = Offset(math.cos(angle), math.sin(angle));
-      canvas.drawLine(
-        center + direction * r * 1.3,
-        center + direction * r * 1.62,
-        _stroke,
-      );
-    }
-
-    // Soft rainbow arc, lower left.
-    final Offset arcCenter = Offset(w * 0.12, h * 0.88);
-    const List<Color> bands = <Color>[
-      Color(0xFFFF6B6B),
-      Color(0xFFFFA94D),
-      Color(0xFFFFD43B),
-      Color(0xFF69DB7C),
-    ];
-    _stroke.strokeWidth = 6;
-    for (int i = 0; i < bands.length; i++) {
-      _stroke.color = bands[i].withValues(alpha: 0.22 * alpha);
-      canvas.drawArc(
-        Rect.fromCircle(center: arcCenter, radius: w * 0.30 + i * 9),
-        math.pi,
-        math.pi,
-        false,
-        _stroke,
-      );
-    }
 
     // Twinkling sparkles, drifting a touch with the tilt.
     for (final _Particle p in _sparkles) {
@@ -605,8 +543,10 @@ class WeatherPainter extends CustomPainter {
     }
   }
 
-  /// Udaas — falling rain streaks, a soft cloud wash, and an occasional
-  /// gentle lightning flash (never strobing).
+  /// Udaas — falling rain streaks and a soft cloud wash.
+  ///
+  /// v3.1: no drawn lightning bolt — the storm element is the real
+  /// rain Lottie in [AmbientLayer]. Only soft rain and mist remain.
   void _paintUdaas(Canvas canvas, Size size, double seconds, double alpha) {
     final double w = size.width;
     final double h = size.height;
@@ -643,30 +583,6 @@ class WeatherPainter extends CustomPainter {
         Offset(x - w * 0.012 + tilt.dx * w * 0.012, y + len),
         _stroke,
       );
-    }
-
-    // Occasional soft lightning.
-    final double flash = _flashEnvelope(seconds);
-    if (flash > 0.01) {
-      final int slot = (seconds / 7.0).floor();
-      final double topX = w * (0.45 + 0.2 * _hash(slot + 7));
-      final Path bolt = Path()..moveTo(topX, 0);
-      double bx = topX;
-      double by = 0;
-      for (int i = 0; i < 6; i++) {
-        bx += (i.isEven ? 1 : -1) * w * 0.03 * (0.5 + _hash(slot * 13 + i));
-        by += h * 0.055;
-        bolt.lineTo(bx, by);
-      }
-      _stroke.color = Colors.white.withValues(alpha: 0.16 * flash * alpha);
-      _stroke.strokeWidth = 10;
-      canvas.drawPath(bolt, _stroke);
-      _stroke.color = Colors.white.withValues(alpha: 0.75 * flash * alpha);
-      _stroke.strokeWidth = 2.5;
-      canvas.drawPath(bolt, _stroke);
-      // Whole-sky soft flash, kept very subtle.
-      _fill.color = Colors.white.withValues(alpha: 0.045 * flash * alpha);
-      canvas.drawRect(Offset.zero & size, _fill);
     }
   }
 
@@ -714,8 +630,12 @@ class WeatherPainter extends CustomPainter {
     }
   }
 
-  /// Thaka Hua — glowing crescent moon, twinkling stars, and an
+  /// Thaka Hua — a soft moon glow, twinkling stars, and an
   /// occasional shooting star.
+  ///
+  /// v3.1: no drawn crescent moon — the moon itself is the real
+  /// clear-night Lottie in [AmbientLayer]. The canvas only adds
+  /// the glow and the star field.
   void _paintThakaHua(Canvas canvas, Size size, double seconds, double alpha) {
     final double w = size.width;
     final double h = size.height;
@@ -725,26 +645,8 @@ class WeatherPainter extends CustomPainter {
       h * (0.15 + _tiltY(0.008)),
     );
 
+    // Soft glow where the moon sits — never a hard disc.
     _glow(canvas, center, r, theme.orbGlow, alpha);
-
-    // Crescent moon: outer disc minus an offset disc.
-    final Path crescent = Path()
-      ..addOval(Rect.fromCircle(center: center, radius: r))
-      ..addOval(
-        Rect.fromCircle(
-          center: center + Offset(r * 0.5, -r * 0.28),
-          radius: r * 0.92,
-        ),
-      )
-      ..fillType = ui.PathFillType.evenOdd;
-    _fill.shader = ui.Gradient.radial(
-      center,
-      r,
-      <Color>[Colors.white, theme.orbGlow],
-      const <double>[0.0, 1.0],
-    );
-    canvas.drawPath(crescent, _fill);
-    _fill.shader = null;
 
     // Twinkling stars, with a whisper of tilt parallax.
     for (final _Particle p in _stars) {
@@ -837,7 +739,11 @@ class WeatherPainter extends CustomPainter {
     }
   }
 
-  /// Pur-Sukoon — leaves drifting down and swaying, with tiny pollen.
+  /// Pur-Sukoon — soft drifting pollen dots under a gentle glow.
+  ///
+  /// v3.1: no drawn leaf shapes — the floral element is the real
+  /// pollen-flower Lottie in [AmbientLayer]. The canvas only adds
+  /// soft glowing pollen drifting down, plus the glow.
   void _paintPurSukoon(Canvas canvas, Size size, double seconds, double alpha) {
     final double w = size.width;
     final double h = size.height;
@@ -851,23 +757,22 @@ class WeatherPainter extends CustomPainter {
       alpha * 0.7,
     );
 
-    // Leaves drifting down, swaying side to side — the tilt pushes
-    // them across the screen.
+    // Soft pollen dots drifting down and swaying — the tilt pushes
+    // them across the screen. Small glowing discs, never leaf
+    // shapes.
     for (int i = 0; i < _leaves.length; i++) {
       final _Particle p = _leaves[i];
       final double y =
           _wrap01(p.y + seconds * p.speed) * h * 1.05 - h * 0.02 + _tiltY(0.02) * h;
       final double x =
           (p.x + math.sin(seconds * 0.6 + p.phase) * 0.03 + _tiltX(0.06)) * w;
-      final double angle = math.sin(seconds * 0.7 + p.phase) * 0.6;
-      final Color leafColor = i.isEven ? theme.orbGlow : theme.orbBase;
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(angle);
-      canvas.scale(p.size, p.size);
-      _fill.color = leafColor.withValues(alpha: 0.75 * alpha);
-      canvas.drawPath(_leafPath, _fill);
-      canvas.restore();
+      final double twinkle =
+          0.4 + 0.6 * math.sin(seconds * 1.2 + p.phase).abs();
+      final Color dotColor = i.isEven ? theme.orbGlow : theme.orbBase;
+      _fill.color = dotColor.withValues(alpha: 0.55 * twinkle * alpha);
+      canvas.drawCircle(Offset(x, y), p.size * 0.28, _fill);
+      _fill.color = Colors.white.withValues(alpha: 0.5 * twinkle * alpha);
+      canvas.drawCircle(Offset(x, y), p.size * 0.12, _fill);
     }
 
     // Tiny pollen dots, drifting with the tilt.

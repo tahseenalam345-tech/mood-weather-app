@@ -25,6 +25,10 @@ import 'settings_screen.dart';
 /// page; the liquid background morphs with the mood across all of
 /// them. The home page is the mockup-faithful screen; Log and Report
 /// are the full Phase 5 views; Settings edits the profile.
+///
+/// v3.1: the bottom nav's selected item is tinted with the active
+/// mood's accent colour, so the navigation visibly belongs to the
+/// current mood.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -380,11 +384,13 @@ class _AppShellState extends State<AppShell> {
               logService: _logService,
               logDays: _logDays,
               logUnavailable: _logUnavailable,
+              accent: theme.accent,
             ),
             ReportScreen(
               logService: _logService,
               logDays: _logDays,
               logUnavailable: _logUnavailable,
+              accent: theme.accent,
             ),
             SettingsScreen(
               profileService: widget.profileService,
@@ -401,6 +407,7 @@ class _AppShellState extends State<AppShell> {
         bottomNavigationBar: _BottomNav(
           currentIndex: _tab,
           onTap: (index) => setState(() => _tab = index),
+          accent: theme.accent,
         ),
       ),
     );
@@ -434,11 +441,21 @@ class _MusicButton extends StatelessWidget {
 }
 
 /// Glassy bottom navigation: Home, Log, Report, Settings.
+///
+/// v3.1: the selected item is tinted with the active mood's accent
+/// colour, so the navigation visibly belongs to the current mood.
 class _BottomNav extends StatelessWidget {
-  const _BottomNav({required this.currentIndex, required this.onTap});
+  const _BottomNav({
+    required this.currentIndex,
+    required this.onTap,
+    required this.accent,
+  });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
+
+  /// Active mood's accent colour (v3.1) — selected item tint.
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -458,30 +475,30 @@ class _BottomNav extends StatelessWidget {
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        selectedItemColor: MoodTheme.ink,
+        selectedItemColor: accent,
         unselectedItemColor: MoodTheme.ink.withValues(alpha: 0.55),
         selectedLabelStyle: AppFonts.jakarta(
             fontSize: 11, fontWeight: FontWeight.w700),
         unselectedLabelStyle: AppFonts.jakarta(fontSize: 11),
-        items: const [
+        items: [
           BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
+            icon: const Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home, color: accent),
             label: 'Home',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_month_outlined),
-            activeIcon: Icon(Icons.calendar_month),
+            icon: const Icon(Icons.calendar_month_outlined),
+            activeIcon: Icon(Icons.calendar_month, color: accent),
             label: 'Log',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.bar_chart_outlined),
-            activeIcon: Icon(Icons.bar_chart),
+            icon: const Icon(Icons.bar_chart_outlined),
+            activeIcon: Icon(Icons.bar_chart, color: accent),
             label: 'Report',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.settings_outlined),
-            activeIcon: Icon(Icons.settings),
+            icon: const Icon(Icons.settings_outlined),
+            activeIcon: Icon(Icons.settings, color: accent),
             label: 'Settings',
           ),
         ],

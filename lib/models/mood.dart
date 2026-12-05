@@ -85,6 +85,27 @@ enum Mood {
     }
   }
 
+  /// Asset path for this mood's 3D liquid hero variation (v3.1).
+  /// Each mood has its own tinted splash; the hero falls back to
+  /// the original `hero_liquid_orb.png` when a variation is missing
+  /// (a fresh pull before the delivered files are placed).
+  String get heroAsset {
+    switch (this) {
+      case Mood.khush:
+        return 'assets/images/hero_khush.png';
+      case Mood.udaas:
+        return 'assets/images/hero_udaas.png';
+      case Mood.ghussa:
+        return 'assets/images/hero_ghussa.png';
+      case Mood.thakaHua:
+        return 'assets/images/hero_thaka.png';
+      case Mood.pareshan:
+        return 'assets/images/hero_pareshan.png';
+      case Mood.purSukoon:
+        return 'assets/images/hero_sukoon.png';
+    }
+  }
+
   /// Icon drawn inside the liquid orb.
   IconData get icon {
     switch (this) {

@@ -10,12 +10,16 @@ import 'glass_card.dart';
 /// The card holds 7 white pill-shaped mini-cards (white 0.55, soft
 /// shadow), each with the logged mood's coloured weather icon,
 /// weekday and date. Days with no entry show a faint hollow circle
-/// — empty, never faked. Today gets a brighter ring.
+/// — empty, never faked. Today gets a brighter ring in the active
+/// mood's accent colour (v3.1).
 class MoodLogCard extends StatelessWidget {
-  const MoodLogCard({super.key, required this.days});
+  const MoodLogCard({super.key, required this.days, required this.accent});
 
   /// The days to show, oldest first (usually the last 7).
   final List<MoodLogDay> days;
+
+  /// Active mood's accent colour (v3.1) — today ring, card border.
+  final Color accent;
 
   static const List<String> _weekdayLabels = [
     'Mon',
@@ -33,6 +37,7 @@ class MoodLogCard extends StatelessWidget {
     final loggedDays = days.where((d) => d.mood != null).length;
 
     return GlassCard(
+      accent: accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -66,6 +71,7 @@ class MoodLogCard extends StatelessWidget {
                     child: _DayPill(
                       day: day,
                       isToday: MoodLogService.dayOf(day.date) == today,
+                      accent: accent,
                     ),
                   ),
                 ),
@@ -92,10 +98,13 @@ class MoodLogCard extends StatelessWidget {
 
 /// One white pill mini-card: coloured weather icon, weekday, date.
 class _DayPill extends StatelessWidget {
-  const _DayPill({required this.day, required this.isToday});
+  const _DayPill({required this.day, required this.isToday, required this.accent});
 
   final MoodLogDay day;
   final bool isToday;
+
+  /// Active mood's accent colour (v3.1) — today ring.
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +119,7 @@ class _DayPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isToday
-              ? const Color(0xFFFF8A3D)
+              ? accent
               : Colors.white.withValues(alpha: 0.6),
           width: isToday ? 1.5 : 1,
         ),

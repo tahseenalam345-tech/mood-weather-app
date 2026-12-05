@@ -19,11 +19,15 @@ class LogScreen extends StatelessWidget {
     required this.logService,
     required this.logDays,
     required this.logUnavailable,
+    required this.accent,
   });
 
   final MoodLogService? logService;
   final List<MoodLogDay>? logDays;
   final bool logUnavailable;
+
+  /// Active mood's accent colour (v3.1) — card borders, today ring.
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +68,9 @@ class LogScreen extends StatelessWidget {
   }
 
   Widget _weekCard() {
-    if (logDays != null) return MoodLogCard(days: logDays!);
+    if (logDays != null) {
+      return MoodLogCard(days: logDays!, accent: accent);
+    }
     if (logUnavailable) {
       return const PlaceholderCard(
         icon: Icons.calendar_month_outlined,
@@ -100,6 +106,7 @@ class LogScreen extends StatelessWidget {
       );
     }
     return GlassCard(
+      accent: accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

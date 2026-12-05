@@ -4,16 +4,18 @@ import 'package:material_ui/material_ui.dart';
 import '../models/mood.dart';
 import '../theme/mood_theme.dart';
 
-/// The big 3D liquid orb hero (v3 — real PNG asset).
+/// The big 3D liquid orb hero (v3.1 — one tinted variation per mood).
 ///
-/// The hero is a genuine 3D render (`assets/images/hero_liquid_orb.png`):
-/// a translucent glossy liquid splash in orange/pink/violet glass
-/// with water droplets — no more CustomPainter spheres. It floats
-/// gently (flutter_animate) and the live-weather chip overlaps its
-/// bottom-right corner, as in the reference image. When the PNG is
-/// missing (a fresh pull before the delivered files are placed),
-/// [errorBuilder] shows a gradient glass orb instead, so the app
-/// still runs.
+/// Each mood has its own 3D liquid splash in `assets/images/` (for
+/// example `hero_khush.png`): golden peach for Khush, misty blue for Udaas, coral for
+/// Ghussa, twilight indigo for Thaka Hua, violet for Pareshan,
+/// pastel rose for Pur-Sukoon. Switching moods cross-fades the hero
+/// over 600 ms, on the same beat as the mesh gradient morph.
+///
+/// Fallback chain, so the app never shows a broken image: the
+/// mood's variation → the original `hero_liquid_orb.png` → a
+/// gradient glass orb. The first two steps only trigger on a fresh
+/// pull before the delivered asset files are placed.
 class LiquidOrbHero extends StatelessWidget {
   const LiquidOrbHero({
     super.key,
@@ -28,6 +30,22 @@ class LiquidOrbHero extends StatelessWidget {
   /// Live-weather chip, shown overlapping the orb's bottom-right.
   final Widget? chip;
 
+  /// The hero image for [mood], with the fallback chain applied.
+  Widget _heroImage(Mood mood) {
+    return Image.asset(
+      mood.heroAsset,
+      height: 260,
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stackTrace) => Image.asset(
+        'assets/images/hero_liquid_orb.png',
+        height: 260,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) =>
+            _FallbackOrb(theme: theme),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -38,7 +56,7 @@ class LiquidOrbHero extends StatelessWidget {
         children: [
           // Soft glow behind the orb, tinted by the mood.
           AnimatedContainer(
-            duration: const Duration(milliseconds: 900),
+            duration: const Duration(milliseconds: 600),
             curve: Curves.easeInOut,
             width: 260,
             height: 260,
@@ -52,13 +70,18 @@ class LiquidOrbHero extends StatelessWidget {
               ),
             ),
           ),
-          // The real 3D liquid orb, gently floating.
-          Image.asset(
-            'assets/images/hero_liquid_orb.png',
-            height: 260,
-            fit: BoxFit.contain,
-            errorBuilder: (context, error, stackTrace) =>
-                _FallbackOrb(theme: theme),
+          // The real 3D liquid orb for this mood, gently floating
+          // and cross-fading on mood change.
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 600),
+            switchInCurve: Curves.easeInOut,
+            switchOutCurve: Curves.easeInOut,
+            transitionBuilder: (child, animation) =>
+                FadeTransition(opacity: animation, child: child),
+            child: KeyedSubtree(
+              key: ValueKey<String>(mood.heroAsset),
+              child: _heroImage(mood),
+            ),
           )
               .animate(onPlay: (controller) => controller.repeat(reverse: true))
               .moveY(

@@ -14,14 +14,24 @@ import 'glass_card.dart';
 /// inner white highlight, percentage inside the bar). A week with no
 /// entries shows an honest empty state — never zeros dressed up as
 /// data.
+///
+/// v3.1: [accent] is the active mood's accent colour. The card's
+/// border tints with it, and every progress bar's gradient starts
+/// from it (ending in the row mood's own orb colour, so each bar
+/// keeps its identity while the card visibly belongs to the
+/// current mood).
 class WeeklyReportCard extends StatelessWidget {
   const WeeklyReportCard({
     super.key,
     required this.report,
+    required this.accent,
     this.title = 'WEEKLY REPORT',
   });
 
   final WeeklyReport report;
+
+  /// Active mood's accent colour (v3.1) — card border, bar tint.
+  final Color accent;
 
   /// Header text — 'WEEKLY REPORT' on Home, 'LAST 30 DAYS' on the
   /// Report page's second card.
@@ -30,6 +40,7 @@ class WeeklyReportCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassCard(
+      accent: accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -82,6 +93,7 @@ class WeeklyReportCard extends StatelessWidget {
                 mood: entry.mood,
                 count: entry.count,
                 share: entry.share,
+                accent: accent,
               ),
           ],
         ],
@@ -97,11 +109,16 @@ class _MoodShareRow extends StatelessWidget {
     required this.mood,
     required this.count,
     required this.share,
+    required this.accent,
   });
 
   final Mood mood;
   final int count;
   final double share;
+
+  /// Active mood's accent colour (v3.1) — the bar gradient starts
+  /// from it and ends in this row's own orb colour.
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +147,7 @@ class _MoodShareRow extends StatelessWidget {
           Expanded(
             child: _CapsuleBar(
               share: share,
-              gradientColors: [theme.orbGlow, theme.orbBase],
+              gradientColors: [accent, theme.orbBase],
               percentText: '$pct%',
             ),
           ),

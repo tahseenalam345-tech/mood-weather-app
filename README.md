@@ -4,37 +4,48 @@ Your mood becomes the weather on screen. Pick a mood — Khush, Udaas,
 Ghussa, Thaka Hua, Pareshan or Pur-Sukoon — and the whole screen morphs
 into that mood's weather: sunny, rainy, stormy, night, foggy or calm.
 
-## Design (final, v3)
+## Design (final, v3.1)
 
 **Exact 3D liquid-glass** — the reference mockup, rebuilt 1:1. A warm
-animated mesh gradient (peach `#F7C5A8`, cream `#FDE4D2`, dusty rose
-`#D9A7C7`, muted lavender `#9E8FB2`) sits behind real 3D transparent
-PNG orbs: a big liquid-splash hero orb and 6 glossy mood orbs with
-minimalist white icons inside. Frosted-glass cards
-(`BackdropFilter` blur 22, white 0.30 → 0.10 gradient, 1.5px gradient
-border), capsule progress bars with inner white highlights, and a
-glossy share pill. Text is dark charcoal ink `#2D2638` in
-Plus Jakarta Sans; the quote is Playfair Display italic. The orbs
-float gently (flutter_animate). Each mood keeps its own weather
-particles (sun + rainbow, rain + lightning, storm + embers, moon +
-shooting stars, fog, leaves) — see `lib/theme/mood_theme.dart`:
+animated mesh gradient sits behind real 3D transparent PNG orbs: a
+big liquid-splash hero orb and 6 glossy mood orbs with minimalist
+white icons inside. Frosted-glass cards (`BackdropFilter` blur 22,
+white 0.30 → 0.10 gradient, 1.5px gradient border), capsule progress
+bars with inner white highlights, and a glossy share pill. Text is
+dark charcoal ink `#2D2638` in Plus Jakarta Sans; the quote is
+Playfair Display italic. The orbs float gently (flutter_animate).
+
+**Dynamic mood theming (v3.1):** switching moods animates the
+ENTIRE screen over 600 ms — the mesh gradient morphs to the mood's
+own colours, the hero swaps to that mood's tinted 3D liquid
+variation (`assets/images/hero_<mood>.png`), and a real Lottie
+animation (Meteocons, MIT) fades in behind the glass cards. Nothing
+is drawn flat: no CustomPainter suns, moons, rainbows or leaves, no
+flat Material icons for the weather — the sun, rain, storm, moon,
+fog and pollen are real animations. The glass cards, progress-bar
+gradients, today borders and bottom nav all adopt the active mood's
+accent colour. Each mood keeps its own soft particle field (warm
+glow + sparkles, rain streaks, embers, stars, fog, pollen dots) —
+see `lib/theme/mood_theme.dart`:
 
 | Mood | Weather | Theme |
 | --- | --- | --- |
-| Khush | Sunny | Warm orange / pink / violet |
-| Udaas | Rainy | Cool blue / violet, rain + lightning |
-| Ghussa | Storm | Deep red / charcoal storm |
-| Thaka Hua | Night | Deep indigo, moon + shooting stars |
-| Pareshan | Fog | Grey / lavender drifting fog |
-| Pur-Sukoon | Calm | Mint / teal, floating leaves |
+| Khush | Sunny | Warm peach `#FDE4D2 → #F7C5A8 → #E8B4B8`, sun Lottie |
+| Udaas | Rainy | Misty blue `#DCE6F2 → #B5C7E3 → #9EA8C9`, rain Lottie |
+| Ghussa | Storm | Coral `#FAD2CC → #F29B8E → #C97B84`, storm Lottie |
+| Thaka Hua | Night | Twilight indigo `#D5D0E5 → #A39BC2 → #7A7299`, moon Lottie |
+| Pareshan | Fog | Soft violet `#E5D9F2 → #C3B1E1 → #9A86BD`, fog Lottie |
+| Pur-Sukoon | Calm | Pastel rose `#F8E1E7 → #E6BCCD → #C49BB0`, pollen Lottie |
 
 ## Features (all live)
 
-1. **Mood selector** — 6 real 3D glass orbs; the theme morphs smoothly
-   (~900 ms) when the mood changes; the selected orb glows and scales.
-2. **Animated weather** — CustomPainter particles per mood: sun +
-   rainbow, rain + lightning, storm clouds + embers, moon + shooting
-   stars, drifting fog, floating leaves.
+1. **Mood selector** — 6 real 3D glass orbs; the whole screen morphs
+   over 600 ms when the mood changes (mesh colours, hero orb,
+   ambient Lottie, card accents); the selected orb glows and scales.
+2. **Animated weather** — a real Lottie animation per mood (sun,
+   rain, storm, moon, fog, pollen) behind the glass cards, plus a
+   soft particle field (glow, rain streaks, embers, stars, fog,
+   pollen dots). Nothing is drawn flat.
 3. **Motivational quotes** — 4 short original quotes per mood; tap the
    quote for the next one. The home quote is
    "Breathe. The skies shift, so do we."
@@ -68,6 +79,7 @@ shooting stars, fog, leaves) — see `lib/theme/mood_theme.dart`:
 | 1.0.0 | Phases 0–6: setup, mood system, weather particles, live weather, interactions, log + report, polish | ✅ Done |
 | 2.0.0 | Liquid-mockup redesign: multi-page shell, onboarding, greetings, settings, music/Tilawat, custom icon | ✅ Done |
 | 3.0.0 | Exact liquid-glass UI: real 3D PNG orbs, mesh gradient, Google Fonts, ink text | ✅ Done |
+| 3.1.0 | Dynamic mood theming: per-mood mesh morph (600 ms), per-mood 3D hero variations, Lottie ambient animations, accent-synced cards/nav | ✅ Done |
 
 ## Run
 
@@ -90,10 +102,16 @@ This only creates the missing files; it never overwrites the project's
 
 Then place the 7 orb PNGs (`hero_liquid_orb.png`, `orb_khush.png`,
 `orb_udaas.png`, `orb_ghussa.png`, `orb_thaka.png`, `orb_pareshan.png`,
-`orb_sukoon.png`) in `assets/images/`, the 7 MP3s in `assets/audio/`,
-and the app icon in `assets/icon/` — ask the maintainer for the asset
-ZIP. **The app still runs without the PNGs**: each orb falls back to a
-gradient orb, so a fresh pull works before the files are placed.
+`orb_sukoon.png`), the 6 per-mood hero variations
+(`hero_khush.png`, `hero_udaas.png`, `hero_ghussa.png`,
+`hero_thaka.png`, `hero_pareshan.png`, `hero_sukoon.png`) in
+`assets/images/`, the 7 MP3s in `assets/audio/`, and the app icon in
+`assets/icon/` — ask the maintainer for the asset ZIPs. The 6 Lottie
+animations live in `assets/lottie/` and ARE in the repo (they are
+text JSON, so they travel with the code). **The app still runs
+without the PNGs**: each orb falls back to a gradient orb and the
+hero falls back to the original `hero_liquid_orb.png`, so a fresh
+pull works before the files are placed.
 
 ## APK
 
@@ -134,9 +152,10 @@ lib/
     audio_service.dart     # per-mood music / Tilawat (just_audio)
     user_profile_service.dart # name, answers, city, audio choice
   widgets/
-    liquid_background.dart # animated mesh gradient + weather canvas
-    weather_canvas.dart    # particle weather + tap ripple + tilt
-    liquid_orb_hero.dart   # hero PNG orb + frosted weather pill
+    liquid_background.dart # per-mood mesh morph (600 ms) + ambient layer
+    ambient_layer.dart     # per-mood Lottie animation + soft glow
+    weather_canvas.dart    # soft particles + tap ripple + tilt
+    liquid_orb_hero.dart   # per-mood hero PNG orb + frosted weather pill
     mood_orb.dart          # 3D PNG selector orb (+ gradient fallback)
     weather_chip.dart      # live chip / loading / unavailable states
     city_search_sheet.dart # city search bottom sheet
@@ -167,6 +186,8 @@ lib/
 - Flutter 3.50 moved Material out of the SDK: this project imports
   `package:material_ui/material_ui.dart` (official package) and uses
   `.withValues(alpha:)` instead of the deprecated `withOpacity`.
-- The 7 orb PNGs, 7 MP3s and the app icon are binary assets delivered
-  separately (GitHub API cannot store them); the app runs with
-  gradient-orb fallbacks until they are placed in `assets/`.
+- The 7 orb PNGs, 6 hero variations, 7 MP3s and the app icon are
+  binary assets delivered separately (GitHub API cannot store them);
+  the app runs with gradient-orb fallbacks until they are placed in
+  `assets/`. The 6 Lottie animations in `assets/lottie/` are text
+  and live in the repo.

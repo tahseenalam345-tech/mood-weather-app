@@ -31,6 +31,10 @@ const List<String> _monthNames = <String>[
 /// snapshot ([WeatherSnapshot.isLive]); a placeholder or missing
 /// snapshot shows no weather line at all, so the card never presents
 /// fake live data as real.
+///
+/// v3.1: the card uses the mood's light mesh gradient with dark ink
+/// text (same as the app screen) — the mood's accent tints the
+/// weather pill's border.
 class ShareCard extends StatelessWidget {
   const ShareCard({
     super.key,
@@ -76,7 +80,7 @@ class ShareCard extends StatelessWidget {
           const Text(
             'MOOD WEATHER',
             style: TextStyle(
-              color: Color(0xB3FFFFFF),
+              color: Color(0xB32D2638),
               fontSize: 12,
               fontWeight: FontWeight.w600,
               letterSpacing: 3.0,
@@ -108,7 +112,7 @@ class ShareCard extends StatelessWidget {
           Text(
             mood.labelRoman,
             style: const TextStyle(
-              color: Colors.white,
+              color: MoodTheme.ink,
               fontSize: 34,
               fontWeight: FontWeight.w700,
             ),
@@ -117,7 +121,7 @@ class ShareCard extends StatelessWidget {
           Text(
             '${mood.labelEnglish} · ${mood.weather}',
             style: const TextStyle(
-              color: Color(0xD9FFFFFF),
+              color: Color(0xD92D2638),
               fontSize: 15,
             ),
           ),
@@ -128,21 +132,23 @@ class ShareCard extends StatelessWidget {
               padding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
               decoration: BoxDecoration(
-                color: const Color(0x33FFFFFF),
+                color: const Color(0x59FFFFFF),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0x59FFFFFF)),
+                border: Border.all(
+                  color: theme.accent.withValues(alpha: 0.5),
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(live.condition.icon, color: Colors.white, size: 18),
+                  Icon(live.condition.icon, color: MoodTheme.ink, size: 18),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
                       '${live.display} · ${live.condition.label}',
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: MoodTheme.ink,
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),
@@ -156,7 +162,7 @@ class ShareCard extends StatelessWidget {
             '"$quote"',
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: Colors.white,
+              color: MoodTheme.ink,
               fontSize: 18,
               fontStyle: FontStyle.italic,
               height: 1.5,
@@ -166,7 +172,7 @@ class ShareCard extends StatelessWidget {
           Text(
             date,
             style: const TextStyle(
-              color: Color(0xB3FFFFFF),
+              color: Color(0xB32D2638),
               fontSize: 13,
             ),
           ),
@@ -174,7 +180,7 @@ class ShareCard extends StatelessWidget {
           const Text(
             'Made with Mood Weather',
             style: TextStyle(
-              color: Color(0xB3FFFFFF),
+              color: Color(0xB32D2638),
               fontSize: 12,
             ),
           ),

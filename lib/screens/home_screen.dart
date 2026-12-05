@@ -22,8 +22,9 @@ import '../widgets/weekly_report_card.dart';
 /// 3D mood orb PNGs, the "Feeling" card with the 7-day forecast
 /// strip, the weekly report capsule bars, and the glass share pill.
 /// All state lives in [AppShell]; this widget only renders it and
-/// reports taps back. Selecting a mood morphs the weather particles
-/// (~900 ms). The chip shows a LIVE badge only for real API data;
+/// reports taps back. Selecting a mood morphs the whole screen
+/// over 600 ms (mesh colours, hero orb, ambient Lottie, card
+/// accents). The chip shows a LIVE badge only for real API data;
 /// when the API cannot be reached it says so instead of faking
 /// numbers.
 class HomeScreen extends StatelessWidget {
@@ -196,6 +197,7 @@ class HomeScreen extends StatelessWidget {
             // and opens the platform share sheet.
             _ShareButton(
               onTap: onShare,
+              accent: theme.accent,
             ),
             const SizedBox(height: 24),
           ],
@@ -209,6 +211,7 @@ class HomeScreen extends StatelessWidget {
   /// forecast could not be loaded (never faked).
   Widget _feelingCard() {
     return GlassCard(
+      accent: theme.accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -223,7 +226,7 @@ class HomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           if (forecast != null && forecast!.isNotEmpty)
-            ForecastStrip(days: forecast!)
+            ForecastStrip(days: forecast!, accent: theme.accent)
           else
             Text(
               'The 7-day forecast could not be loaded.',
@@ -242,7 +245,10 @@ class HomeScreen extends StatelessWidget {
   /// matching the log section's loading / unavailable states.
   Widget _weeklyReportSection() {
     if (logDays != null) {
-      return WeeklyReportCard(report: WeeklyReport(logDays!));
+      return WeeklyReportCard(
+        report: WeeklyReport(logDays!),
+        accent: theme.accent,
+      );
     }
     if (logUnavailable) {
       return const PlaceholderCard(
@@ -290,9 +296,12 @@ class HomeScreen extends StatelessWidget {
 /// icon, "Share Mood & Weather Card", right chevron). Tapping it
 /// renders the mood card to PNG and opens the platform share sheet.
 class _ShareButton extends StatelessWidget {
-  const _ShareButton({required this.onTap});
+  const _ShareButton({required this.onTap, required this.accent});
 
   final VoidCallback onTap;
+
+  /// Active mood's accent colour (v3.1) — share pill border tint.
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -300,6 +309,7 @@ class _ShareButton extends StatelessWidget {
       onTap: onTap,
       child: GlassCard(
         borderRadius: 40,
+        accent: accent,
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,

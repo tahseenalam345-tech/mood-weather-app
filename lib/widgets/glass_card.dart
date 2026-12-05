@@ -11,20 +11,32 @@ import 'package:material_ui/material_ui.dart';
 /// (top-left) → white 0.15 (bottom-right). The gradient border is
 /// built as an outer gradient container with a 1.5px inset inner
 /// container, because `Border` itself cannot carry a gradient.
+///
+/// v3.1: pass [accent] (the active mood's accent colour) and the
+/// border gradient is tinted by the mood — a soft accent glow along
+/// the card's edge, so the card visibly belongs to the current
+/// mood. The glass fill stays neutral frosted white for
+/// readability. When no accent is passed the border stays the
+/// reference white specular.
 class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(18),
     this.borderRadius = 24,
+    this.accent,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double borderRadius;
 
+  /// Mood accent tint for the card's border glow (v3.1).
+  final Color? accent;
+
   @override
   Widget build(BuildContext context) {
+    final Color? accent = this.accent;
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: BackdropFilter(
@@ -35,10 +47,19 @@ class GlassCard extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.75),
-                Colors.white.withValues(alpha: 0.15),
-              ],
+              colors: accent == null
+                  ? <Color>[
+                      Colors.white.withValues(alpha: 0.75),
+                      Colors.white.withValues(alpha: 0.15),
+                    ]
+                  : <Color>[
+                      accent.withValues(alpha: 0.55),
+                      Colors.white.withValues(alpha: 0.35),
+                      accent.withValues(alpha: 0.15),
+                    ],
+              stops: accent == null
+                  ? null
+                  : const <double>[0.0, 0.5, 1.0],
             ),
           ),
           child: Container(

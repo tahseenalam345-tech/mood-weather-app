@@ -18,11 +18,15 @@ class ReportScreen extends StatelessWidget {
     required this.logService,
     required this.logDays,
     required this.logUnavailable,
+    required this.accent,
   });
 
   final MoodLogService? logService;
   final List<MoodLogDay>? logDays;
   final bool logUnavailable;
+
+  /// Active mood's accent colour (v3.1) — card borders, bar tint.
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +64,7 @@ class ReportScreen extends StatelessWidget {
               WeeklyReportCard(
                 report: WeeklyReport(last30),
                 title: 'LAST 30 DAYS',
+                accent: accent,
               ),
             const SizedBox(height: 24),
           ],
@@ -70,7 +75,10 @@ class ReportScreen extends StatelessWidget {
 
   Widget _weekCard() {
     if (logDays != null) {
-      return WeeklyReportCard(report: WeeklyReport(logDays!));
+      return WeeklyReportCard(
+        report: WeeklyReport(logDays!),
+        accent: accent,
+      );
     }
     if (logUnavailable) {
       return const PlaceholderCard(
