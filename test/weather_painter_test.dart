@@ -1,10 +1,13 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mood_weather_app/data/quotes.dart';
 import 'package:mood_weather_app/main.dart';
 import 'package:mood_weather_app/models/mood.dart';
+import 'package:mood_weather_app/services/mood_log_service.dart';
 import 'package:mood_weather_app/services/weather_service.dart';
 import 'package:mood_weather_app/theme/mood_theme.dart';
 import 'package:mood_weather_app/widgets/weather_canvas.dart';
@@ -28,7 +31,26 @@ class _FakeWeatherService extends WeatherService {
 }
 
 void main() {
-  setUpAll(mockSensorsMethodChannel);
+  late Directory tempDir;
+  late MoodLogService logService;
+
+  setUpAll(() async {
+    mockSensorsMethodChannel();
+    tempDir = await Directory.systemTemp.createTemp('mood_log_painter');
+    Hive.init(tempDir.path);
+    logService = await MoodLogService.open();
+  });
+
+  // NOTE: the Hive box is deliberately not closed here — Box.close()
+  // hangs after a write in this widget-test environment (same reason
+  // as in widget_test.dart); the app never closes the box either.
+  tearDownAll(() async {
+    await tempDir.delete(recursive: true);
+  });
+
+  setUp(() async {
+    await logService.clear();
+  });
 
   test('MoodTheme.lerp blends themes at the midpoint', () {
     final MoodTheme a = MoodTheme.byMood[Mood.khush]!;
@@ -113,8 +135,10 @@ void main() {
 
   testWidgets('Home screen morphs through every mood without errors',
       (tester) async {
-    await tester.pumpWidget(
-        MoodWeatherApp(weatherService: _FakeWeatherService()));
+    await tester.pumpWidget(MoodWeatherApp(
+      weatherService: _FakeWeatherService(),
+      moodLogService: logService,
+    ));
     await tester.pump(const Duration(milliseconds: 500));
     for (final Mood mood in Mood.values) {
       // The second orb row sits below the fold in the 800x600 test

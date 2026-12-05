@@ -3,17 +3,21 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../data/quotes.dart';
 import '../models/mood.dart';
+import '../services/mood_log_service.dart';
 import '../services/weather_service.dart';
+import '../services/weekly_report.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/city_search_sheet.dart';
 import '../widgets/hero_weather.dart';
 import '../widgets/liquid_background.dart';
+import '../widgets/mood_log_card.dart';
 import '../widgets/mood_orb.dart';
 import '../widgets/placeholder_card.dart';
 import '../widgets/share_card.dart';
 import '../widgets/weather_chip.dart';
+import '../widgets/weekly_report_card.dart';
 
-/// Home screen — Phase 4.
+/// Home screen — Phase 5.
 ///
 /// Title, live Open-Meteo weather chip (device location when granted,
 /// otherwise the default city Kharian), one quote line, and the 6-orb
@@ -23,14 +27,23 @@ import '../widgets/weather_chip.dart';
 /// the API cannot be reached it says so instead of faking numbers.
 /// Tapping the open sky spawns a mood ripple and tilting the phone
 /// drifts the weather particles; the share button renders a mood card
-/// to PNG and opens the share sheet. Mood log and weekly report are
-/// honest placeholders until Phase 5.
+/// to PNG and opens the share sheet. Picking a mood also logs it for
+/// that calendar day (Hive), and the log + weekly report below show
+/// the real last 7 days — days with no entry stay empty.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.weatherService});
+  const HomeScreen({super.key, this.weatherService, this.moodLogService});
 
   /// Injectable for tests — production code leaves it null and the
   /// state creates a real [WeatherService].
   final WeatherService? weatherService;
+
+  /// Injectable for tests — production code passes the Hive-backed
+  /// log service opened in [main]. Null means the log and report
+  /// show the honest unavailable card: the screen never opens the
+  /// box itself, because a failed open leaves an unhandled error
+  /// behind in Hive's internals even when the open is awaited in a
+  /// try/catch.
+  final MoodLogService? moodLogService;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -49,19 +62,50 @@ class _HomeScreenState extends State<HomeScreen> {
   /// flow (which itself falls back to Kharian).
   CityResult? _selectedCity;
 
+  /// Daily mood log. Null until the Hive box is open; stays null
+  /// with [_logUnavailable] set when storage cannot be opened.
+  MoodLogService? _logService;
+  List<MoodLogDay>? _logDays;
+  bool _logUnavailable = false;
+
   @override
   void initState() {
     super.initState();
     _weatherService = widget.weatherService ?? WeatherService();
     _loadWeather();
+    _logService = widget.moodLogService;
+    if (_logService != null) {
+      _refreshLog();
+    } else {
+      // No log service (main() could not open Hive): the log and
+      // report sections show the honest unavailable card.
+      _logUnavailable = true;
+    }
   }
 
-  void _selectMood(Mood mood) {
+  void _refreshLog() {
+    if (_logService == null) return;
+    setState(() {
+      _logDays = _logService!.lastDays(7);
+    });
+  }
+
+  Future<void> _selectMood(Mood mood) async {
     if (mood == _selected) return;
     setState(() {
       _selected = mood;
       _quoteIndex = 0;
     });
+    // Log the pick for today — one entry per calendar day, replaced
+    // if the mood is changed again later today. A storage failure
+    // never blocks the mood change itself.
+    try {
+      await _logService?.logMood(mood);
+    } catch (_) {
+      // The log and report simply keep showing the last loaded days.
+    }
+    if (!mounted) return;
+    _refreshLog();
   }
 
   void _nextQuote() {
@@ -322,20 +366,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ).animate().fadeIn(delay: 200.ms).slideY(
                       begin: 0.05, end: 0, duration: 500.ms),
                 const SizedBox(height: 20),
-                // Mood log placeholder (Phase 5).
-                const PlaceholderCard(
-                  icon: Icons.calendar_month_outlined,
-                  title: 'MOOD LOG — THIS WEEK',
-                  message:
-                      'No moods logged yet. Your daily mood log arrives in Phase 5.',
-                ),
+                // Daily mood log — real last 7 days (Phase 5).
+                _moodLogSection(),
                 const SizedBox(height: 16),
-                // Weekly report placeholder (Phase 5).
-                const PlaceholderCard(
-                  icon: Icons.bar_chart_outlined,
-                  title: 'WEEKLY REPORT',
-                  message: 'Your weekly mood report arrives in Phase 5.',
-                ),
+                // Weekly report — real shares of logged days (Phase 5).
+                _weeklyReportSection(),
                 const SizedBox(height: 16),
                 // Share button (Phase 4): renders the mood card to PNG
                 // and opens the platform share sheet.
@@ -349,6 +384,51 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// Mood log section: the real last-7-days card once the Hive box
+  /// is open, a loading card while it opens, and an honest
+  /// unavailable card when storage cannot be opened.
+  Widget _moodLogSection() {
+    if (_logDays != null) {
+      return MoodLogCard(days: _logDays!);
+    }
+    if (_logUnavailable) {
+      return const PlaceholderCard(
+        icon: Icons.calendar_month_outlined,
+        title: 'MOOD LOG — THIS WEEK',
+        message:
+            'The mood log could not be opened on this device, so days '
+            'cannot be saved yet.',
+      );
+    }
+    return const PlaceholderCard(
+      icon: Icons.calendar_month_outlined,
+      title: 'MOOD LOG — THIS WEEK',
+      message: 'Opening your mood log…',
+    );
+  }
+
+  /// Weekly report section: the real report once the log is loaded,
+  /// matching the log section's loading / unavailable states.
+  Widget _weeklyReportSection() {
+    if (_logDays != null) {
+      return WeeklyReportCard(report: WeeklyReport(_logDays!));
+    }
+    if (_logUnavailable) {
+      return const PlaceholderCard(
+        icon: Icons.bar_chart_outlined,
+        title: 'WEEKLY REPORT',
+        message:
+            'The weekly report needs the mood log, which could not be '
+            'opened on this device.',
+      );
+    }
+    return const PlaceholderCard(
+      icon: Icons.bar_chart_outlined,
+      title: 'WEEKLY REPORT',
+      message: 'Opening your mood log…',
     );
   }
 

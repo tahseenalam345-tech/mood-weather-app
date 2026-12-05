@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mood_weather_app/data/quotes.dart';
 import 'package:mood_weather_app/main.dart';
 import 'package:mood_weather_app/models/mood.dart';
+import 'package:mood_weather_app/services/mood_log_service.dart';
 import 'package:mood_weather_app/services/weather_service.dart';
 import 'package:mood_weather_app/theme/mood_theme.dart';
 import 'package:mood_weather_app/widgets/share_card.dart';
@@ -51,7 +55,26 @@ class _FakeSharePlatform extends SharePlatform
 }
 
 void main() {
-  setUpAll(mockSensorsMethodChannel);
+  late Directory tempDir;
+  late MoodLogService logService;
+
+  setUpAll(() async {
+    mockSensorsMethodChannel();
+    tempDir = await Directory.systemTemp.createTemp('mood_log_share');
+    Hive.init(tempDir.path);
+    logService = await MoodLogService.open();
+  });
+
+  // NOTE: the Hive box is deliberately not closed here — Box.close()
+  // hangs after a write in this widget-test environment (same reason
+  // as in widget_test.dart); the app never closes the box either.
+  tearDownAll(() async {
+    await tempDir.delete(recursive: true);
+  });
+
+  setUp(() async {
+    await logService.clear();
+  });
 
   testWidgets('ShareCard shows the live weather line only for live data',
       (tester) async {
@@ -125,8 +148,10 @@ void main() {
       SharePlatform.instance = original;
     });
 
-    await tester.pumpWidget(
-        MoodWeatherApp(weatherService: _FakeWeatherService()));
+    await tester.pumpWidget(MoodWeatherApp(
+      weatherService: _FakeWeatherService(),
+      moodLogService: logService,
+    ));
     await tester.pump(const Duration(milliseconds: 600));
 
     // The share button sits below the fold in the 800x600 test
