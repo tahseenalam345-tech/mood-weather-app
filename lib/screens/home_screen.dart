@@ -441,17 +441,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_weatherError) {
       return WeatherUnavailableChip(onRetry: _reloadWeather);
     }
-    // Loading: clearly-marked placeholder, no LIVE badge, no fake data.
-    return const WeatherChip(
-      snapshot: WeatherSnapshot(
-        temperatureC: 28,
-        city: 'Lahore',
-        condition: WeatherCondition.clear,
-        humidity: 0,
-        windKmh: 0,
-        isLive: false,
-      ),
-    );
+    // Loading: a spinner — never a made-up temperature or city.
+    return const WeatherLoadingChip();
   }
 
   Widget _iconButton({

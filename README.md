@@ -19,18 +19,29 @@ Each mood has its own liquid theme (see `lib/theme/mood_theme.dart`):
 | Pareshan | Fog | Grey / lavender drifting fog |
 | Pur-Sukoon | Calm | Mint / teal, floating leaves |
 
-## Features
+## Features (all live)
 
 1. **Mood selector** — 6 glossy liquid orbs; the theme morphs smoothly
    (~900 ms) when the mood changes.
-2. **Motivational quotes** — 4 short quotes per mood; tap the quote for
-   the next one.
-3. **Live weather** — real weather for your city (Open-Meteo, free, no
-   API key; Phase 3). Default/fallback city: **Kharian**.
-4. **Interactive effects** — tap ripple, tilt (Phase 4).
-5. **Daily mood log** — saved in a calendar (Hive, Phase 5).
-6. **Weekly mood report** — e.g. "60% sunny, 30% rainy" (Phase 5).
-7. **Share card** — mood card as PNG / WhatsApp text (Phase 4).
+2. **Animated weather** — CustomPainter particles per mood: sun +
+   rainbow, rain + lightning, storm clouds + embers, moon + shooting
+   stars, drifting fog, floating leaves.
+3. **Motivational quotes** — 4 short original quotes per mood; tap the
+   quote for the next one.
+4. **Live weather** — real weather for your city from Open-Meteo (free,
+   no API key). Device location when granted, otherwise the default
+   city **Kharian**. The chip shows a LIVE badge only for real API
+   data; offline it says so honestly and never fakes numbers. City
+   search covers any Pakistani city.
+5. **Interactions** — tap the open sky for a mood ripple; tilt the
+   phone to stir the weather particles.
+6. **Share card** — renders a 360×560 liquid mood card to PNG and opens
+   the share sheet. The live weather line appears only when the weather
+   is genuinely live.
+7. **Daily mood log** — one entry per day, saved locally with Hive.
+8. **Weekly report** — each logged mood as a share of the week's logged
+   days, e.g. "60% sunny, 30% rainy", with an honest empty state when
+   nothing is logged yet.
 
 ## Phase plan (4-day sprint, deadline Tue 8 Dec 2026)
 
@@ -38,48 +49,91 @@ Each mood has its own liquid theme (see `lib/theme/mood_theme.dart`):
 | --- | --- | --- |
 | 0 | Setup: project, deps, folder structure | ✅ Done |
 | 1 | Core + mood system: model, 6 themes, home screen, orbs, quotes | ✅ Done |
-| 2 | Animated weather backgrounds (CustomPainter + particles) | Next |
-| 3 | Quotes + live weather (Open-Meteo + geolocator) | — |
-| 4 | Interactions: tap ripple, tilt, share card | — |
-| 5 | Mood log (Hive) + weekly report | — |
-| 6 | Polish + APK | — |
+| 2 | Animated weather backgrounds (CustomPainter + particles) | ✅ Done |
+| 3 | Live weather (Open-Meteo + geolocator) + quote polish | ✅ Done |
+| 4 | Interactions: tap ripple, tilt, share card | ✅ Done |
+| 5 | Mood log (Hive) + weekly report | ✅ Done |
+| 6 | Polish + APK readiness | ✅ Done |
 
 ## Run
 
 ```sh
 flutter pub get
 flutter analyze        # must be clean
+flutter test           # must pass
 flutter run            # phone / emulator
-flutter build web      # web preview
 ```
+
+First time after cloning, restore the binary assets (launcher icons,
+`gradle-wrapper.jar`) — they cannot be stored through the GitHub API,
+so they are not in this repo:
+
+```sh
+flutter create --org dev.kodrift --project-name mood_weather_app .
+```
+
+This only creates the missing files; it never overwrites the project's
+`AndroidManifest.xml` or `Info.plist` (location permissions stay).
 
 ## APK
 
-The Android APK is **not** built locally in this environment (the Gradle
-daemon loopback is blocked). It is built via GitHub Actions (workflow
-file to be created in the repo) or on the user's PC (Antigravity).
+Build the release APK on a PC with Flutter 3.50.2+ and the Android SDK
+(platform `android-36`):
+
+```sh
+flutter build apk --release
+```
+
+The APK lands at `build/app/outputs/flutter-apk/app-release.apk`.
+It is signed with the debug keys (fine to install on your own phone,
+not for the Play Store — a release keystore is a separate step).
+
+If the build complains `Failed to find target with hash string
+'android-36'`, install that platform once via Android Studio's SDK
+Manager (or `sdkmanager "platforms;android-36"`).
+
+**Backup path:** a GitHub Actions workflow (`.github/workflows/`) builds
+the same release APK in the cloud and uploads it as an artifact — see
+that file. The workflow file itself has to be created on GitHub by hand
+(the API token used here cannot create workflow files).
 
 ## Project layout
 
 ```text
 lib/
-  main.dart            # app root
+  main.dart            # app root (opens the Hive log box)
   models/mood.dart     # Mood enum: labels, weather, icon
-  data/quotes.dart     # 4 quotes per mood
+  data/quotes.dart     # 4 original quotes per mood
+  data/pakistani_cities.dart  # ~55 Pakistani cities for naming a position
   theme/mood_theme.dart # 6 liquid themes + lerp
-  services/weather_service.dart # weather chip data (stub in Phase 1)
+  services/
+    weather_service.dart   # live Open-Meteo weather + city search
+    mood_log_service.dart  # Hive daily mood log
+    weekly_report.dart     # week shares + summary line
   widgets/
-    liquid_background.dart  # morphing gradient + blobs
-    mood_orb.dart           # glossy selector orb
-    glass_card.dart         # frosted-glass card
-    weather_chip.dart       # temperature + city pill
-    placeholder_card.dart   # honest empty state for later phases
-  screens/home_screen.dart  # home screen
+    liquid_background.dart # morphing gradient + blobs + weather canvas
+    weather_canvas.dart    # particle weather + tap ripple + tilt
+    hero_weather.dart      # hero orb + mood art ring
+    mood_orb.dart          # glossy selector orb
+    weather_chip.dart      # live chip / loading / unavailable states
+    city_search_sheet.dart # city search bottom sheet
+    mood_log_card.dart     # last-7-days log
+    weekly_report_card.dart# weekly shares + summary
+    share_card.dart        # shareable mood card (PNG)
+    glass_card.dart        # frosted-glass card
+    placeholder_card.dart  # honest empty / unavailable states
+  screens/home_screen.dart # home screen
 ```
 
 ## Notes
 
-- Phase 1 shows a **placeholder** weather chip ("28° Lahore") wired to
-  a `WeatherService` stub (`isLive: false`). No fake live data is shown.
-- Mood log / weekly report / share sections are empty placeholders
-  until Phases 4–5 — no invented data.
+- No fake data anywhere: the weather chip shows a loading spinner
+  (never a made-up temperature) while the live fetch runs, a LIVE
+  badge only for real API data, and an honest "unavailable — tap to
+  retry" state offline.
+- Location permission (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`
+  in `AndroidManifest.xml`) is used only to pick the live-weather city;
+  without it the app falls back to Kharian.
+- Flutter 3.50 moved Material out of the SDK: this project imports
+  `package:material_ui/material_ui.dart` (official package) and uses
+  `.withValues(alpha:)` instead of the deprecated `withOpacity`.

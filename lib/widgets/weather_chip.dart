@@ -116,3 +116,39 @@ class WeatherUnavailableChip extends StatelessWidget {
     );
   }
 }
+
+/// Loading state for the chip: an hourglass and "Loading weather…".
+/// Never shows a made-up temperature or city while the live fetch
+/// is still running. (Deliberately a static icon, not a spinning
+/// progress indicator: a repeating animation in this chip hung the
+/// widget test suite when run after the full-app tests.)
+class WeatherLoadingChip extends StatelessWidget {
+  const WeatherLoadingChip({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0x33FFFFFF),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0x59FFFFFF)),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.hourglass_empty, color: Colors.white, size: 16),
+          SizedBox(width: 8),
+          Text(
+            'Loading weather…',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
