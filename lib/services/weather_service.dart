@@ -1,39 +1,310 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+
+import '../data/pakistani_cities.dart';
+
+/// WMO weather codes from Open-Meteo, grouped into the conditions the
+/// chip (and later the hero art) can show.
+enum WeatherCondition {
+  clear,
+  partlyCloudy,
+  cloudy,
+  fog,
+  drizzle,
+  rain,
+  snow,
+  thunderstorm;
+
+  /// Maps a WMO weather code (0–99) to a condition.
+  static WeatherCondition fromWmoCode(int code) {
+    if (code == 0) return WeatherCondition.clear;
+    if (code == 1 || code == 2) return WeatherCondition.partlyCloudy;
+    if (code == 3) return WeatherCondition.cloudy;
+    if (code == 45 || code == 48) return WeatherCondition.fog;
+    if (code >= 51 && code <= 57) return WeatherCondition.drizzle;
+    if (code >= 61 && code <= 67) return WeatherCondition.rain;
+    if (code >= 71 && code <= 77) return WeatherCondition.snow;
+    if (code >= 80 && code <= 82) return WeatherCondition.rain;
+    if (code >= 85 && code <= 86) return WeatherCondition.snow;
+    if (code >= 95 && code <= 99) return WeatherCondition.thunderstorm;
+    return WeatherCondition.cloudy;
+  }
+
+  String get label {
+    switch (this) {
+      case WeatherCondition.clear:
+        return 'Clear';
+      case WeatherCondition.partlyCloudy:
+        return 'Partly cloudy';
+      case WeatherCondition.cloudy:
+        return 'Cloudy';
+      case WeatherCondition.fog:
+        return 'Foggy';
+      case WeatherCondition.drizzle:
+        return 'Drizzle';
+      case WeatherCondition.rain:
+        return 'Rainy';
+      case WeatherCondition.snow:
+        return 'Snowy';
+      case WeatherCondition.thunderstorm:
+        return 'Stormy';
+    }
+  }
+
+  IconData get icon {
+    switch (this) {
+      case WeatherCondition.clear:
+        return Icons.wb_sunny;
+      case WeatherCondition.partlyCloudy:
+        return Icons.wb_cloudy;
+      case WeatherCondition.cloudy:
+        return Icons.cloud;
+      case WeatherCondition.fog:
+        return Icons.blur_on;
+      case WeatherCondition.drizzle:
+        return Icons.grain;
+      case WeatherCondition.rain:
+        return Icons.umbrella;
+      case WeatherCondition.snow:
+        return Icons.ac_unit;
+      case WeatherCondition.thunderstorm:
+        return Icons.thunderstorm;
+    }
+  }
+}
+
+/// One city from the Open-Meteo Geocoding API.
+class CityResult {
+  const CityResult({
+    required this.name,
+    required this.admin1,
+    required this.country,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  factory CityResult.fromJson(Map<String, dynamic> json) {
+    return CityResult(
+      name: (json['name'] as String?) ?? '',
+      admin1: (json['admin1'] as String?) ?? '',
+      country: (json['country'] as String?) ?? '',
+      latitude: (json['latitude'] as num).toDouble(),
+      longitude: (json['longitude'] as num).toDouble(),
+    );
+  }
+
+  final String name;
+  final String admin1;
+  final String country;
+  final double latitude;
+  final double longitude;
+
+  String get display => admin1.isEmpty ? name : '$name, $admin1';
+}
+
 /// Weather data shown in the live-weather chip.
 ///
-/// Phase 1: a stub that returns a clearly marked placeholder snapshot.
-/// Phase 3 wires this to Open-Meteo (free, no API key) + geolocator,
-/// with Kharian as the default/fallback city.
+/// Phase 3: live Open-Meteo data (free, no API key). A snapshot with
+/// [isLive] true always came from the API — the UI shows the LIVE badge
+/// only for those, and never presents placeholder numbers as live.
 class WeatherSnapshot {
   const WeatherSnapshot({
     required this.temperatureC,
     required this.city,
     required this.condition,
+    required this.humidity,
+    required this.windKmh,
     required this.isLive,
   });
 
   final double temperatureC;
   final String city;
-  final String condition;
+  final WeatherCondition condition;
+
+  /// Relative humidity in percent.
+  final int humidity;
+
+  /// Wind speed in km/h.
+  final double windKmh;
 
   /// True only once the snapshot comes from the live Open-Meteo API.
   /// The UI shows no "live" badge while this is false.
   final bool isLive;
 
   String get display => '${temperatureC.round()}° $city';
+
+  String get details =>
+      '$humidity% humidity · ${windKmh.round()} km/h wind';
 }
 
-class WeatherService {
-  const WeatherService();
+/// Thrown when live weather cannot be fetched or parsed. The UI turns
+/// this into an honest "unavailable" state instead of fake data.
+class WeatherException implements Exception {
+  const WeatherException(this.message);
 
-  /// Placeholder snapshot — NOT live data. Phase 3 replaces this with
-  /// Open-Meteo's Forecast API (default city Kharian, device location
-  /// via geolocator when available).
+  final String message;
+
+  @override
+  String toString() => 'WeatherException: $message';
+}
+
+/// Resolves the device position, or null when location is unavailable,
+/// denied or the platform has no location service. Injectable so tests
+/// can run without a device.
+typedef LocationResolver = Future<Position?> Function();
+
+/// Live weather from Open-Meteo (free, no API key).
+///
+/// Default city is Kharian (the user's city). Device location is used
+/// when the user grants it; the position is named from the built-in
+/// Pakistani city list, or shown as "Your location" when no listed
+/// city is nearby — a city name is never invented.
+class WeatherService {
+  WeatherService({http.Client? client, LocationResolver? locationResolver})
+      : _client = client ?? http.Client(),
+        _locationResolver = locationResolver ?? _defaultLocationResolver;
+
+  static const double kharianLatitude = 32.8161;
+  static const double kharianLongitude = 73.8870;
+  static const String kharianName = 'Kharian';
+
+  final http.Client _client;
+  final LocationResolver _locationResolver;
+
+  /// Live weather for the device position when available, otherwise
+  /// the default city (Kharian). Throws [WeatherException] when the
+  /// API cannot be reached — the caller shows an unavailable state.
   Future<WeatherSnapshot> currentWeather() async {
-    return const WeatherSnapshot(
-      temperatureC: 28,
-      city: 'Lahore',
-      condition: 'Sunny',
-      isLive: false,
-    );
+    Position? position;
+    try {
+      position = await _locationResolver();
+    } catch (_) {
+      // Any resolver failure behaves like "no location".
+      position = null;
+    }
+    if (position != null) {
+      final KnownCity? near = nearestKnownCity(
+        position.latitude,
+        position.longitude,
+      );
+      final String city = near?.name ?? 'Your location';
+      return weatherAt(position.latitude, position.longitude, city);
+    }
+    return weatherAt(kharianLatitude, kharianLongitude, kharianName);
+  }
+
+  /// Live weather for an explicit city/position (city search result or
+  /// the default city). Throws [WeatherException] on any failure.
+  Future<WeatherSnapshot> weatherAt(
+      double latitude, double longitude, String city) async {
+    final Uri uri = Uri.https('api.open-meteo.com', '/v1/forecast', <String, String>{
+      'latitude': latitude.toStringAsFixed(4),
+      'longitude': longitude.toStringAsFixed(4),
+      'current':
+          'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m',
+      'timezone': 'auto',
+    });
+
+    late final http.Response response;
+    try {
+      response = await _client.get(uri).timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      throw const WeatherException('Live weather timed out.');
+    } catch (e) {
+      throw WeatherException('Could not reach the weather service ($e).');
+    }
+    if (response.statusCode != 200) {
+      throw WeatherException(
+          'Weather service returned ${response.statusCode}.');
+    }
+
+    try {
+      final Map<String, dynamic> body =
+          jsonDecode(response.body) as Map<String, dynamic>;
+      final Map<String, dynamic> current =
+          body['current'] as Map<String, dynamic>;
+      return WeatherSnapshot(
+        temperatureC: (current['temperature_2m'] as num).toDouble(),
+        city: city,
+        condition: WeatherCondition.fromWmoCode(
+            (current['weather_code'] as num).toInt()),
+        humidity: (current['relative_humidity_2m'] as num).toInt(),
+        windKmh: (current['wind_speed_10m'] as num).toDouble(),
+        isLive: true,
+      );
+    } catch (e) {
+      throw WeatherException('Weather data was unreadable ($e).');
+    }
+  }
+
+  /// Search Pakistani cities by name (Open-Meteo Geocoding API, free,
+  /// no key). Returns at most 8 matches; an empty query returns [].
+  /// Throws [WeatherException] when the search cannot be performed.
+  Future<List<CityResult>> searchCities(String query) async {
+    final String trimmed = query.trim();
+    if (trimmed.isEmpty) return <CityResult>[];
+
+    final Uri uri = Uri.https(
+        'geocoding-api.open-meteo.com', '/v1/search', <String, String>{
+      'name': trimmed,
+      'count': '8',
+      'language': 'en',
+      'format': 'json',
+    });
+
+    late final http.Response response;
+    try {
+      response = await _client.get(uri).timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      throw const WeatherException('City search timed out.');
+    } catch (e) {
+      throw WeatherException('Could not reach the city search ($e).');
+    }
+    if (response.statusCode != 200) {
+      throw WeatherException('City search returned ${response.statusCode}.');
+    }
+
+    try {
+      final Map<String, dynamic> body =
+          jsonDecode(response.body) as Map<String, dynamic>;
+      final List<dynamic>? results = body['results'] as List<dynamic>?;
+      if (results == null) return <CityResult>[];
+      return results
+          .map((dynamic e) =>
+              CityResult.fromJson(e as Map<String, dynamic>))
+          .where((CityResult c) => c.country == 'Pakistan')
+          .toList();
+    } catch (e) {
+      throw WeatherException('City search results were unreadable ($e).');
+    }
+  }
+
+  /// Device position via geolocator. Any failure — service off,
+  /// permission denied, timeout, missing plugin — returns null so the
+  /// caller falls back to the default city instead of crashing.
+  static Future<Position?> _defaultLocationResolver() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return null;
+      }
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 8),
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 }

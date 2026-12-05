@@ -5,21 +5,29 @@ import '../data/quotes.dart';
 import '../models/mood.dart';
 import '../services/weather_service.dart';
 import '../theme/mood_theme.dart';
+import '../widgets/city_search_sheet.dart';
 import '../widgets/hero_weather.dart';
 import '../widgets/liquid_background.dart';
 import '../widgets/mood_orb.dart';
 import '../widgets/placeholder_card.dart';
 import '../widgets/weather_chip.dart';
 
-/// Home screen — Phase 2.
+/// Home screen — Phase 3.
 ///
-/// Title, live-weather chip (stub placeholder for now), one quote line,
-/// and the 6-orb mood selector. Selecting a mood morphs the whole
-/// liquid background (~900 ms) and cross-fades the animated weather
-/// painted behind the content. Mood log, weekly report and share are
-/// honest placeholders until Phases 4–5.
+/// Title, live Open-Meteo weather chip (device location when granted,
+/// otherwise the default city Kharian), one quote line, and the 6-orb
+/// mood selector. Selecting a mood morphs the whole liquid background
+/// (~900 ms) and cross-fades the animated weather painted behind the
+/// content. The chip shows a LIVE badge only for real API data; when
+/// the API cannot be reached it says so instead of faking numbers.
+/// Mood log, weekly report and share are honest placeholders until
+/// Phases 4–5.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.weatherService});
+
+  /// Injectable for tests — production code leaves it null and the
+  /// state creates a real [WeatherService].
+  final WeatherService? weatherService;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -28,12 +36,21 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   Mood _selected = Mood.khush;
   int _quoteIndex = 0;
-  late final Future<WeatherSnapshot> _weatherFuture;
+
+  late final WeatherService _weatherService;
+  WeatherSnapshot? _snapshot;
+  bool _loadingWeather = true;
+  bool _weatherError = false;
+
+  /// City picked from the search sheet, or null for the device-location
+  /// flow (which itself falls back to Kharian).
+  CityResult? _selectedCity;
 
   @override
   void initState() {
     super.initState();
-    _weatherFuture = const WeatherService().currentWeather();
+    _weatherService = widget.weatherService ?? WeatherService();
+    _loadWeather();
   }
 
   void _selectMood(Mood mood) {
@@ -49,6 +66,94 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _quoteIndex = (_quoteIndex + 1) % quotes.length;
     });
+  }
+
+  /// Device-location flow: live city when location is granted, else
+  /// the default city Kharian. Never shows fake live data.
+  Future<void> _loadWeather() async {
+    setState(() {
+      _selectedCity = null;
+      _loadingWeather = true;
+      _weatherError = false;
+    });
+    try {
+      final WeatherSnapshot snapshot =
+          await _weatherService.currentWeather();
+      if (!mounted) return;
+      setState(() {
+        _snapshot = snapshot;
+        _loadingWeather = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingWeather = false;
+        _weatherError = true;
+      });
+    }
+  }
+
+  Future<void> _loadWeatherForCity(CityResult city) async {
+    setState(() {
+      _selectedCity = city;
+      _loadingWeather = true;
+      _weatherError = false;
+    });
+    try {
+      final WeatherSnapshot snapshot = await _weatherService.weatherAt(
+        city.latitude,
+        city.longitude,
+        city.name,
+      );
+      if (!mounted) return;
+      setState(() {
+        _snapshot = snapshot;
+        _loadingWeather = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingWeather = false;
+        _weatherError = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load weather for ${city.name}.')),
+      );
+    }
+  }
+
+  Future<void> _loadDefaultCity() async {
+    await _loadWeatherForCity(
+      const CityResult(
+        name: WeatherService.kharianName,
+        admin1: 'Punjab',
+        country: 'Pakistan',
+        latitude: WeatherService.kharianLatitude,
+        longitude: WeatherService.kharianLongitude,
+      ),
+    );
+  }
+
+  void _reloadWeather() {
+    if (_selectedCity != null) {
+      _loadWeatherForCity(_selectedCity!);
+    } else {
+      _loadWeather();
+    }
+  }
+
+  void _openCitySearch() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => CitySearchSheet(
+        service: _weatherService,
+        onCitySelected: (CityResult city) => _loadWeatherForCity(city),
+        onUseMyLocation: _loadWeather,
+        onUseDefault: _loadDefaultCity,
+      ),
+    );
   }
 
   @override
@@ -82,25 +187,38 @@ class _HomeScreenState extends State<HomeScreen> {
                 // sun rays, rain, lightning, stars, fog, leaves.
                 HeroWeather(mood: _selected, theme: theme),
                 const SizedBox(height: 16),
-                // Live-weather chip (Phase 1 placeholder).
+                // Live-weather chip + refresh + city search.
                 Center(
-                  child: FutureBuilder<WeatherSnapshot>(
-                    future: _weatherFuture,
-                    builder: (context, snapshot) {
-                      if (!snapshot.hasData) {
-                        return const WeatherChip(
-                          snapshot: WeatherSnapshot(
-                            temperatureC: 28,
-                            city: 'Lahore',
-                            condition: 'Sunny',
-                            isLive: false,
-                          ),
-                        );
-                      }
-                      return WeatherChip(snapshot: snapshot.data!);
-                    },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: _weatherChip()),
+                      _iconButton(
+                        icon: Icons.refresh,
+                        tooltip: 'Refresh live weather',
+                        onPressed:
+                            _loadingWeather ? null : _reloadWeather,
+                      ),
+                      _iconButton(
+                        icon: Icons.search,
+                        tooltip: 'Change city',
+                        onPressed: _openCitySearch,
+                      ),
+                    ],
                   ),
                 ),
+                // Humidity + wind, only when the numbers are live.
+                if (_snapshot != null && _snapshot!.isLive) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _snapshot!.details,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xB3FFFFFF),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 // Quote — tap for the next one.
                 GestureDetector(
@@ -199,6 +317,40 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// Chip for the current weather state: loading placeholder, live
+  /// snapshot, or the honest unavailable state.
+  Widget _weatherChip() {
+    if (_snapshot != null) {
+      return WeatherChip(snapshot: _snapshot!);
+    }
+    if (_weatherError) {
+      return WeatherUnavailableChip(onRetry: _reloadWeather);
+    }
+    // Loading: clearly-marked placeholder, no LIVE badge, no fake data.
+    return const WeatherChip(
+      snapshot: WeatherSnapshot(
+        temperatureC: 28,
+        city: 'Lahore',
+        condition: WeatherCondition.clear,
+        humidity: 0,
+        windKmh: 0,
+        isLive: false,
+      ),
+    );
+  }
+
+  Widget _iconButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+  }) {
+    return IconButton(
+      icon: Icon(icon, color: Colors.white, size: 20),
+      tooltip: tooltip,
+      onPressed: onPressed,
     );
   }
 }

@@ -10,7 +10,7 @@ const Map<Mood, List<String>> moodQuotes = {
     'Today is bright — and so are you.',
   ],
   Mood.udaas: [
-    'Rain falls softly. I sit with the quiet.',
+    'Rain falls softly. Rest with the quiet.',
     'Even grey skies make room for rainbows.',
     'This rain will pass. You will stay.',
     'Soft rain, softer heart — take it slow.',

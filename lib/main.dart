@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_screen.dart';
+import 'services/weather_service.dart';
 
 void main() {
   runApp(const MoodWeatherApp());
@@ -8,11 +9,16 @@ void main() {
 
 /// Root of the Mood Weather App.
 ///
-/// Phase 1: home screen + mood system. Later phases add animated weather
-/// (Phase 2), live Open-Meteo weather (Phase 3), interactions (Phase 4),
-/// mood log + weekly report (Phase 5) and polish + APK (Phase 6).
+/// Phase 1: home screen + mood system. Phase 2: animated weather.
+/// Phase 3: live Open-Meteo weather + quote polish. Later phases add
+/// interactions (Phase 4), mood log + weekly report (Phase 5) and
+/// polish + APK (Phase 6).
 class MoodWeatherApp extends StatelessWidget {
-  const MoodWeatherApp({super.key});
+  const MoodWeatherApp({super.key, this.weatherService});
+
+  /// Injectable for tests — production code leaves it null and the
+  /// home screen creates a real [WeatherService].
+  final WeatherService? weatherService;
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +26,7 @@ class MoodWeatherApp extends StatelessWidget {
       title: 'Mood Weather',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true),
-      home: const HomeScreen(),
+      home: HomeScreen(weatherService: weatherService),
     );
   }
 }

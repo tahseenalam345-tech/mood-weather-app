@@ -5,8 +5,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mood_weather_app/data/quotes.dart';
 import 'package:mood_weather_app/main.dart';
 import 'package:mood_weather_app/models/mood.dart';
+import 'package:mood_weather_app/services/weather_service.dart';
 import 'package:mood_weather_app/theme/mood_theme.dart';
 import 'package:mood_weather_app/widgets/weather_canvas.dart';
+
+/// Fixed live snapshot so widget tests never touch geolocator or the
+/// network.
+class _FakeWeatherService extends WeatherService {
+  @override
+  Future<WeatherSnapshot> currentWeather() async {
+    return const WeatherSnapshot(
+      temperatureC: 28,
+      city: 'Lahore',
+      condition: WeatherCondition.clear,
+      humidity: 40,
+      windKmh: 8,
+      isLive: true,
+    );
+  }
+}
 
 void main() {
   test('MoodTheme.lerp blends themes at the midpoint', () {
@@ -57,7 +74,8 @@ void main() {
 
   testWidgets('Home screen morphs through every mood without errors',
       (tester) async {
-    await tester.pumpWidget(const MoodWeatherApp());
+    await tester.pumpWidget(
+        MoodWeatherApp(weatherService: _FakeWeatherService()));
     await tester.pump(const Duration(milliseconds: 500));
     for (final Mood mood in Mood.values) {
       // The second orb row sits below the fold in the 800x600 test
