@@ -1,0 +1,489 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/quotes.dart';
+import '../models/mood.dart';
+import '../services/audio_service.dart';
+import '../services/mood_log_service.dart';
+import '../services/user_profile_service.dart';
+import '../services/weather_service.dart';
+import '../theme/mood_theme.dart';
+import '../widgets/city_search_sheet.dart';
+import '../widgets/liquid_background.dart';
+import '../widgets/share_card.dart';
+import 'home_screen.dart';
+import 'log_screen.dart';
+import 'report_screen.dart';
+import 'settings_screen.dart';
+
+/// App shell (v2) — the real app frame.
+///
+/// Owns all shared state (selected mood, live weather + forecast,
+/// mood log, user profile, audio) and renders the top app bar
+/// ("Mood Weather" + music play/pause + settings) and the bottom
+/// navigation (Home, Log, Report, Settings). Each tab is its own
+/// page; the liquid background morphs with the mood across all of
+/// them. The home page is the mockup-faithful screen; Log and Report
+/// are the full Phase 5 views; Settings edits the profile.
+class AppShell extends StatefulWidget {
+  const AppShell({
+    super.key,
+    this.weatherService,
+    this.moodLogService,
+    this.profileService,
+    this.audioService,
+    this.onResetOnboarding,
+  });
+
+  /// Injectable for tests — production leaves it null and the state
+  /// creates a real [WeatherService].
+  final WeatherService? weatherService;
+
+  /// Injectable for tests — production passes the Hive-backed log
+  /// service opened in [main]. Null means the log/report show the
+  /// honest unavailable state.
+  final MoodLogService? moodLogService;
+
+  /// Injectable for tests — production passes the Hive-backed
+  /// profile service opened in [main].
+  final UserProfileService? profileService;
+
+  /// Injectable for tests — production creates a real [AudioService].
+  final AudioService? audioService;
+
+  /// Called when the user resets onboarding from Settings; the root
+  /// shows the onboarding flow again.
+  final VoidCallback? onResetOnboarding;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  Mood _selected = Mood.khush;
+  int _quoteIndex = 0;
+  int _tab = 0;
+
+  late final WeatherService _weatherService;
+  WeatherSnapshot? _snapshot;
+  bool _loadingWeather = true;
+  bool _weatherError = false;
+
+  /// City picked from the search sheet, or null for the device-location
+  /// flow (which itself falls back to Kharian).
+  CityResult? _selectedCity;
+
+  /// 7-day forecast for the current city. Null until loaded; stays
+  /// null when the forecast cannot be fetched (the strip hides).
+  List<ForecastDay>? _forecast;
+
+  /// Daily mood log. Null until the Hive box is open; stays null
+  /// with [_logUnavailable] set when storage cannot be opened.
+  MoodLogService? _logService;
+  List<MoodLogDay>? _logDays;
+  bool _logUnavailable = false;
+
+  late final AudioService _audioService;
+
+  @override
+  void initState() {
+    super.initState();
+    _weatherService = widget.weatherService ?? WeatherService();
+    _audioService = widget.audioService ?? AudioService();
+    _audioService.setChoice(
+        widget.profileService?.audioChoice ?? AudioChoice.music);
+    // Onboarding city wins when one was saved; otherwise the
+    // device-location flow (which itself falls back to Kharian).
+    final String profileCity = widget.profileService?.cityName ?? '';
+    if (profileCity.isNotEmpty &&
+        widget.profileService?.cityLatitude != null &&
+        widget.profileService?.cityLongitude != null) {
+      _loadProfileCity();
+    } else {
+      _loadWeather();
+    }
+    _logService = widget.moodLogService;
+    if (_logService != null) {
+      _refreshLog();
+    } else {
+      _logUnavailable = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _audioService.dispose();
+    super.dispose();
+  }
+
+  void _refreshLog() {
+    if (_logService == null) return;
+    setState(() {
+      _logDays = _logService!.lastDays(7);
+    });
+  }
+
+  Future<void> _selectMood(Mood mood) async {
+    if (mood == _selected) return;
+    setState(() {
+      _selected = mood;
+      _quoteIndex = 0;
+    });
+    // Follow the mood with music (only switches the track when
+    // audio is already playing; otherwise it loads for next play).
+    await _audioService.setMood(mood);
+    // Log the pick for today — one entry per calendar day, replaced
+    // if the mood is changed again later today. A storage failure
+    // never blocks the mood change itself.
+    try {
+      await _logService?.logMood(mood);
+    } catch (_) {
+      // The log and report simply keep showing the last loaded days.
+    }
+    if (!mounted) return;
+    _refreshLog();
+  }
+
+  void _nextQuote() {
+    final quotes = moodQuotes[_selected]!;
+    setState(() {
+      _quoteIndex = (_quoteIndex + 1) % quotes.length;
+    });
+  }
+
+  /// Device-location flow: live city when location is granted, else
+  /// the default city Kharian. Never shows fake live data. The
+  /// forecast loads separately — a forecast failure hides the strip
+  /// only and never wipes out the live snapshot.
+  Future<void> _loadWeather() async {
+    setState(() {
+      _selectedCity = null;
+      _loadingWeather = true;
+      _weatherError = false;
+    });
+    try {
+      final WeatherSnapshot snapshot =
+          await _weatherService.currentWeather();
+      if (!mounted) return;
+      setState(() {
+        _snapshot = snapshot;
+        _loadingWeather = false;
+      });
+      await _loadForecastCurrent();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingWeather = false;
+        _weatherError = true;
+      });
+    }
+  }
+
+  Future<void> _loadWeatherForCity(CityResult city) async {
+    setState(() {
+      _selectedCity = city;
+      _loadingWeather = true;
+      _weatherError = false;
+    });
+    try {
+      final WeatherSnapshot snapshot = await _weatherService.weatherAt(
+        city.latitude,
+        city.longitude,
+        city.name,
+      );
+      if (!mounted) return;
+      setState(() {
+        _snapshot = snapshot;
+        _loadingWeather = false;
+      });
+      await _loadForecastFor(city.latitude, city.longitude);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingWeather = false;
+        _weatherError = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load weather for ${city.name}.')),
+      );
+    }
+  }
+
+  /// Loads the 7-day forecast for the device position / default
+  /// city. A failure only leaves [_forecast] null (the strip hides).
+  Future<void> _loadForecastCurrent() async {
+    try {
+      final List<ForecastDay> forecast =
+          await _weatherService.forecastForCurrent();
+      if (!mounted) return;
+      setState(() => _forecast = forecast);
+    } catch (_) {
+      // Forecast is a nice-to-have; the strip hides.
+    }
+  }
+
+  /// Loads the 7-day forecast for explicit coordinates. A failure
+  /// only leaves [_forecast] null (the strip hides).
+  Future<void> _loadForecastFor(double latitude, double longitude) async {
+    try {
+      final List<ForecastDay> forecast =
+          await _weatherService.dailyForecast(latitude, longitude);
+      if (!mounted) return;
+      setState(() => _forecast = forecast);
+    } catch (_) {
+      // Forecast is a nice-to-have; the strip hides.
+    }
+  }
+
+  Future<void> _loadDefaultCity() async {
+    await _loadWeatherForCity(
+      const CityResult(
+        name: WeatherService.kharianName,
+        admin1: 'Punjab',
+        country: 'Pakistan',
+        latitude: WeatherService.kharianLatitude,
+        longitude: WeatherService.kharianLongitude,
+      ),
+    );
+  }
+
+  /// Loads weather + forecast for the profile's onboarding city (or
+  /// the device location when no city was saved). Used once at start
+  /// when a profile city exists.
+  Future<void> _loadProfileCity() async {
+    final profile = widget.profileService;
+    final String cityName = profile?.cityName ?? '';
+    final double? lat = profile?.cityLatitude;
+    final double? lng = profile?.cityLongitude;
+    if (cityName.isEmpty || lat == null || lng == null) {
+      await _loadWeather();
+      return;
+    }
+    await _loadWeatherForCity(
+      CityResult(
+        name: cityName,
+        admin1: '',
+        country: 'Pakistan',
+        latitude: lat,
+        longitude: lng,
+      ),
+    );
+  }
+
+  void _reloadWeather() {
+    if (_selectedCity != null) {
+      _loadWeatherForCity(_selectedCity!);
+    } else {
+      _loadWeather();
+    }
+  }
+
+  /// Renders the mood card to PNG and opens the platform share sheet.
+  Future<void> _shareMoodCard() async {
+    final MoodTheme theme = MoodTheme.byMood[_selected]!;
+    final String quote = moodQuotes[_selected]![_quoteIndex];
+    try {
+      await shareMoodCard(
+        card: ShareCard(
+          mood: _selected,
+          theme: theme,
+          quote: quote,
+          snapshot: _snapshot,
+        ),
+        context: context,
+        shareText: 'My mood today: ${_selected.labelRoman} — "$quote"',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not share the card ($e).')),
+      );
+    }
+  }
+
+  void _openCitySearch() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => CitySearchSheet(
+        service: _weatherService,
+        onCitySelected: (CityResult city) => _loadWeatherForCity(city),
+        onUseMyLocation: _loadWeather,
+        onUseDefault: _loadDefaultCity,
+      ),
+    );
+  }
+
+  Future<void> _setAudioChoice(AudioChoice choice) async {
+    await widget.profileService?.setAudioChoice(choice);
+    await _audioService.setChoice(choice);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final MoodTheme theme = MoodTheme.byMood[_selected]!;
+    final String quote = moodQuotes[_selected]![_quoteIndex];
+    final String greeting =
+        widget.profileService?.greeting() ?? 'Good day';
+
+    return LiquidBackground(
+      mood: _selected,
+      theme: theme,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBody: true,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: true,
+          leading: _MusicButton(audioService: _audioService),
+          title: const Text(
+            'Mood Weather',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.settings_outlined, color: Colors.white),
+              tooltip: 'Settings',
+              onPressed: () => setState(() => _tab = 3),
+            ),
+          ],
+        ),
+        body: IndexedStack(
+          index: _tab,
+          children: [
+            HomeScreen(
+              selected: _selected,
+              theme: theme,
+              greeting: greeting,
+              quote: quote,
+              snapshot: _snapshot,
+              loadingWeather: _loadingWeather,
+              weatherError: _weatherError,
+              forecast: _forecast,
+              logDays: _logDays,
+              logUnavailable: _logUnavailable,
+              onSelectMood: _selectMood,
+              onNextQuote: _nextQuote,
+              onReloadWeather: _reloadWeather,
+              onOpenCitySearch: _openCitySearch,
+              onShare: _shareMoodCard,
+            ),
+            LogScreen(
+              logService: _logService,
+              logDays: _logDays,
+              logUnavailable: _logUnavailable,
+            ),
+            ReportScreen(
+              logService: _logService,
+              logDays: _logDays,
+              logUnavailable: _logUnavailable,
+            ),
+            SettingsScreen(
+              profileService: widget.profileService,
+              audioChoice: _audioService.choice,
+              onAudioChoice: _setAudioChoice,
+              onCitySelected: _loadWeatherForCity,
+              onUseMyLocation: _loadWeather,
+              onUseDefault: _loadDefaultCity,
+              onResetOnboarding: widget.onResetOnboarding,
+              weatherService: _weatherService,
+            ),
+          ],
+        ),
+        bottomNavigationBar: _BottomNav(
+          currentIndex: _tab,
+          onTap: (index) => setState(() => _tab = index),
+        ),
+      ),
+    );
+  }
+}
+
+/// Music play/pause button in the app bar. Starts the current mood's
+/// track (or Tilawat) on first tap; toggles after that.
+class _MusicButton extends StatelessWidget {
+  const _MusicButton({required this.audioService});
+
+  final AudioService audioService;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: audioService.playing,
+      builder: (context, playing, _) {
+        return IconButton(
+          icon: Icon(
+            playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
+            color: Colors.white,
+            size: 26,
+          ),
+          tooltip: playing ? 'Pause music' : 'Play music',
+          onPressed: () => audioService.toggle(),
+        );
+      },
+    );
+  }
+}
+
+/// Glassy bottom navigation: Home, Log, Report, Settings.
+class _BottomNav extends StatelessWidget {
+  const _BottomNav({required this.currentIndex, required this.onTap});
+
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        border: Border(
+          top: BorderSide(
+            color: Colors.white.withValues(alpha: 0.35),
+            width: 1,
+          ),
+        ),
+      ),
+      child: BottomNavigationBar(
+        currentIndex: currentIndex,
+        onTap: onTap,
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        selectedItemColor: Colors.white,
+        unselectedItemColor: Colors.white.withValues(alpha: 0.6),
+        selectedLabelStyle:
+            const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: const TextStyle(fontSize: 11),
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.calendar_month_outlined),
+            activeIcon: Icon(Icons.calendar_month),
+            label: 'Log',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.bar_chart_outlined),
+            activeIcon: Icon(Icons.bar_chart),
+            label: 'Report',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.settings_outlined),
+            activeIcon: Icon(Icons.settings),
+            label: 'Settings',
+          ),
+        ],
+      ),
+    );
+  }
+}

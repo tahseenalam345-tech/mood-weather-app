@@ -74,6 +74,23 @@ class MoodLogService {
     });
   }
 
+  /// Every logged entry, newest first (v2 Log page). Keys are
+  /// `yyyy-MM-dd` strings, so they sort as dates.
+  List<MoodLogDay> allEntries() {
+    final List<String> keys =
+        _box.keys.map((dynamic k) => k.toString()).toList()..sort();
+    final List<MoodLogDay> entries = <MoodLogDay>[];
+    for (final key in keys.reversed) {
+      final DateTime? date = DateTime.tryParse(key);
+      if (date == null) continue;
+      final Mood? mood = moodForDay(date);
+      if (mood != null) {
+        entries.add(MoodLogDay(date: date, mood: mood));
+      }
+    }
+    return entries;
+  }
+
   /// Removes every entry. Used by tests; there is no user-facing
   /// clear action.
   Future<void> clear() => _box.clear();

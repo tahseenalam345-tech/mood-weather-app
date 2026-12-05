@@ -141,6 +141,21 @@ class WeatherSnapshot {
       '$humidity% humidity · ${windKmh.round()} km/h wind';
 }
 
+/// One day of the 7-day forecast (v2 home strip).
+class ForecastDay {
+  const ForecastDay({
+    required this.date,
+    required this.condition,
+    required this.tempMaxC,
+    required this.tempMinC,
+  });
+
+  final DateTime date;
+  final WeatherCondition condition;
+  final double tempMaxC;
+  final double tempMinC;
+}
+
 /// Thrown when live weather cannot be fetched or parsed. The UI turns
 /// this into an honest "unavailable" state instead of fake data.
 class WeatherException implements Exception {
@@ -281,6 +296,73 @@ class WeatherService {
     } catch (e) {
       throw WeatherException('City search results were unreadable ($e).');
     }
+  }
+
+  /// 7-day daily forecast for the home screen strip (v2): date,
+  /// condition and high/low temperatures. Throws [WeatherException]
+  /// on any failure — the caller hides the strip instead of faking
+  /// a forecast.
+  Future<List<ForecastDay>> dailyForecast(
+      double latitude, double longitude) async {
+    final Uri uri = Uri.https('api.open-meteo.com', '/v1/forecast',
+        <String, String>{
+      'latitude': latitude.toStringAsFixed(4),
+      'longitude': longitude.toStringAsFixed(4),
+      'daily': 'weather_code,temperature_2m_max,temperature_2m_min',
+      'forecast_days': '7',
+      'timezone': 'auto',
+    });
+
+    late final http.Response response;
+    try {
+      response = await _client.get(uri).timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      throw const WeatherException('Forecast timed out.');
+    } catch (e) {
+      throw WeatherException('Could not reach the forecast service ($e).');
+    }
+    if (response.statusCode != 200) {
+      throw WeatherException(
+          'Forecast service returned ${response.statusCode}.');
+    }
+
+    try {
+      final Map<String, dynamic> body =
+          jsonDecode(response.body) as Map<String, dynamic>;
+      final Map<String, dynamic> daily = body['daily'] as Map<String, dynamic>;
+      final List<dynamic> times = daily['time'] as List<dynamic>;
+      final List<dynamic> codes = daily['weather_code'] as List<dynamic>;
+      final List<dynamic> maxTemps =
+          daily['temperature_2m_max'] as List<dynamic>;
+      final List<dynamic> minTemps =
+          daily['temperature_2m_min'] as List<dynamic>;
+      final int count = times.length;
+      return List<ForecastDay>.generate(count, (i) {
+        return ForecastDay(
+          date: DateTime.parse(times[i] as String),
+          condition: WeatherCondition.fromWmoCode((codes[i] as num).toInt()),
+          tempMaxC: (maxTemps[i] as num).toDouble(),
+          tempMinC: (minTemps[i] as num).toDouble(),
+        );
+      });
+    } catch (e) {
+      throw WeatherException('Forecast data was unreadable ($e).');
+    }
+  }
+
+  /// 7-day forecast for the device position when available,
+  /// otherwise the default city (Kharian). Mirrors [currentWeather].
+  Future<List<ForecastDay>> forecastForCurrent() async {
+    Position? position;
+    try {
+      position = await _locationResolver();
+    } catch (_) {
+      position = null;
+    }
+    if (position != null) {
+      return dailyForecast(position.latitude, position.longitude);
+    }
+    return dailyForecast(kharianLatitude, kharianLongitude);
   }
 
   /// Device position via geolocator. Any failure — service off,

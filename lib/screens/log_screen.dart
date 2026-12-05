@@ -1,0 +1,199 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../models/mood.dart';
+import '../services/mood_log_service.dart';
+import '../theme/mood_theme.dart';
+import '../widgets/glass_card.dart';
+import '../widgets/mood_log_card.dart';
+import '../widgets/placeholder_card.dart';
+
+/// Mood Log page (v2) — the full daily log.
+///
+/// The last-7-days card on top, then every logged day (newest
+/// first): date, mood orb and weather label. Days with no entry are
+/// simply not listed — nothing is faked.
+class LogScreen extends StatelessWidget {
+  const LogScreen({
+    super.key,
+    required this.logService,
+    required this.logDays,
+    required this.logUnavailable,
+  });
+
+  final MoodLogService? logService;
+  final List<MoodLogDay>? logDays;
+  final bool logUnavailable;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Your Mood Log',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'One mood per day — tap a mood on Home and it lands here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xB3FFFFFF),
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 18),
+            _weekCard(),
+            const SizedBox(height: 16),
+            _allEntriesCard(),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _weekCard() {
+    if (logDays != null) return MoodLogCard(days: logDays!);
+    if (logUnavailable) {
+      return const PlaceholderCard(
+        icon: Icons.calendar_month_outlined,
+        title: 'MOOD LOG — THIS WEEK',
+        message:
+            'The mood log could not be opened on this device, so days '
+            'cannot be saved yet.',
+      );
+    }
+    return const PlaceholderCard(
+      icon: Icons.calendar_month_outlined,
+      title: 'MOOD LOG — THIS WEEK',
+      message: 'Opening your mood log…',
+    );
+  }
+
+  Widget _allEntriesCard() {
+    final List<MoodLogDay> entries = logService?.allEntries() ?? <MoodLogDay>[];
+    if (logService == null || logUnavailable) {
+      return const PlaceholderCard(
+        icon: Icons.history_outlined,
+        title: 'ALL ENTRIES',
+        message: 'The mood log could not be opened on this device.',
+      );
+    }
+    if (entries.isEmpty) {
+      return const PlaceholderCard(
+        icon: Icons.history_outlined,
+        title: 'ALL ENTRIES',
+        message:
+            'No moods logged yet. Pick a mood on Home each day and '
+            'your history will build up here.',
+      );
+    }
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'ALL ENTRIES',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (final entry in entries) _EntryRow(entry: entry),
+        ],
+      ),
+    );
+  }
+}
+
+class _EntryRow extends StatelessWidget {
+  const _EntryRow({required this.entry});
+
+  final MoodLogDay entry;
+
+  static const List<String> _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final Mood mood = entry.mood!;
+    final MoodTheme theme = MoodTheme.byMood[mood]!;
+    final String date =
+        '${entry.date.day} ${_months[entry.date.month - 1]} ${entry.date.year}';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: theme.orbBase.withValues(alpha: 0.4),
+              border: Border.all(
+                color: const Color(0x59FFFFFF),
+              ),
+            ),
+            child: Icon(mood.icon, color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  mood.labelRoman,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  mood.weather,
+                  style: const TextStyle(
+                    color: Color(0xB3FFFFFF),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            date,
+            style: const TextStyle(
+              color: Color(0xB3FFFFFF),
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

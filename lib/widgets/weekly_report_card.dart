@@ -10,9 +10,17 @@ import 'glass_card.dart';
 /// friendly summary line. A week with no entries shows an honest
 /// empty state — never zeros dressed up as data.
 class WeeklyReportCard extends StatelessWidget {
-  const WeeklyReportCard({super.key, required this.report});
+  const WeeklyReportCard({
+    super.key,
+    required this.report,
+    this.title = 'WEEKLY REPORT',
+  });
 
   final WeeklyReport report;
+
+  /// Header text — 'WEEKLY REPORT' on Home, 'LAST 30 DAYS' on the
+  /// Report page's second card.
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -25,10 +33,10 @@ class WeeklyReportCard extends StatelessWidget {
               const Icon(Icons.bar_chart_outlined,
                   color: Colors.white, size: 20),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'WEEKLY REPORT',
-                  style: TextStyle(
+                  title,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,

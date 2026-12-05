@@ -1,0 +1,6 @@
+# Keeps assets/audio/ tracked in git when the MP3s are absent.
+# The per-mood music + Tilawat MP3s are binary and cannot be pushed
+# to GitHub via the API — they are delivered separately and placed
+# here. The directory itself is declared in pubspec.yaml, so the
+# build succeeds with only this file present, and the MP3s are
+# bundled automatically once placed.

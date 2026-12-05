@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+1
 
 environment:
   sdk: ^3.14.0
@@ -23,12 +23,15 @@ dependencies:
   share_plus: ^10.0.0
   # Render the share card to an image (Phase 4).
   screenshot: ^3.0.0
-  # Local storage for the daily mood log (Phase 5).
+  # Local storage for the daily mood log (Phase 5) + user profile (v2).
   hive: ^2.2.3
   hive_flutter: ^1.1.0
   # UI transitions only — the liquid weather itself is CustomPainter
   # + AnimationController (Phase 2).
   flutter_animate: ^4.5.0
+  # Per-mood background music + Tilawat (v2). Plays a local asset
+  # first, falls back to a remote URL when the asset is missing.
+  just_audio: ^0.9.46
 
 dev_dependencies:
   flutter_test:
@@ -37,6 +40,25 @@ dev_dependencies:
   # Mocking platform interfaces in tests (fake SharePlatform).
   plugin_platform_interface: ^2.1.8
   share_plus_platform_interface: ^5.0.2
+  # Custom liquid-orb launcher icon (v2). The source image is
+  # assets/icon/app_icon.png (a binary file — it is NOT pushed to
+  # GitHub via the API; run the generator on a machine that has it).
+  flutter_launcher_icons: ^0.14.0
 
 flutter:
   uses-material-design: true
+  assets:
+    # Per-mood music + Tilawat (v2). The whole directory is declared
+    # (not each file), so the build succeeds even when the MP3s are
+    # absent — on a fresh clone the directory holds only .gitkeep.
+    # The MP3s are binary and are NOT pushed to GitHub via the API:
+    # place the delivered files in assets/audio/ and they are bundled
+    # automatically; until then the audio service streams the remote
+    # fallback URLs instead (it handles missing files).
+    - assets/audio/
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/app_icon.png"
+  min_sdk_android: 21

@@ -1,0 +1,88 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../services/mood_log_service.dart';
+import '../services/weekly_report.dart';
+import '../widgets/placeholder_card.dart';
+import '../widgets/weekly_report_card.dart';
+
+/// Weekly report page (v2) — the full report.
+///
+/// The 7-day report on top, then the same breakdown for the last
+/// 30 days, so longer patterns show up too. Empty weeks show the
+/// honest empty state — never zeros dressed up as data.
+class ReportScreen extends StatelessWidget {
+  const ReportScreen({
+    super.key,
+    required this.logService,
+    required this.logDays,
+    required this.logUnavailable,
+  });
+
+  final MoodLogService? logService;
+  final List<MoodLogDay>? logDays;
+  final bool logUnavailable;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<MoodLogDay>? last30 = logService?.lastDays(30);
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Weekly Report',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'How your week felt — as shares of the days you logged.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xB3FFFFFF),
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 18),
+            _weekCard(),
+            const SizedBox(height: 16),
+            if (last30 != null)
+              WeeklyReportCard(
+                report: WeeklyReport(last30),
+                title: 'LAST 30 DAYS',
+              ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _weekCard() {
+    if (logDays != null) {
+      return WeeklyReportCard(report: WeeklyReport(logDays!));
+    }
+    if (logUnavailable) {
+      return const PlaceholderCard(
+        icon: Icons.bar_chart_outlined,
+        title: 'WEEKLY REPORT',
+        message:
+            'The weekly report needs the mood log, which could not be '
+            'opened on this device.',
+      );
+    }
+    return const PlaceholderCard(
+      icon: Icons.bar_chart_outlined,
+      title: 'WEEKLY REPORT',
+      message: 'Opening your mood log…',
+    );
+  }
+}

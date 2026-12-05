@@ -30,41 +30,42 @@ class MoodOrb extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedScale(
-            scale: selected ? 1.1 : 1.0,
+            scale: selected ? 1.12 : 1.0,
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOutBack,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 300),
-              width: 76,
-              height: 76,
+              width: 84,
+              height: 84,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   center: const Alignment(-0.35, -0.4),
-                  radius: 0.9,
+                  radius: 0.95,
                   colors: [
-                    Colors.white.withValues(alpha: 0.85),
-                    orbTheme.orbBase.withValues(alpha: 0.85),
+                    Colors.white.withValues(alpha: 0.9),
+                    orbTheme.orbGlow.withValues(alpha: 0.75),
+                    orbTheme.orbBase.withValues(alpha: 0.9),
                     orbTheme.orbBase,
                   ],
-                  stops: const [0.0, 0.25, 1.0],
+                  stops: const [0.0, 0.22, 0.6, 1.0],
                 ),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.55),
+                  color: Colors.white.withValues(alpha: 0.65),
                   width: 1.5,
                 ),
                 boxShadow: [
                   if (selected)
                     BoxShadow(
-                      color: orbTheme.orbGlow.withValues(alpha: 0.9),
-                      blurRadius: 26,
-                      spreadRadius: 2,
+                      color: orbTheme.orbGlow.withValues(alpha: 0.95),
+                      blurRadius: 30,
+                      spreadRadius: 4,
                     )
                   else
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.18),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
+                      color: Colors.black.withValues(alpha: 0.20),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
                     ),
                 ],
               ),
@@ -72,19 +73,19 @@ class MoodOrb extends StatelessWidget {
                 children: [
                   // Glassy highlight, top left.
                   Positioned(
-                    top: 10,
-                    left: 14,
+                    top: 11,
+                    left: 15,
                     child: Container(
-                      width: 26,
-                      height: 14,
+                      width: 30,
+                      height: 16,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(7),
+                        color: Colors.white.withValues(alpha: 0.75),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                     ),
                   ),
                   Center(
-                    child: Icon(mood.icon, color: Colors.white, size: 30),
+                    child: Icon(mood.icon, color: Colors.white, size: 34),
                   ),
                 ],
               ),

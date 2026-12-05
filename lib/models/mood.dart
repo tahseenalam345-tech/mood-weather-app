@@ -67,6 +67,24 @@ enum Mood {
     }
   }
 
+  /// Short feeling line for the home "Feeling:" card (v2 mockup).
+  String get feeling {
+    switch (this) {
+      case Mood.khush:
+        return 'Bright & Joyful';
+      case Mood.udaas:
+        return 'Soft & Rainy';
+      case Mood.ghussa:
+        return 'Stormy & Intense';
+      case Mood.thakaHua:
+        return 'Quiet & Restful';
+      case Mood.pareshan:
+        return 'Foggy & Uncertain';
+      case Mood.purSukoon:
+        return 'Calm & Peaceful';
+    }
+  }
+
   /// Icon drawn inside the liquid orb.
   IconData get icon {
     switch (this) {
