@@ -84,6 +84,7 @@ void main() {
   late UserProfileService profileService;
 
   setUpAll(() async {
+    disableGoogleFontsFetching();
     mockSensorsMethodChannel();
     tempDir = await Directory.systemTemp.createTemp('onboarding_widget');
     Hive.init(tempDir.path);
@@ -172,6 +173,9 @@ void main() {
       if (find.text('Mood Weather').evaluate().isNotEmpty) break;
     }
     await tester.pump(const Duration(milliseconds: 300));
+    // Flush flutter_animate's zero-duration delay timers (hero + mood
+    // orbs are built with the app shell above).
+    await flushAnimateTimers(tester);
 
     // The app shell now shows, greeting by name.
     expect(find.text('Mood Weather'), findsOneWidget);

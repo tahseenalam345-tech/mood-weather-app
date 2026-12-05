@@ -2,13 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../services/weekly_report.dart';
+import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import 'glass_card.dart';
 
-/// Weekly mood report: each logged mood as a share of the week's
-/// logged days, with its weather label and a percentage bar, plus a
-/// friendly summary line. A week with no entries shows an honest
-/// empty state — never zeros dressed up as data.
+/// Weekly mood report (v3 — the reference's glossy capsule bars).
+///
+/// Each logged mood as a share of the week's logged days: a weather
+/// icon, the "Sunny 60%" label, and a glossy capsule progress bar
+/// (the mood's orange-coral / violet-purple gradient fill with an
+/// inner white highlight, percentage inside the bar). A week with no
+/// entries shows an honest empty state — never zeros dressed up as
+/// data.
 class WeeklyReportCard extends StatelessWidget {
   const WeeklyReportCard({
     super.key,
@@ -26,41 +31,36 @@ class WeeklyReportCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.bar_chart_outlined,
-                  color: Colors.white, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-              Text(
-                '${report.loggedDays} of ${report.days.length} days logged',
-                style: const TextStyle(
-                  color: Color(0xB3FFFFFF),
-                  fontSize: 12,
-                ),
-              ),
-            ],
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: AppFonts.jakarta(
+              color: MoodTheme.ink,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${report.loggedDays} of ${report.days.length} days logged',
+            textAlign: TextAlign.center,
+            style: AppFonts.jakarta(
+              color: MoodTheme.inkFaint,
+              fontSize: 12,
+            ),
           ),
           const SizedBox(height: 12),
           if (report.isEmpty)
-            const Text(
+            Text(
               'No moods logged this week yet. Pick a mood each day '
               'and your week will show up here — like 60% sunny, '
               '40% rainy.',
-              style: TextStyle(
-                color: Color(0xE6FFFFFF),
+              textAlign: TextAlign.center,
+              style: AppFonts.jakarta(
+                color: MoodTheme.inkSoft,
                 fontSize: 14,
                 height: 1.4,
               ),
@@ -68,14 +68,15 @@ class WeeklyReportCard extends StatelessWidget {
           else ...[
             Text(
               report.summary,
-              style: const TextStyle(
-                color: Colors.white,
+              textAlign: TextAlign.center,
+              style: AppFonts.jakarta(
+                color: MoodTheme.ink,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             for (final entry in report.ranked)
               _MoodShareRow(
                 mood: entry.mood,
@@ -89,6 +90,8 @@ class WeeklyReportCard extends StatelessWidget {
   }
 }
 
+/// One mood's share row: weather icon, "Sunny 60%" label, glossy
+/// capsule bar with the percentage inside it.
 class _MoodShareRow extends StatelessWidget {
   const _MoodShareRow({
     required this.mood,
@@ -106,65 +109,125 @@ class _MoodShareRow extends StatelessWidget {
     final pct = (share * 100).round();
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: theme.orbBase.withValues(alpha: 0.35),
-              border: Border.all(
-                color: const Color(0x59FFFFFF),
-              ),
-            ),
-            child: Icon(mood.icon, color: Colors.white, size: 16),
-          ),
-          const SizedBox(width: 10),
+          Icon(mood.icon, color: theme.orbBase, size: 22),
+          const SizedBox(width: 8),
           SizedBox(
-            width: 92,
+            width: 88,
             child: Text(
-              '${mood.labelRoman} · ${mood.weather}',
-              style: const TextStyle(
-                color: Colors.white,
+              '${mood.weather} $pct%',
+              style: AppFonts.jakarta(
+                color: MoodTheme.ink,
                 fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
               overflow: TextOverflow.ellipsis,
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: Container(
-                height: 10,
-                color: Colors.white.withValues(alpha: 0.18),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: share.clamp(0.0, 1.0),
-                    child: Container(color: theme.orbBase),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 40,
-            child: Text(
-              '$pct%',
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
+            child: _CapsuleBar(
+              share: share,
+              gradientColors: [theme.orbGlow, theme.orbBase],
+              percentText: '$pct%',
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Glossy capsule progress bar: translucent track, gradient fill
+/// with an inner white highlight at the top, and the percentage in
+/// white inside the fill (when the fill is wide enough to hold it).
+class _CapsuleBar extends StatelessWidget {
+  const _CapsuleBar({
+    required this.share,
+    required this.gradientColors,
+    required this.percentText,
+  });
+
+  final double share;
+  final List<Color> gradientColors;
+  final String percentText;
+
+  @override
+  Widget build(BuildContext context) {
+    // The percentage only fits inside the fill once the bar is
+    // wide enough; for tiny shares it sits outside in ink.
+    final bool inside = share >= 0.18;
+
+    final Widget bar = ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 20,
+        color: Colors.white.withValues(alpha: 0.35),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: share.clamp(0.0, 1.0),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                gradient: LinearGradient(
+                  colors: gradientColors,
+                ),
+              ),
+              child: Stack(
+                children: [
+                  // Inner white highlight along the top of the fill.
+                  Positioned(
+                    top: 2,
+                    left: 6,
+                    right: 6,
+                    child: Container(
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  if (inside)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Text(
+                          percentText,
+                          style: AppFonts.jakarta(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (inside) return bar;
+    return Row(
+      children: [
+        Expanded(child: bar),
+        const SizedBox(width: 6),
+        Text(
+          percentText,
+          style: AppFonts.jakarta(
+            color: MoodTheme.ink,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
     );
   }
 }

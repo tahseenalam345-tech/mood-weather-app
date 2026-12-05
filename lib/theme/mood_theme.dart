@@ -4,7 +4,18 @@ import '../models/mood.dart';
 
 /// Visual theme for one mood, sampled from the final liquid mockups:
 /// flowing gradients, glossy translucent blobs, glass cards, white text.
+///
+/// v3: the app background is now the light mesh gradient from the
+/// reference image (peach/cream/rose/lavender), so UI text is dark
+/// charcoal ink, not white. The per-mood gradient/blob/orb colours
+/// below are still used by the weather particles and the share card.
 class MoodTheme {
+  /// Ink colours for text on the light liquid-glass (mesh)
+  /// background — dark charcoal, as in the reference image.
+  static const Color ink = Color(0xFF2D2638);
+  static const Color inkSoft = Color(0xB32D2638);
+  static const Color inkFaint = Color(0x8C2D2638);
+
   const MoodTheme({
     required this.gradientTop,
     required this.gradientMiddle,
@@ -76,8 +87,8 @@ class MoodTheme {
       accent: Color(0xFFFF8A3D),
       cardFill: Color(0x33FFFFFF),
       cardBorder: Color(0x59FFFFFF),
-      textPrimary: Color(0xFFFFFFFF),
-      textSecondary: Color(0xB3FFFFFF),
+      textPrimary: MoodTheme.ink,
+      textSecondary: MoodTheme.inkSoft,
     ),
     // Udaas — cool blue / violet liquid, rain and soft lightning.
     Mood.udaas: MoodTheme(
@@ -91,8 +102,8 @@ class MoodTheme {
       accent: Color(0xFF9DB4FF),
       cardFill: Color(0x33FFFFFF),
       cardBorder: Color(0x59FFFFFF),
-      textPrimary: Color(0xFFFFFFFF),
-      textSecondary: Color(0xB3FFFFFF),
+      textPrimary: MoodTheme.ink,
+      textSecondary: MoodTheme.inkSoft,
     ),
     // Ghussa — deep red / charcoal liquid storm.
     Mood.ghussa: MoodTheme(
@@ -106,8 +117,8 @@ class MoodTheme {
       accent: Color(0xFFFF6B5E),
       cardFill: Color(0x33FFFFFF),
       cardBorder: Color(0x59FFFFFF),
-      textPrimary: Color(0xFFFFFFFF),
-      textSecondary: Color(0xB3FFFFFF),
+      textPrimary: MoodTheme.ink,
+      textSecondary: MoodTheme.inkSoft,
     ),
     // Thaka Hua — deep indigo night, moon and shooting stars.
     Mood.thakaHua: MoodTheme(
@@ -121,8 +132,8 @@ class MoodTheme {
       accent: Color(0xFF8FB8FF),
       cardFill: Color(0x33FFFFFF),
       cardBorder: Color(0x59FFFFFF),
-      textPrimary: Color(0xFFFFFFFF),
-      textSecondary: Color(0xB3FFFFFF),
+      textPrimary: MoodTheme.ink,
+      textSecondary: MoodTheme.inkSoft,
     ),
     // Pareshan — grey / lavender liquid fog (derived from the same
     // liquid language; no mockup image was generated for this mood).
@@ -137,8 +148,8 @@ class MoodTheme {
       accent: Color(0xFFDCD7F2),
       cardFill: Color(0x33FFFFFF),
       cardBorder: Color(0x59FFFFFF),
-      textPrimary: Color(0xFFFFFFFF),
-      textSecondary: Color(0xB3FFFFFF),
+      textPrimary: MoodTheme.ink,
+      textSecondary: MoodTheme.inkSoft,
     ),
     // Pur-Sukoon — mint / teal liquid calm, floating leaves.
     Mood.purSukoon: MoodTheme(
@@ -152,8 +163,8 @@ class MoodTheme {
       accent: Color(0xFF8CEBCB),
       cardFill: Color(0x33FFFFFF),
       cardBorder: Color(0x59FFFFFF),
-      textPrimary: Color(0xFFFFFFFF),
-      textSecondary: Color(0xB3FFFFFF),
+      textPrimary: MoodTheme.ink,
+      textSecondary: MoodTheme.inkSoft,
     ),
   };
 }

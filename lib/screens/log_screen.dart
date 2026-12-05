@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../services/mood_log_service.dart';
+import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/mood_log_card.dart';
@@ -33,21 +34,21 @@ class LogScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Your Mood Log',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
+              style: AppFonts.jakarta(
+                color: MoodTheme.ink,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'One mood per day — tap a mood on Home and it lands here.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xB3FFFFFF),
+              style: AppFonts.jakarta(
+                color: MoodTheme.inkSoft,
                 fontSize: 13,
               ),
             ),
@@ -105,7 +106,7 @@ class LogScreen extends StatelessWidget {
           const Text(
             'ALL ENTRIES',
             style: TextStyle(
-              color: Colors.white,
+              color: MoodTheme.ink,
               fontSize: 13,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.2,
@@ -169,16 +170,16 @@ class _EntryRow extends StatelessWidget {
               children: [
                 Text(
                   mood.labelRoman,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: AppFonts.jakarta(
+                    color: MoodTheme.ink,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
                   mood.weather,
-                  style: const TextStyle(
-                    color: Color(0xB3FFFFFF),
+                  style: AppFonts.jakarta(
+                    color: MoodTheme.inkSoft,
                     fontSize: 12,
                   ),
                 ),
@@ -187,8 +188,8 @@ class _EntryRow extends StatelessWidget {
           ),
           Text(
             date,
-            style: const TextStyle(
-              color: Color(0xB3FFFFFF),
+            style: AppFonts.jakarta(
+              color: MoodTheme.inkSoft,
               fontSize: 13,
             ),
           ),

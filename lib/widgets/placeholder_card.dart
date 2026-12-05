@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_fonts.dart';
+import '../theme/mood_theme.dart';
 import 'glass_card.dart';
 
 /// Honest empty-state card for features that arrive in a later phase.
@@ -24,12 +26,12 @@ class PlaceholderCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: Colors.white, size: 20),
+              Icon(icon, color: MoodTheme.ink, size: 20),
               const SizedBox(width: 8),
               Text(
                 title,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: AppFonts.jakarta(
+                  color: MoodTheme.ink,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.2,
@@ -40,8 +42,8 @@ class PlaceholderCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             message,
-            style: const TextStyle(
-              color: Color(0xE6FFFFFF),
+            style: AppFonts.jakarta(
+              color: MoodTheme.inkSoft,
               fontSize: 14,
               height: 1.4,
             ),

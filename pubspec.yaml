@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 2.0.0+1
+version: 3.0.0+1
 
 environment:
   sdk: ^3.14.0
@@ -32,6 +32,8 @@ dependencies:
   # Per-mood background music + Tilawat (v2). Plays a local asset
   # first, falls back to a remote URL when the asset is missing.
   just_audio: ^0.9.46
+  mesh_gradient: ^1.3.8
+  google_fonts: ^9.0.0
 
 dev_dependencies:
   flutter_test:
@@ -56,6 +58,15 @@ flutter:
     # automatically; until then the audio service streams the remote
     # fallback URLs instead (it handles missing files).
     - assets/audio/
+    # 3D transparent orb PNGs (v3 — the hero liquid orb + 6 glossy
+    # mood orbs). The PNGs are binary and are NOT pushed to GitHub
+    # via the API: place the delivered files in assets/images/ and
+    # they are bundled automatically. The whole directory is
+    # declared (not each file) so the build succeeds even when the
+    # PNGs are absent — on a fresh clone the directory holds only
+    # .gitkeep, and every widget that shows an orb has an
+    # errorBuilder fallback (a gradient orb) so the app still runs.
+    - assets/images/
 
 flutter_launcher_icons:
   android: true

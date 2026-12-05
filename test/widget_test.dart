@@ -82,6 +82,7 @@ void main() {
   late MoodLogService logService;
 
   setUpAll(() async {
+    disableGoogleFontsFetching();
     mockSensorsMethodChannel();
     tempDir = await Directory.systemTemp.createTemp('mood_log_widget');
     Hive.init(tempDir.path);
@@ -111,6 +112,9 @@ void main() {
     // Bounded pumps only: the weather painters run repeating
     // controllers, so pumpAndSettle would never settle.
     await tester.pump(const Duration(milliseconds: 600));
+    // Flush flutter_animate's zero-duration delay timers (created
+    // during the frame above, after that pump's clock elapse).
+    await flushAnimateTimers(tester);
   }
 
   testWidgets('Home screen shows title and all six moods',

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/mood_log_service.dart';
 import '../services/weekly_report.dart';
+import '../theme/app_fonts.dart';
+import '../theme/mood_theme.dart';
 import '../widgets/placeholder_card.dart';
 import '../widgets/weekly_report_card.dart';
 
@@ -33,21 +35,21 @@ class ReportScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Weekly Report',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
+              style: AppFonts.jakarta(
+                color: MoodTheme.ink,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'How your week felt — as shares of the days you logged.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xB3FFFFFF),
+              style: AppFonts.jakarta(
+                color: MoodTheme.inkSoft,
                 fontSize: 13,
               ),
             ),

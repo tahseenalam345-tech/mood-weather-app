@@ -6,6 +6,7 @@ import '../services/audio_service.dart';
 import '../services/mood_log_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
+import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/city_search_sheet.dart';
 import '../widgets/liquid_background.dart';
@@ -338,17 +339,18 @@ class _AppShellState extends State<AppShell> {
           elevation: 0,
           centerTitle: true,
           leading: _MusicButton(audioService: _audioService),
-          title: const Text(
+          title: Text(
             'Mood Weather',
-            style: TextStyle(
-              color: Colors.white,
+            style: AppFonts.jakarta(
+              color: MoodTheme.ink,
               fontSize: 20,
               fontWeight: FontWeight.w700,
             ),
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.settings_outlined, color: Colors.white),
+              icon: const Icon(Icons.settings_outlined,
+                  color: MoodTheme.ink),
               tooltip: 'Settings',
               onPressed: () => setState(() => _tab = 3),
             ),
@@ -420,7 +422,7 @@ class _MusicButton extends StatelessWidget {
         return IconButton(
           icon: Icon(
             playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
-            color: Colors.white,
+            color: MoodTheme.ink,
             size: 26,
           ),
           tooltip: playing ? 'Pause music' : 'Play music',
@@ -442,10 +444,10 @@ class _BottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
+        color: Colors.white.withValues(alpha: 0.30),
         border: Border(
           top: BorderSide(
-            color: Colors.white.withValues(alpha: 0.35),
+            color: Colors.white.withValues(alpha: 0.5),
             width: 1,
           ),
         ),
@@ -456,11 +458,11 @@ class _BottomNav extends StatelessWidget {
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        selectedItemColor: Colors.white,
-        unselectedItemColor: Colors.white.withValues(alpha: 0.6),
-        selectedLabelStyle:
-            const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: const TextStyle(fontSize: 11),
+        selectedItemColor: MoodTheme.ink,
+        unselectedItemColor: MoodTheme.ink.withValues(alpha: 0.55),
+        selectedLabelStyle: AppFonts.jakarta(
+            fontSize: 11, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: AppFonts.jakarta(fontSize: 11),
         items: const [
           BottomNavigationBarItem(
             icon: Icon(Icons.home_outlined),

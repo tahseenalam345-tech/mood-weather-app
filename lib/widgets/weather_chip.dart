@@ -1,12 +1,19 @@
+import 'dart:ui';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/weather_service.dart';
+import '../theme/app_fonts.dart';
+import '../theme/mood_theme.dart';
 
-/// Live-weather chip.
+/// Live-weather chip (v3 — frosted glass pill, dark text).
 ///
-/// Shows the condition icon matching the live WMO weather code, and a
-/// small LIVE badge only when the data really came from the Open-Meteo
-/// API ([WeatherSnapshot.isLive]). Placeholder snapshots show no badge.
+/// The pill from the reference image: `BackdropFilter` blur
+/// (sigma 15), white 0.25 fill, a 1.2px white gradient border, and
+/// the condition icon + temperature/city in dark charcoal ink.
+/// Shows a small LIVE badge only when the data really came from the
+/// Open-Meteo API ([WeatherSnapshot.isLive]). Placeholder snapshots
+/// show no badge.
 class WeatherChip extends StatelessWidget {
   const WeatherChip({super.key, required this.snapshot});
 
@@ -14,24 +21,19 @@ class WeatherChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0x33FFFFFF),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x59FFFFFF)),
-      ),
+    return _FrostedPill(
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(snapshot.condition.icon, color: Colors.white, size: 18),
+          Icon(snapshot.condition.icon,
+              color: MoodTheme.ink, size: 18),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               snapshot.display,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
+              style: AppFonts.jakarta(
+                color: MoodTheme.ink,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
               ),
@@ -60,15 +62,15 @@ class _LiveBadge extends StatelessWidget {
           width: 7,
           height: 7,
           decoration: const BoxDecoration(
-            color: Color(0xFF4ADE80),
+            color: Color(0xFF22A35C),
             shape: BoxShape.circle,
           ),
         ),
         const SizedBox(width: 4),
-        const Text(
+        Text(
           'LIVE',
-          style: TextStyle(
-            color: Color(0xFF4ADE80),
+          style: AppFonts.jakarta(
+            color: const Color(0xFF22A35C),
             fontSize: 11,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.5,
@@ -90,22 +92,17 @@ class WeatherUnavailableChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onRetry,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: const Color(0x33FFFFFF),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0x59FFFFFF)),
-        ),
-        child: const Row(
+      child: _FrostedPill(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off_outlined, color: Colors.white, size: 18),
-            SizedBox(width: 6),
+            const Icon(Icons.cloud_off_outlined,
+                color: MoodTheme.ink, size: 18),
+            const SizedBox(width: 6),
             Text(
               'Live weather unavailable — tap to retry',
-              style: TextStyle(
-                color: Colors.white,
+              style: AppFonts.jakarta(
+                color: MoodTheme.ink,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -127,27 +124,63 @@ class WeatherLoadingChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0x33FFFFFF),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x59FFFFFF)),
-      ),
-      child: const Row(
+    return _FrostedPill(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.hourglass_empty, color: Colors.white, size: 16),
-          SizedBox(width: 8),
+          const Icon(Icons.hourglass_empty,
+              color: MoodTheme.ink, size: 16),
+          const SizedBox(width: 8),
           Text(
             'Loading weather…',
-            style: TextStyle(
-              color: Colors.white,
+            style: AppFonts.jakarta(
+              color: MoodTheme.ink,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The frosted glass pill shared by the three chip states: blur
+/// (sigma 15), white 0.25 fill, 1.2px white gradient border.
+class _FrostedPill extends StatelessWidget {
+  const _FrostedPill({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.75),
+                Colors.white.withValues(alpha: 0.15),
+              ],
+            ),
+          ),
+          child: Container(
+            margin: const EdgeInsets.all(1.2),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              color: Colors.white.withValues(alpha: 0.25),
+            ),
+            child: child,
+          ),
+        ),
       ),
     );
   }

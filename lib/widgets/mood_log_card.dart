@@ -1,15 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/mood_log_service.dart';
+import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import 'glass_card.dart';
 
-/// Last-7-days mood log.
+/// Last-7-days mood log (v3 — the reference's white pills).
 ///
-/// One column per day (oldest first, today last): weekday label,
-/// a small orb with the logged mood's weather icon, and the day
-/// number. Days with no entry show a faint hollow circle — empty,
-/// never faked. Today gets a brighter ring.
+/// The card holds 7 white pill-shaped mini-cards (white 0.55, soft
+/// shadow), each with the logged mood's coloured weather icon,
+/// weekday and date. Days with no entry show a faint hollow circle
+/// — empty, never faked. Today gets a brighter ring.
 class MoodLogCard extends StatelessWidget {
   const MoodLogCard({super.key, required this.days});
 
@@ -33,32 +34,26 @@ class MoodLogCard extends StatelessWidget {
 
     return GlassCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.calendar_month_outlined,
-                  color: Colors.white, size: 20),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'MOOD LOG — THIS WEEK',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ),
-              Text(
-                '$loggedDays/${days.length} days',
-                style: const TextStyle(
-                  color: Color(0xB3FFFFFF),
-                  fontSize: 12,
-                ),
-              ),
-            ],
+          Text(
+            'MOOD LOG — THIS WEEK',
+            textAlign: TextAlign.center,
+            style: AppFonts.jakarta(
+              color: MoodTheme.ink,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$loggedDays/${days.length} days logged',
+            textAlign: TextAlign.center,
+            style: AppFonts.jakarta(
+              color: MoodTheme.inkFaint,
+              fontSize: 12,
+            ),
           ),
           const SizedBox(height: 14),
           Row(
@@ -66,20 +61,24 @@ class MoodLogCard extends StatelessWidget {
             children: [
               for (final day in days)
                 Expanded(
-                  child: _DayCell(
-                    day: day,
-                    isToday: MoodLogService.dayOf(day.date) == today,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: _DayPill(
+                      day: day,
+                      isToday: MoodLogService.dayOf(day.date) == today,
+                    ),
                   ),
                 ),
             ],
           ),
           if (loggedDays == 0) ...[
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'No moods logged yet this week — tap a mood above and '
               'it will appear here.',
-              style: TextStyle(
-                color: Color(0xE6FFFFFF),
+              textAlign: TextAlign.center,
+              style: AppFonts.jakarta(
+                color: MoodTheme.inkSoft,
                 fontSize: 14,
                 height: 1.4,
               ),
@@ -91,8 +90,9 @@ class MoodLogCard extends StatelessWidget {
   }
 }
 
-class _DayCell extends StatelessWidget {
-  const _DayCell({required this.day, required this.isToday});
+/// One white pill mini-card: coloured weather icon, weekday, date.
+class _DayPill extends StatelessWidget {
+  const _DayPill({required this.day, required this.isToday});
 
   final MoodLogDay day;
   final bool isToday;
@@ -100,52 +100,65 @@ class _DayCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mood = day.mood;
-    final theme =
-        mood != null ? MoodTheme.byMood[mood]! : null;
+    final theme = mood != null ? MoodTheme.byMood[mood]! : null;
     final weekday = MoodLogCard._weekdayLabels[day.date.weekday - 1];
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          weekday,
-          style: TextStyle(
-            color: isToday
-                ? Colors.white
-                : const Color(0xB3FFFFFF),
-            fontSize: 11,
-            fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isToday
+              ? const Color(0xFFFF8A3D)
+              : Colors.white.withValues(alpha: 0.6),
+          width: isToday ? 1.5 : 1,
         ),
-        const SizedBox(height: 6),
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: theme != null
-                ? theme.orbBase.withValues(alpha: 0.35)
-                : Colors.transparent,
-            border: Border.all(
-              color: isToday
-                  ? Colors.white
-                  : const Color(0x59FFFFFF),
-              width: isToday ? 2 : 1,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (mood != null)
+            Icon(mood.icon, color: theme!.orbBase, size: 20)
+          else
+            Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: MoodTheme.inkFaint,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          const SizedBox(height: 5),
+          Text(
+            weekday,
+            style: AppFonts.jakarta(
+              color: isToday ? MoodTheme.ink : MoodTheme.inkSoft,
+              fontSize: 11,
+              fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
             ),
           ),
-          child: mood != null
-              ? Icon(mood.icon, color: Colors.white, size: 20)
-              : null,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '${day.date.day}',
-          style: const TextStyle(
-            color: Color(0xB3FFFFFF),
-            fontSize: 11,
+          const SizedBox(height: 2),
+          Text(
+            '${day.date.day}',
+            style: AppFonts.jakarta(
+              color: MoodTheme.ink,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

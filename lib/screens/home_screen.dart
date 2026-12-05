@@ -1,10 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../services/mood_log_service.dart';
 import '../services/weather_service.dart';
 import '../services/weekly_report.dart';
+import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/forecast_strip.dart';
 import '../widgets/glass_card.dart';
@@ -14,17 +15,17 @@ import '../widgets/placeholder_card.dart';
 import '../widgets/weather_chip.dart';
 import '../widgets/weekly_report_card.dart';
 
-/// Home screen (v2) — the mockup-faithful screen.
+/// Home screen (v3) — the reference image, rebuilt with real assets.
 ///
-/// "Mood Weather" title lives in the app bar; this page is the
-/// liquid hero: a big glossy orb with the live-weather chip
-/// overlapping it, the quote, the 6-orb mood selector, a "Feeling"
-/// card with the 7-day forecast strip, the weekly report, and the
-/// share button. All state lives in [AppShell]; this widget only
-/// renders it and reports taps back. Selecting a mood morphs the
-/// whole liquid background (~900 ms). The chip shows a LIVE badge
-/// only for real API data; when the API cannot be reached it says so
-/// instead of faking numbers.
+/// The light mesh background, the big 3D liquid orb PNG with the
+/// frosted live-weather chip, the Playfair italic quote, the 6 real
+/// 3D mood orb PNGs, the "Feeling" card with the 7-day forecast
+/// strip, the weekly report capsule bars, and the glass share pill.
+/// All state lives in [AppShell]; this widget only renders it and
+/// reports taps back. Selecting a mood morphs the weather particles
+/// (~900 ms). The chip shows a LIVE badge only for real API data;
+/// when the API cannot be reached it says so instead of faking
+/// numbers.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -74,15 +75,15 @@ class HomeScreen extends StatelessWidget {
             Text(
               greeting,
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: AppFonts.jakarta(
                 color: theme.textPrimary.withValues(alpha: 0.92),
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
             ).animate().fadeIn(duration: 500.ms),
             const SizedBox(height: 6),
-            // Big glossy liquid orb hero, live-weather chip
-            // overlapping its bottom-right corner.
+            // Big 3D liquid orb hero, live-weather chip overlapping
+            // its bottom-right corner.
             Center(
               child: LiquidOrbHero(
                 mood: selected,
@@ -101,8 +102,8 @@ class HomeScreen extends StatelessWidget {
                       child: Text(
                         snapshot!.details,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xB3FFFFFF),
+                        style: AppFonts.jakarta(
+                          color: MoodTheme.inkFaint,
                           fontSize: 12,
                         ),
                       ),
@@ -132,37 +133,36 @@ class HomeScreen extends StatelessWidget {
                   '"$quote"',
                   key: ValueKey<String>(quote),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: AppFonts.playfairItalic(
+                    color: MoodTheme.ink,
                     fontSize: 18,
-                    fontStyle: FontStyle.italic,
                     height: 1.4,
                   ),
                 ),
               ),
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Tap the quote for another one',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xB3FFFFFF),
+              style: AppFonts.jakarta(
+                color: MoodTheme.inkFaint,
                 fontSize: 12,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'HOW ARE YOU FEELING TODAY?',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xB3FFFFFF),
-                fontSize: 12,
+              style: AppFonts.jakarta(
+                color: MoodTheme.inkSoft,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
-                letterSpacing: 2.0,
+                letterSpacing: 1.5,
               ),
             ),
             const SizedBox(height: 16),
-            // Mood selector — 6 glossy orbs, 3 x 2.
+            // Mood selector — 6 real 3D orb PNGs, 3 x 2.
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -180,6 +180,7 @@ class HomeScreen extends StatelessWidget {
                   screenTheme: theme,
                   selected: mood == selected,
                   onTap: () => onSelectMood(mood),
+                  floatDelay: Duration(milliseconds: index * 200),
                 );
               },
             ).animate().fadeIn(delay: 200.ms).slideY(
@@ -194,17 +195,7 @@ class HomeScreen extends StatelessWidget {
             // Share button (Phase 4): renders the mood card to PNG
             // and opens the platform share sheet.
             _ShareButton(
-              theme: theme,
               onTap: onShare,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Tap the sky for a ripple · Tilt your phone to stir the weather',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xB3FFFFFF),
-                fontSize: 12,
-              ),
             ),
             const SizedBox(height: 24),
           ],
@@ -218,16 +209,14 @@ class HomeScreen extends StatelessWidget {
   /// forecast could not be loaded (never faked).
   Widget _feelingCard() {
     return GlassCard(
-      fill: const Color(0x59FFFFFF),
-      borderColor: const Color(0x80FFFFFF),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Feeling: ${selected.labelRoman} — ${selected.feeling} ☀️',
+            'Feeling: ${selected.labelRoman} — ${selected.feeling}',
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
+            style: AppFonts.jakarta(
+              color: MoodTheme.ink,
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
@@ -236,11 +225,11 @@ class HomeScreen extends StatelessWidget {
           if (forecast != null && forecast!.isNotEmpty)
             ForecastStrip(days: forecast!)
           else
-            const Text(
+            Text(
               'The 7-day forecast could not be loaded.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xE6FFFFFF),
+              style: AppFonts.jakarta(
+                color: MoodTheme.inkSoft,
                 fontSize: 13,
               ),
             ),
@@ -290,56 +279,45 @@ class HomeScreen extends StatelessWidget {
     required VoidCallback? onPressed,
   }) {
     return IconButton(
-      icon: Icon(icon, color: Colors.white, size: 20),
+      icon: Icon(icon, color: MoodTheme.ink, size: 20),
       tooltip: tooltip,
       onPressed: onPressed,
     );
   }
 }
 
-/// Glossy share pill. Tapping it renders the mood card to PNG and
-/// opens the platform share sheet.
+/// Glossy liquid-glass share pill (v3 spec: borderRadius 40, share
+/// icon, "Share Mood & Weather Card", right chevron). Tapping it
+/// renders the mood card to PNG and opens the platform share sheet.
 class _ShareButton extends StatelessWidget {
-  const _ShareButton({required this.theme, required this.onTap});
+  const _ShareButton({required this.onTap});
 
-  final MoodTheme theme;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 900),
-        curve: Curves.easeInOut,
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          gradient: LinearGradient(
-            colors: [theme.orbGlow, theme.orbBase],
-          ),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
-          boxShadow: [
-            BoxShadow(
-              color: theme.orbGlow.withValues(alpha: 0.4),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: const Row(
+      child: GlassCard(
+        borderRadius: 40,
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.share_outlined, color: Colors.white, size: 20),
-            SizedBox(width: 10),
+            const Icon(Icons.share_outlined,
+                color: MoodTheme.ink, size: 20),
+            const SizedBox(width: 10),
             Text(
               'Share Mood & Weather Card',
-              style: TextStyle(
-                color: Colors.white,
+              style: AppFonts.jakarta(
+                color: MoodTheme.ink,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
             ),
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right,
+                color: MoodTheme.ink, size: 20),
           ],
         ),
       ),

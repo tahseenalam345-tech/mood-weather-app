@@ -1,11 +1,21 @@
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
+import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 
-/// Glossy liquid orb for one mood. Each orb keeps its own mood colours
-/// (as in the mockups); the selected orb glows and grows slightly.
-/// Tapping it switches the whole screen theme.
+/// Glossy 3D mood orb (v3 — real PNG asset).
+///
+/// Each orb is a genuine 3D render (`assets/images/orb_<mood>.png`):
+/// a glossy glass sphere in the mood's colour with a minimalist
+/// white icon inside — no more CustomPainter spheres or standard
+/// icons. The selected orb glows and grows slightly, and every orb
+/// floats gently (flutter_animate, staggered by position). Tapping
+/// it switches the whole screen theme. When the PNG is missing (a
+/// fresh pull before the delivered files are placed), [errorBuilder]
+/// shows a gradient orb with the mood icon instead, so the app
+/// still runs.
 class MoodOrb extends StatelessWidget {
   const MoodOrb({
     super.key,
@@ -13,12 +23,34 @@ class MoodOrb extends StatelessWidget {
     required this.screenTheme,
     required this.selected,
     required this.onTap,
+    this.floatDelay = Duration.zero,
   });
 
   final Mood mood;
   final MoodTheme screenTheme;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Stagger for the floating animation (set by the grid position).
+  final Duration floatDelay;
+
+  /// Asset path for one mood's 3D orb PNG.
+  static String assetFor(Mood mood) {
+    switch (mood) {
+      case Mood.khush:
+        return 'assets/images/orb_khush.png';
+      case Mood.udaas:
+        return 'assets/images/orb_udaas.png';
+      case Mood.ghussa:
+        return 'assets/images/orb_ghussa.png';
+      case Mood.thakaHua:
+        return 'assets/images/orb_thaka.png';
+      case Mood.pareshan:
+        return 'assets/images/orb_pareshan.png';
+      case Mood.purSukoon:
+        return 'assets/images/orb_sukoon.png';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,72 +65,109 @@ class MoodOrb extends StatelessWidget {
             scale: selected ? 1.12 : 1.0,
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOutBack,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
+            child: Container(
               width: 84,
               height: 84,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  center: const Alignment(-0.35, -0.4),
-                  radius: 0.95,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.9),
-                    orbTheme.orbGlow.withValues(alpha: 0.75),
-                    orbTheme.orbBase.withValues(alpha: 0.9),
-                    orbTheme.orbBase,
-                  ],
-                  stops: const [0.0, 0.22, 0.6, 1.0],
-                ),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.65),
-                  width: 1.5,
-                ),
                 boxShadow: [
                   if (selected)
                     BoxShadow(
-                      color: orbTheme.orbGlow.withValues(alpha: 0.95),
-                      blurRadius: 30,
+                      color: orbTheme.orbGlow.withValues(alpha: 0.9),
+                      blurRadius: 28,
                       spreadRadius: 4,
                     )
                   else
+                    // Soft drop shadow in the orb's own glow colour
+                    // (25% opacity, per the v3 spec).
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.20),
-                      blurRadius: 14,
-                      offset: const Offset(0, 5),
+                      color: orbTheme.orbGlow.withValues(alpha: 0.25),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
                     ),
                 ],
               ),
-              child: Stack(
-                children: [
-                  // Glassy highlight, top left.
-                  Positioned(
-                    top: 11,
-                    left: 15,
-                    child: Container(
-                      width: 30,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  ),
-                  Center(
-                    child: Icon(mood.icon, color: Colors.white, size: 34),
-                  ),
-                ],
+              child: Image.asset(
+                assetFor(mood),
+                width: 84,
+                height: 84,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) =>
+                    _FallbackOrb(mood: mood, orbTheme: orbTheme),
               ),
             ),
-          ),
+          )
+              .animate(onPlay: (controller) => controller.repeat(reverse: true))
+              .moveY(
+                begin: 0,
+                end: -5,
+                duration: 2600.ms,
+                delay: floatDelay,
+                curve: Curves.easeInOut,
+              ),
           const SizedBox(height: 8),
           Text(
             mood.labelRoman,
-            style: TextStyle(
+            style: AppFonts.jakarta(
               color: screenTheme.textPrimary,
               fontSize: 13,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Gradient orb shown only when the mood PNG is missing (a fresh
+/// pull before the delivered asset files are placed). Keeps the
+/// selector usable instead of a broken image.
+class _FallbackOrb extends StatelessWidget {
+  const _FallbackOrb({required this.mood, required this.orbTheme});
+
+  final Mood mood;
+  final MoodTheme orbTheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 84,
+      height: 84,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          center: const Alignment(-0.35, -0.4),
+          radius: 0.95,
+          colors: [
+            Colors.white.withValues(alpha: 0.9),
+            orbTheme.orbGlow.withValues(alpha: 0.75),
+            orbTheme.orbBase.withValues(alpha: 0.9),
+            orbTheme.orbBase,
+          ],
+          stops: const [0.0, 0.22, 0.6, 1.0],
+        ),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.65),
+          width: 1.5,
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: 11,
+            left: 15,
+            child: Container(
+              width: 30,
+              height: 16,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+          Center(
+            child: Icon(mood.icon, color: Colors.white, size: 34),
           ),
         ],
       ),

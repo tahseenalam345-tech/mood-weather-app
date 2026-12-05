@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
+import '../theme/app_fonts.dart';
+import '../theme/mood_theme.dart';
 import '../widgets/city_search_sheet.dart';
 import '../widgets/glass_card.dart';
 
@@ -100,11 +102,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Settings',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
+              style: AppFonts.jakarta(
+                color: MoodTheme.ink,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
@@ -119,24 +121,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _nameController,
-                    style: const TextStyle(color: Colors.white),
+                    style: AppFonts.jakarta(color: MoodTheme.ink),
                     decoration: InputDecoration(
                       hintText: 'Your name',
-                      hintStyle: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.55),
+                      hintStyle: AppFonts.jakarta(
+                        color: MoodTheme.inkFaint,
                       ),
                       filled: true,
-                      fillColor: Colors.white.withValues(alpha: 0.12),
+                      fillColor: Colors.white.withValues(alpha: 0.25),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.35),
+                          color: MoodTheme.ink.withValues(alpha: 0.25),
                         ),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.35),
+                          color: MoodTheme.ink.withValues(alpha: 0.25),
                         ),
                       ),
                     ),
@@ -157,8 +159,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? 'No city saved — the app uses your device '
                             'location, or Kharian as the default.'
                         : 'Current city: $cityName',
-                    style: const TextStyle(
-                      color: Color(0xE6FFFFFF),
+                    style: AppFonts.jakarta(
+                      color: MoodTheme.inkSoft,
                       fontSize: 14,
                       height: 1.4,
                     ),
@@ -185,8 +187,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Text(
                     'Now playing: $audioLabel. Music follows your mood; '
                     'Tilawat plays recitation instead.',
-                    style: const TextStyle(
-                      color: Color(0xE6FFFFFF),
+                    style: AppFonts.jakarta(
+                      color: MoodTheme.inkSoft,
                       fontSize: 14,
                       height: 1.4,
                     ),
@@ -262,11 +264,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   const _SectionTitle('ONBOARDING'),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Run the first-launch setup again (name, questions, '
                     'city, music or Tilawat).',
-                    style: TextStyle(
-                      color: Color(0xE6FFFFFF),
+                    style: AppFonts.jakarta(
+                      color: MoodTheme.inkSoft,
                       fontSize: 14,
                       height: 1.4,
                     ),
@@ -285,11 +287,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Mood Weather v2.0.0 — live weather by Open-Meteo.',
+            Text(
+              'Mood Weather v3.0.0 — live weather by Open-Meteo.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xB3FFFFFF),
+              style: AppFonts.jakarta(
+                color: MoodTheme.inkFaint,
                 fontSize: 12,
               ),
             ),
@@ -310,8 +312,8 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
-        color: Colors.white,
+      style: AppFonts.jakarta(
+        color: MoodTheme.ink,
         fontSize: 13,
         fontWeight: FontWeight.w700,
         letterSpacing: 1.2,
@@ -333,16 +335,16 @@ class _GlassButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.22),
+          color: Colors.white.withValues(alpha: 0.4),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.5),
+            color: Colors.white.withValues(alpha: 0.7),
           ),
         ),
         child: Text(
           label,
-          style: const TextStyle(
-            color: Colors.white,
+          style: AppFonts.jakarta(
+            color: MoodTheme.ink,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -374,11 +376,11 @@ class _ChoiceChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           color: selected
-              ? Colors.white.withValues(alpha: 0.85)
-              : Colors.white.withValues(alpha: 0.12),
+              ? Colors.white.withValues(alpha: 0.9)
+              : Colors.white.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: Colors.white.withValues(alpha: selected ? 0.9 : 0.4),
+            color: Colors.white.withValues(alpha: selected ? 0.9 : 0.6),
           ),
         ),
         child: Row(
@@ -386,14 +388,18 @@ class _ChoiceChip extends StatelessWidget {
           children: [
             Icon(
               icon,
-              color: selected ? const Color(0xFF7B61FF) : Colors.white,
+              color: selected
+                  ? const Color(0xFF7B61FF)
+                  : MoodTheme.inkSoft,
               size: 20,
             ),
             const SizedBox(width: 8),
             Text(
               label,
-              style: TextStyle(
-                color: selected ? const Color(0xFF7B61FF) : Colors.white,
+              style: AppFonts.jakarta(
+                color: selected
+                    ? const Color(0xFF7B61FF)
+                    : MoodTheme.inkSoft,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -420,8 +426,8 @@ class _AnswerRow extends StatelessWidget {
         children: [
           Text(
             question,
-            style: const TextStyle(
-              color: Color(0xB3FFFFFF),
+            style: AppFonts.jakarta(
+              color: MoodTheme.inkFaint,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -429,8 +435,8 @@ class _AnswerRow extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             answer,
-            style: const TextStyle(
-              color: Colors.white,
+            style: AppFonts.jakarta(
+              color: MoodTheme.ink,
               fontSize: 15,
               fontWeight: FontWeight.w600,
             ),
