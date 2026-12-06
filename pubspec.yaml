@@ -35,9 +35,6 @@ dependencies:
   mesh_gradient: ^1.3.8
   google_fonts: ^9.0.0
   lottie: ^3.8.2
-  # Live video atmosphere (v4) — full-screen looping .mp4 scenes
-  # behind the frosted glass UI.
-  video_player: ^2.9.0
 
 dev_dependencies:
   flutter_test:
@@ -71,24 +68,14 @@ flutter:
     # .gitkeep, and every widget that shows an orb has an
     # errorBuilder fallback (a gradient orb) so the app still runs.
     - assets/images/
-    # Ambient Lottie animations (v3.1 — Meteocons, MIT licensed,
-    # via unpkg @meteocons/lottie 0.1.0, fill style). These are
-    # TEXT (UTF-8 JSON), so they ARE pushed to GitHub and travel
-    # with the code: clear-day (Khush sun), rain (Udaas),
-    # thunderstorms (Ghussa), clear-night (Thaka Hua moon),
-    # fog (Pareshan mist), pollen-flower (Pur-Sukoon).
+    # Ambient Lottie animations (v4.1 — clean, aesthetic,
+    # transparent-background JSONs, one per mood). These are TEXT
+    # (UTF-8 JSON), so they ARE pushed to GitHub and travel with
+    # the code: khush_sun (sun rays / light flare), udaas_rain
+    # (rain clouds + drops), ghussa_embers (wind + fire sparks),
+    # thaka_night (crescent moon + stars), pareshan_mist
+    # (drifting fog), sukoon_sakura (cherry-blossom petals).
     - assets/lottie/
-    # Live video atmosphere (v4) — one 9:16 vertical .mp4 loop per
-    # mood, royalty-free stock (Mixkit Free License), composited
-    # with the mood's 3D hero orb PNG in the hero area. The MP4s
-    # are binary and are NOT pushed to GitHub via the API: place
-    # the delivered files in assets/videos/ and they are bundled
-    # automatically. The whole directory is declared (not each
-    # file) so the build succeeds even when the MP4s are absent —
-    # on a fresh clone the directory holds only .gitkeep, and the
-    # background falls back to the v3.1 mesh gradient + hero orb
-    # PNG instead of crashing.
-    - assets/videos/
 
 flutter_launcher_icons:
   android: true

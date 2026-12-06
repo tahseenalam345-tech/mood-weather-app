@@ -19,7 +19,7 @@ import '../theme/mood_theme.dart';
 /// mood.
 ///
 /// v4: pass [theme] (the active mood's [MoodTheme]) and the glass
-/// itself adapts to the video scene behind it — light scenes keep
+/// itself adapts to the background behind it — light scenes keep
 /// the white frosted fill (white 0.28), dark scenes switch to a
 /// dark-tinted fill (black 0.25) with a brighter white specular
 /// border, so the card stays readable over live rain, fire, stars
@@ -43,7 +43,7 @@ class GlassCard extends StatelessWidget {
   final Color? accent;
 
   /// Active mood's theme (v4) — drives the adaptive glass fill
-  /// and border for the video scene behind the card.
+  /// and border for the background behind the card.
   final MoodTheme? theme;
 
   @override

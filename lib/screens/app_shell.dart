@@ -454,7 +454,7 @@ class _MusicButton extends StatelessWidget {
 /// colour, so the navigation visibly belongs to the current mood.
 ///
 /// v4: the bar's glass and the unselected labels follow the
-/// theme — dark-tinted glass + white labels on the dark video
+/// theme — dark-tinted glass + white labels on the dark background
 /// scenes, light glass + dark ink on the light ones.
 class _BottomNav extends StatelessWidget {
   const _BottomNav({

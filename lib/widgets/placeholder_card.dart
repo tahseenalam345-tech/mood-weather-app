@@ -8,7 +8,7 @@ import 'glass_card.dart';
 /// Never shows fake data — only what the section will become.
 ///
 /// v4: pass [theme] (the active mood's [MoodTheme]) and the text
-/// adapts to the video scene — white on the dark scenes, dark
+/// adapts to the background — white on the dark scenes, dark
 /// charcoal ink on the light ones. Without a theme the text stays
 /// the v3 dark ink (used by standalone tests).
 class PlaceholderCard extends StatelessWidget {

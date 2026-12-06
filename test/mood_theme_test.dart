@@ -12,24 +12,24 @@ void main() {
     mockSensorsMethodChannel();
   });
 
-  group('MoodTheme mesh colours (v3.1 spec)', () {
+  group('MoodTheme mesh colours (v4.1 spec)', () {
     test('each mood maps to its exact spec mesh gradient', () {
       expect(
         MoodTheme.byMood[Mood.khush]!.meshColors,
         const <Color>[
           Color(0xFFFDE4D2),
           Color(0xFFF7C5A8),
-          Color(0xFFE8B4B8),
-          Color(0xFFF2B880),
+          Color(0xFFF3B59B),
+          Color(0xFFF9D9B8),
         ],
       );
       expect(
         MoodTheme.byMood[Mood.udaas]!.meshColors,
         const <Color>[
           Color(0xFFDCE6F2),
-          Color(0xFFB5C7E3),
-          Color(0xFF9EA8C9),
-          Color(0xFFC7D3EA),
+          Color(0xFFB8CCE6),
+          Color(0xFF9BAED4),
+          Color(0xFFC3D2EA),
         ],
       );
       expect(
@@ -37,25 +37,25 @@ void main() {
         const <Color>[
           Color(0xFFFAD2CC),
           Color(0xFFF29B8E),
-          Color(0xFFC97B84),
+          Color(0xFFD97982),
           Color(0xFFE8A49B),
         ],
       );
       expect(
         MoodTheme.byMood[Mood.thakaHua]!.meshColors,
         const <Color>[
-          Color(0xFFD5D0E5),
-          Color(0xFFA39BC2),
-          Color(0xFF7A7299),
-          Color(0xFFB7B0D4),
+          Color(0xFF2E294E),
+          Color(0xFF4A4273),
+          Color(0xFF6C6399),
+          Color(0xFF3A3460),
         ],
       );
       expect(
         MoodTheme.byMood[Mood.pareshan]!.meshColors,
         const <Color>[
           Color(0xFFE5D9F2),
-          Color(0xFFC3B1E1),
-          Color(0xFF9A86BD),
+          Color(0xFFC5B3E6),
+          Color(0xFFA28EC7),
           Color(0xFFD5C6EC),
         ],
       );
@@ -63,8 +63,8 @@ void main() {
         MoodTheme.byMood[Mood.purSukoon]!.meshColors,
         const <Color>[
           Color(0xFFF8E1E7),
-          Color(0xFFE6BCCD),
-          Color(0xFFC49BB0),
+          Color(0xFFE8C1CE),
+          Color(0xFFD4A3B5),
           Color(0xFFEFD2DC),
         ],
       );
@@ -82,6 +82,27 @@ void main() {
         // The accent must stay readable on the glass, so it is
         // never a near-white.
         expect(theme.accent.computeLuminance(), lessThan(0.55));
+      }
+      // The exact v4.1 Lottie filenames (one per mood).
+      expect(MoodTheme.byMood[Mood.khush]!.ambientLottie,
+          'assets/lottie/khush_sun.json');
+      expect(MoodTheme.byMood[Mood.udaas]!.ambientLottie,
+          'assets/lottie/udaas_rain.json');
+      expect(MoodTheme.byMood[Mood.ghussa]!.ambientLottie,
+          'assets/lottie/ghussa_embers.json');
+      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientLottie,
+          'assets/lottie/thaka_night.json');
+      expect(MoodTheme.byMood[Mood.pareshan]!.ambientLottie,
+          'assets/lottie/pareshan_mist.json');
+      expect(MoodTheme.byMood[Mood.purSukoon]!.ambientLottie,
+          'assets/lottie/sukoon_sakura.json');
+      // Only Ghussa layers a second Lottie (wind swirls under the
+      // embers); every other mood has none.
+      expect(MoodTheme.byMood[Mood.ghussa]!.ambientLottieSecondary,
+          'assets/lottie/ghussa_wind.json');
+      for (final Mood mood in Mood.values) {
+        if (mood == Mood.ghussa) continue;
+        expect(MoodTheme.byMood[mood]!.ambientLottieSecondary, isNull);
       }
     });
 
@@ -101,9 +122,15 @@ void main() {
     });
   });
 
-  group('Adaptive contrast (v4 — dark video scenes)', () {
+  group('Adaptive contrast (v4.1 — only Thaka Hua is dark)', () {
     test('light scenes keep dark charcoal text on light glass', () {
-      for (final Mood mood in <Mood>[Mood.khush, Mood.purSukoon]) {
+      for (final Mood mood in <Mood>[
+        Mood.khush,
+        Mood.udaas,
+        Mood.ghussa,
+        Mood.pareshan,
+        Mood.purSukoon,
+      ]) {
         final MoodTheme theme = MoodTheme.byMood[mood]!;
         expect(theme.isDarkScene, isFalse);
         expect(theme.textPrimary, MoodTheme.ink);
@@ -114,30 +141,24 @@ void main() {
       }
     });
 
-    test('dark scenes switch to white text on dark-tinted glass', () {
-      for (final Mood mood in <Mood>[
-        Mood.udaas,
-        Mood.ghussa,
-        Mood.thakaHua,
-        Mood.pareshan,
-      ]) {
-        final MoodTheme theme = MoodTheme.byMood[mood]!;
-        expect(theme.isDarkScene, isTrue);
-        expect(theme.textPrimary, MoodTheme.paper);
-        expect(theme.textSecondary, MoodTheme.paperSoft);
-        expect(theme.textFaint, MoodTheme.paperFaint);
-        // Dark-tinted frosted glass: black fill.
-        expect(theme.cardFill, const Color(0x40000000));
-        // The accent is a brighter cut of the palette on dark
-        // scenes, so the nav, rings and bars stay visible on
-        // dark video.
-        expect(theme.accent.computeLuminance(), greaterThan(0.3));
-      }
+    test('the dark scene switches to white text on dark-tinted glass',
+        () {
+      final MoodTheme theme = MoodTheme.byMood[Mood.thakaHua]!;
+      expect(theme.isDarkScene, isTrue);
+      expect(theme.textPrimary, MoodTheme.paper);
+      expect(theme.textSecondary, MoodTheme.paperSoft);
+      expect(theme.textFaint, MoodTheme.paperFaint);
+      // Dark-tinted frosted glass: black fill.
+      expect(theme.cardFill, const Color(0x40000000));
+      // The accent is a brighter cut of the palette on the dark
+      // scene, so the nav, rings and bars stay visible on the
+      // deep twilight mesh.
+      expect(theme.accent.computeLuminance(), greaterThan(0.3));
     });
 
     test('lerp blends the text colours and flips the scene flag', () {
       final MoodTheme a = MoodTheme.byMood[Mood.khush]!;
-      final MoodTheme b = MoodTheme.byMood[Mood.udaas]!;
+      final MoodTheme b = MoodTheme.byMood[Mood.thakaHua]!;
       final MoodTheme mid = MoodTheme.lerp(a, b, 0.5);
       expect(mid.textPrimary, Color.lerp(a.textPrimary, b.textPrimary, 0.5));
       expect(mid.textFaint, Color.lerp(a.textFaint, b.textFaint, 0.5));
@@ -145,17 +166,29 @@ void main() {
       // The scene flag flips at the midpoint, like the Lottie.
       expect(MoodTheme.lerp(a, b, 0.25).isDarkScene, isFalse);
       expect(MoodTheme.lerp(a, b, 0.75).isDarkScene, isTrue);
+      // The secondary Lottie flips with the same rule.
+      expect(MoodTheme.lerp(a, b, 0.25).ambientLottieSecondary, isNull);
+      expect(MoodTheme.lerp(a, b, 0.75).ambientLottieSecondary, isNull);
+      final MoodTheme g = MoodTheme.byMood[Mood.ghussa]!;
+      expect(MoodTheme.lerp(g, a, 0.25).ambientLottieSecondary,
+          'assets/lottie/ghussa_wind.json');
     });
   });
 
-  group('Live video assets (v4)', () {
-    test('each mood maps to its 9:16 video loop', () {
-      expect(Mood.khush.videoAsset, 'assets/videos/mood_khush.mp4');
-      expect(Mood.udaas.videoAsset, 'assets/videos/mood_udaas.mp4');
-      expect(Mood.ghussa.videoAsset, 'assets/videos/mood_ghussa.mp4');
-      expect(Mood.thakaHua.videoAsset, 'assets/videos/mood_thaka.mp4');
-      expect(Mood.pareshan.videoAsset, 'assets/videos/mood_pareshan.mp4');
-      expect(Mood.purSukoon.videoAsset, 'assets/videos/mood_sukoon.mp4');
+  group('Ambient Lottie assets (v4.1 — illustrated, no video)', () {
+    test('each mood maps to its new transparent Lottie file', () {
+      expect(MoodTheme.byMood[Mood.khush]!.ambientLottie,
+          'assets/lottie/khush_sun.json');
+      expect(MoodTheme.byMood[Mood.udaas]!.ambientLottie,
+          'assets/lottie/udaas_rain.json');
+      expect(MoodTheme.byMood[Mood.ghussa]!.ambientLottie,
+          'assets/lottie/ghussa_embers.json');
+      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientLottie,
+          'assets/lottie/thaka_night.json');
+      expect(MoodTheme.byMood[Mood.pareshan]!.ambientLottie,
+          'assets/lottie/pareshan_mist.json');
+      expect(MoodTheme.byMood[Mood.purSukoon]!.ambientLottie,
+          'assets/lottie/sukoon_sakura.json');
     });
   });
 

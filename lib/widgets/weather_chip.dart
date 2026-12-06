@@ -15,7 +15,7 @@ import '../theme/mood_theme.dart';
 /// ([WeatherSnapshot.isLive]). Placeholder snapshots show no badge.
 ///
 /// v4: pass [theme] (the active mood's [MoodTheme]) and the pill
-/// adapts to the video scene — light scenes keep the white 0.25
+/// adapts to the background — light scenes keep the white 0.25
 /// fill with dark charcoal ink; dark scenes switch to a black
 /// 0.25 fill with crisp white text, so the chip stays readable
 /// over the live rain, fire, stars and fog. Without a theme the

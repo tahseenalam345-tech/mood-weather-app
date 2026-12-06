@@ -22,7 +22,7 @@ import 'glass_card.dart';
 /// current mood).
 ///
 /// v4: pass [theme] (the active mood's [MoodTheme]) and the card's
-/// text adapts to the video scene — white on the dark scenes,
+/// text adapts to the background — white on the dark scenes,
 /// dark charcoal ink on the light ones. Without a theme the text
 /// stays the v3 dark ink (used by standalone tests).
 class WeeklyReportCard extends StatelessWidget {

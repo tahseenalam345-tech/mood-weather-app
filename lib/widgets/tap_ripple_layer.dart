@@ -43,7 +43,7 @@ double _hash(int n) {
 ///
 /// v4 removed the whole drawn-weather particle field (sun glow,
 /// rain streaks, storm clouds, embers, stars, fog banks, pollen
-/// dots, shooting stars): the weather is now a real video loop
+/// dots, shooting stars): the weather is now a real Lottie animation
 /// behind the glass, and the ambient Lottie layer adds the moon,
 /// fog and petals where they complement it. What stays is the
 /// Phase 4 interaction — a tap on the open sky spawns a ripple in
@@ -165,7 +165,7 @@ class RipplePainter extends CustomPainter {
   final double time;
   final MoodTheme theme;
 
-  /// Live tap ripples, painted above the video.
+  /// Live tap ripples, painted above the atmosphere.
   final List<Ripple> ripples;
 
   final Paint _fill = Paint();

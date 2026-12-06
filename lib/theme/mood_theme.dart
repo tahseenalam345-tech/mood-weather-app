@@ -2,37 +2,34 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 
-/// Visual theme for one mood (v4 — live video atmosphere).
+/// Visual theme for one mood (v4.1 — clean, dreamy illustrated
+/// atmosphere).
 ///
-/// Each mood maps to a cohesive visual state: a 4-point mesh
-/// gradient (the exact colours from the user's spec, kept as the
-/// fallback when the mood's video file is missing), a soft ambient
-/// Lottie animation, glossy orb colours, and a readable accent.
-/// Changing the mood animates the whole screen over 600 ms — the
-/// mesh colours cross-fade, the hero swaps to the mood's 3D liquid
-/// variation, the video cross-fades, and the cards/nav adopt the
-/// accent.
+/// Each mood maps to a cohesive visual state: a 4-point pastel
+/// mesh gradient (the exact colours from the user's v4.1 spec), a
+/// clean transparent Lottie animation, glossy orb colours, and a
+/// readable accent. Changing the mood animates the whole screen
+/// over 600 ms — the mesh colours cross-fade, the hero swaps to
+/// the mood's 3D liquid variation, the Lottie cross-fades, and the
+/// cards/nav adopt the accent.
 ///
-/// v4 — adaptive contrast: the video scenes are NOT all light.
-/// Light/warm scenes (Khush, Pur-Sukoon) keep dark charcoal ink
-/// on light frosted glass (white 0.28). Dark/moody scenes (Udaas,
-/// Ghussa, Thaka Hua, Pareshan) switch to crisp white text
-/// (#FFFFFF / #F5F3F7) on dark-tinted frosted glass (black 0.25 +
-/// 1.2px white specular border), so every label, quote and
-/// progress bar stays 100% readable over the live rain, fire,
-/// stars and fog. The accent is a brighter cut of the palette on
-/// dark scenes, so the bottom nav, today rings and bars stay
-/// visible on dark video.
+/// v4.1 — adaptive contrast: five moods are bright pastels, so
+/// they keep dark charcoal ink on light frosted glass (white
+/// 0.28). Only Thaka Hua is a deep twilight indigo scene, so it
+/// alone switches to crisp white text (#FFFFFF / #F5F3F7) on
+/// dark-tinted frosted glass (black 0.25 + 1.2px white specular
+/// border). The accent is a brighter cut of the palette on the
+/// dark scene, so the bottom nav, today rings and bars stay
+/// visible.
 class MoodTheme {
-  /// Ink colours for text on the light liquid-glass (mesh)
-  /// background — dark charcoal, as in the reference image.
-  /// These are the light-scene values; dark scenes use white
-  /// ([MoodTheme.byMood] entries set [textPrimary] to white).
+  /// Ink colours for text on the light pastel backgrounds — dark
+  /// charcoal, as in the reference image. These are the light
+  /// scene values; the dark scene (Thaka Hua) uses white.
   static const Color ink = Color(0xFF2D2638);
   static const Color inkSoft = Color(0xB32D2638);
   static const Color inkFaint = Color(0x8C2D2638);
 
-  /// White text for the dark video scenes.
+  /// White text for the dark Thaka Hua scene.
   static const Color paper = Color(0xFFFFFFFF);
   static const Color paperSoft = Color(0xFFF5F3F7);
   static const Color paperFaint = Color(0xB3FFFFFF);
@@ -48,6 +45,7 @@ class MoodTheme {
     required this.orbGlow,
     required this.accent,
     required this.ambientLottie,
+    this.ambientLottieSecondary,
     required this.cardFill,
     required this.cardBorder,
     required this.textPrimary,
@@ -57,11 +55,8 @@ class MoodTheme {
   });
 
   /// The 4 mesh-gradient points for this mood, in the order the
-  /// mesh package blends them. These are the exact spec colours.
-  /// In v4 they are the fallback background when the mood's video
-  /// file is missing (a fresh pull before the delivered MP4s are
-  /// placed); with the video present they sit underneath it,
-  /// invisible.
+  /// mesh package blends them. These are the exact v4.1 spec
+  /// colours (three stops plus a harmonising fourth point).
   final List<Color> meshColors;
 
   /// Background gradient, top to bottom — the first three mesh
@@ -80,34 +75,37 @@ class MoodTheme {
 
   /// Accent used for the bottom nav selection, today borders,
   /// progress bars and highlights. A deeper cut of the palette
-  /// on light scenes, a brighter cut on dark scenes, so it stays
-  /// visible on the video behind the glass.
+  /// on light scenes, a brighter cut on the dark scene, so it
+  /// stays visible on the background behind the glass.
   final Color accent;
 
-  /// Ambient Lottie animation for this mood (Meteocons, MIT).
-  /// A real animation — never a drawn shape. In v4 it is only
-  /// layered over the video where it complements it (Thaka Hua
-  /// moon, Pareshan fog, Pur-Sukoon pollen); the other moods'
-  /// videos already carry their weather.
+  /// Ambient Lottie animation for this mood (v4.1 — clean,
+  /// transparent-background JSONs, one per mood). A real
+  /// animation — never a drawn shape.
   final String ambientLottie;
 
+  /// Optional second ambient Lottie, layered under [ambientLottie]
+  /// in the same IgnorePointer layer. Only Ghussa uses one: the
+  /// wind swirls (`ghussa_wind.json`) under the rising embers
+  /// (`ghussa_embers.json`). Null for every other mood.
+  final String? ambientLottieSecondary;
+
   /// Frosted-glass card fill and border. Light scenes: white
-  /// 0.28 fill, white 0.75 border. Dark scenes: black 0.25 fill,
+  /// 0.28 fill, white 0.75 border. Dark scene: black 0.25 fill,
   /// white 0.90 specular border.
   final Color cardFill;
   final Color cardBorder;
 
   /// Text colours on the mood's background. Light scenes use the
-  /// dark charcoal ink; dark scenes use crisp white.
+  /// dark charcoal ink; the dark scene uses crisp white.
   final Color textPrimary;
   final Color textSecondary;
 
   /// Faintest text (hints, counts) on the mood's background.
   final Color textFaint;
 
-  /// True when this mood's video scene is dark (Udaas, Ghussa,
-  /// Thaka Hua, Pareshan) — white text + dark glass apply.
-  /// False for the light/warm scenes (Khush, Pur-Sukoon).
+  /// True only for Thaka Hua's deep twilight scene — white text
+  /// + dark glass apply. False for the five bright pastel scenes.
   final bool isDarkScene;
 
   /// Interpolates between two themes. Used by the 600 ms screen
@@ -133,6 +131,8 @@ class MoodTheme {
       orbGlow: Color.lerp(a.orbGlow, b.orbGlow, t)!,
       accent: Color.lerp(a.accent, b.accent, t)!,
       ambientLottie: t < 0.5 ? a.ambientLottie : b.ambientLottie,
+      ambientLottieSecondary:
+          t < 0.5 ? a.ambientLottieSecondary : b.ambientLottieSecondary,
       cardFill: Color.lerp(a.cardFill, b.cardFill, t)!,
       cardBorder: Color.lerp(a.cardBorder, b.cardBorder, t)!,
       textPrimary: Color.lerp(a.textPrimary, b.textPrimary, t)!,
@@ -143,24 +143,24 @@ class MoodTheme {
   }
 
   static const Map<Mood, MoodTheme> byMood = {
-    // Khush — warm golden peach & soft amber, warm sunlight glow.
+    // Khush — warm golden peach, soft apricot, creamy sunlight.
     // Light scene: dark charcoal text on light frosted glass.
     Mood.khush: MoodTheme(
       meshColors: <Color>[
         Color(0xFFFDE4D2),
         Color(0xFFF7C5A8),
-        Color(0xFFE8B4B8),
-        Color(0xFFF2B880),
+        Color(0xFFF3B59B),
+        Color(0xFFF9D9B8),
       ],
       gradientTop: Color(0xFFFDE4D2),
       gradientMiddle: Color(0xFFF7C5A8),
-      gradientBottom: Color(0xFFE8B4B8),
+      gradientBottom: Color(0xFFF3B59B),
       blobOne: Color(0xFFFFC98A),
       blobTwo: Color(0xFFF2A0B5),
       orbBase: Color(0xFFF28C3C),
       orbGlow: Color(0xFFFFC46B),
       accent: Color(0xFFC96A1B),
-      ambientLottie: 'assets/lottie/clear-day.json',
+      ambientLottie: 'assets/lottie/khush_sun.json',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
@@ -168,78 +168,78 @@ class MoodTheme {
       textFaint: MoodTheme.inkFaint,
       isDarkScene: false,
     ),
-    // Udaas — misty cool blue, slate & soft lavender, soft cool mist.
-    // Dark scene: white text on dark-tinted glass; the rain video
-    // is dark, so the accent is a brighter blue.
+    // Udaas — soft misty sky-blue, periwinkle, pastel lavender.
+    // Light scene: dark charcoal text on light frosted glass.
     Mood.udaas: MoodTheme(
       meshColors: <Color>[
         Color(0xFFDCE6F2),
-        Color(0xFFB5C7E3),
-        Color(0xFF9EA8C9),
-        Color(0xFFC7D3EA),
+        Color(0xFFB8CCE6),
+        Color(0xFF9BAED4),
+        Color(0xFFC3D2EA),
       ],
       gradientTop: Color(0xFFDCE6F2),
-      gradientMiddle: Color(0xFFB5C7E3),
-      gradientBottom: Color(0xFF9EA8C9),
+      gradientMiddle: Color(0xFFB8CCE6),
+      gradientBottom: Color(0xFF9BAED4),
       blobOne: Color(0xFFA8BFE3),
       blobTwo: Color(0xFF8B9CC9),
       orbBase: Color(0xFF6C7FD6),
       orbGlow: Color(0xFF9DB4FF),
-      accent: Color(0xFF8FB0E8),
-      ambientLottie: 'assets/lottie/rain.json',
-      cardFill: Color(0x40000000),
-      cardBorder: Color(0xE6FFFFFF),
-      textPrimary: MoodTheme.paper,
-      textSecondary: MoodTheme.paperSoft,
-      textFaint: MoodTheme.paperFaint,
-      isDarkScene: true,
+      accent: Color(0xFF5B7BB8),
+      ambientLottie: 'assets/lottie/udaas_rain.json',
+      cardFill: Color(0x47FFFFFF),
+      cardBorder: Color(0xBFFFFFFF),
+      textPrimary: MoodTheme.ink,
+      textSecondary: MoodTheme.inkSoft,
+      textFaint: MoodTheme.inkFaint,
+      isDarkScene: false,
     ),
-    // Ghussa — warm coral, terracotta & deep sunset rose, ember glow.
-    // Dark scene: white text on dark-tinted glass; the fire video
-    // is dark, so the accent is a bright coral.
+    // Ghussa — soft coral-red, warm terracotta, sunset rose.
+    // Light scene: dark charcoal text on light frosted glass.
     Mood.ghussa: MoodTheme(
       meshColors: <Color>[
         Color(0xFFFAD2CC),
         Color(0xFFF29B8E),
-        Color(0xFFC97B84),
+        Color(0xFFD97982),
         Color(0xFFE8A49B),
       ],
       gradientTop: Color(0xFFFAD2CC),
       gradientMiddle: Color(0xFFF29B8E),
-      gradientBottom: Color(0xFFC97B84),
+      gradientBottom: Color(0xFFD97982),
       blobOne: Color(0xFFF2A08E),
       blobTwo: Color(0xFFC97B84),
       orbBase: Color(0xFFE5484D),
       orbGlow: Color(0xFFFF6B5E),
-      accent: Color(0xFFFF7A6B),
-      ambientLottie: 'assets/lottie/thunderstorms.json',
-      cardFill: Color(0x40000000),
-      cardBorder: Color(0xE6FFFFFF),
-      textPrimary: MoodTheme.paper,
-      textSecondary: MoodTheme.paperSoft,
-      textFaint: MoodTheme.paperFaint,
-      isDarkScene: true,
+      accent: Color(0xFFC95A4E),
+      ambientLottie: 'assets/lottie/ghussa_embers.json',
+      // Wind swirls under the rising embers — the storm, not just
+      // the fire.
+      ambientLottieSecondary: 'assets/lottie/ghussa_wind.json',
+      cardFill: Color(0x47FFFFFF),
+      cardBorder: Color(0xBFFFFFFF),
+      textPrimary: MoodTheme.ink,
+      textSecondary: MoodTheme.inkSoft,
+      textFaint: MoodTheme.inkFaint,
+      isDarkScene: false,
     ),
-    // Thaka Hua — deep twilight indigo, dusty plum & muted
-    // periwinkle, calm night ambiance.
-    // Dark scene: white text on dark-tinted glass; the starry-sky
-    // video is dark, so the accent is a bright lavender.
+    // Thaka Hua — deep twilight indigo, dusty violet, calm night
+    // blue. THE dark scene: white text on dark-tinted glass, so
+    // the moon and stars read against the night.
     Mood.thakaHua: MoodTheme(
       meshColors: <Color>[
-        Color(0xFFD5D0E5),
-        Color(0xFFA39BC2),
-        Color(0xFF7A7299),
-        Color(0xFFB7B0D4),
+        Color(0xFF2E294E),
+        Color(0xFF4A4273),
+        Color(0xFF6C6399),
+        Color(0xFF3A3460),
       ],
-      gradientTop: Color(0xFFD5D0E5),
-      gradientMiddle: Color(0xFFA39BC2),
-      gradientBottom: Color(0xFF7A7299),
-      blobOne: Color(0xFF9B8FC0),
-      blobTwo: Color(0xFF6E6590),
+      gradientTop: Color(0xFF2E294E),
+      gradientMiddle: Color(0xFF4A4273),
+      gradientBottom: Color(0xFF6C6399),
+      blobOne: Color(0xFF6E6590),
+      blobTwo: Color(0xFF4A4273),
       orbBase: Color(0xFF6E6390),
       orbGlow: Color(0xFFA99BD6),
       accent: Color(0xFFB3A5E0),
-      ambientLottie: 'assets/lottie/clear-night.json',
+      ambientLottie: 'assets/lottie/thaka_night.json',
       cardFill: Color(0x40000000),
       cardBorder: Color(0xE6FFFFFF),
       textPrimary: MoodTheme.paper,
@@ -247,50 +247,49 @@ class MoodTheme {
       textFaint: MoodTheme.paperFaint,
       isDarkScene: true,
     ),
-    // Pareshan — soft violet, swirling orchid & cool lilac.
-    // Dark scene: white text on dark-tinted glass; the fog video
-    // is moody, so the accent is a bright violet.
+    // Pareshan — soft lavender, muted orchid, misty lilac.
+    // Light scene: dark charcoal text on light frosted glass.
     Mood.pareshan: MoodTheme(
       meshColors: <Color>[
         Color(0xFFE5D9F2),
-        Color(0xFFC3B1E1),
-        Color(0xFF9A86BD),
+        Color(0xFFC5B3E6),
+        Color(0xFFA28EC7),
         Color(0xFFD5C6EC),
       ],
       gradientTop: Color(0xFFE5D9F2),
-      gradientMiddle: Color(0xFFC3B1E1),
-      gradientBottom: Color(0xFF9A86BD),
+      gradientMiddle: Color(0xFFC5B3E6),
+      gradientBottom: Color(0xFFA28EC7),
       blobOne: Color(0xFFBFA8E0),
       blobTwo: Color(0xFF8F7BB8),
       orbBase: Color(0xFF8B6FC0),
       orbGlow: Color(0xFFC9B3EA),
-      accent: Color(0xFFB08FE0),
-      ambientLottie: 'assets/lottie/fog.json',
-      cardFill: Color(0x40000000),
-      cardBorder: Color(0xE6FFFFFF),
-      textPrimary: MoodTheme.paper,
-      textSecondary: MoodTheme.paperSoft,
-      textFaint: MoodTheme.paperFaint,
-      isDarkScene: true,
+      accent: Color(0xFF7A5FB8),
+      ambientLottie: 'assets/lottie/pareshan_mist.json',
+      cardFill: Color(0x47FFFFFF),
+      cardBorder: Color(0xBFFFFFFF),
+      textPrimary: MoodTheme.ink,
+      textSecondary: MoodTheme.inkSoft,
+      textFaint: MoodTheme.inkFaint,
+      isDarkScene: false,
     ),
-    // Pur-Sukoon — soft pastel rose, sage-blush & pearlescent pink.
+    // Pur-Sukoon — soft blush pink, pastel rose, creamy peach.
     // Light scene: dark charcoal text on light frosted glass.
     Mood.purSukoon: MoodTheme(
       meshColors: <Color>[
         Color(0xFFF8E1E7),
-        Color(0xFFE6BCCD),
-        Color(0xFFC49BB0),
+        Color(0xFFE8C1CE),
+        Color(0xFFD4A3B5),
         Color(0xFFEFD2DC),
       ],
       gradientTop: Color(0xFFF8E1E7),
-      gradientMiddle: Color(0xFFE6BCCD),
-      gradientBottom: Color(0xFFC49BB0),
+      gradientMiddle: Color(0xFFE8C1CE),
+      gradientBottom: Color(0xFFD4A3B5),
       blobOne: Color(0xFFE3A8BC),
       blobTwo: Color(0xFFC49BB0),
       orbBase: Color(0xFFC97B96),
       orbGlow: Color(0xFFE8B4C4),
       accent: Color(0xFFA85A70),
-      ambientLottie: 'assets/lottie/pollen-flower.json',
+      ambientLottie: 'assets/lottie/sukoon_sakura.json',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,

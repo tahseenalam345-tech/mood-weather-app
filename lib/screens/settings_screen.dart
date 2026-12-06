@@ -13,7 +13,7 @@ import '../widgets/glass_card.dart';
 /// background audio, see the onboarding answers, and re-run onboarding.
 ///
 /// v4: pass [theme] (the active mood's [MoodTheme]) and the text +
-/// glass adapt to the video scene — white on the dark scenes, dark
+/// glass adapt to the background — white on the dark scenes, dark
 /// charcoal ink on the light ones. Without a theme the text stays
 /// the v3 dark ink.
 class SettingsScreen extends StatefulWidget {

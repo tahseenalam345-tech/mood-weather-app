@@ -70,14 +70,25 @@ class LiquidOrbHero extends StatelessWidget {
               ),
             ),
           ),
-          // The real 3D liquid orb for this mood, gently floating
-          // and cross-fading on mood change.
+          // The real 3D liquid orb for this mood, floating on
+          // three axes at once (v4.1): gentle vertical drift,
+          // breathing scale, and a very slight rotation tilt —
+          // plus a cross-fade + scale when the mood changes.
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 600),
             switchInCurve: Curves.easeInOut,
             switchOutCurve: Curves.easeInOut,
-            transitionBuilder: (child, animation) =>
-                FadeTransition(opacity: animation, child: child),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: animation.drive(
+                  Tween<double>(begin: 0.96, end: 1.0).chain(
+                    CurveTween(curve: Curves.easeOut),
+                  ),
+                ),
+                child: child,
+              ),
+            ),
             child: KeyedSubtree(
               key: ValueKey<String>(mood.heroAsset),
               child: _heroImage(mood),
@@ -85,9 +96,21 @@ class LiquidOrbHero extends StatelessWidget {
           )
               .animate(onPlay: (controller) => controller.repeat(reverse: true))
               .moveY(
-                begin: 0,
-                end: -8,
-                duration: 3200.ms,
+                begin: -8,
+                end: 8,
+                duration: 3500.ms,
+                curve: Curves.easeInOut,
+              )
+              .scaleXY(
+                begin: 0.97,
+                end: 1.03,
+                duration: 4000.ms,
+                curve: Curves.easeInOut,
+              )
+              .rotate(
+                begin: -0.03,
+                end: 0.03,
+                duration: 4000.ms,
                 curve: Curves.easeInOut,
               ),
           // Live-weather chip overlapping the bottom-right.
