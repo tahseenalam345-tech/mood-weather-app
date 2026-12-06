@@ -75,6 +75,12 @@ void main() {
       final Set<String> overlays = <String>{};
       for (final Mood mood in Mood.values) {
         final MoodTheme theme = MoodTheme.byMood[mood]!;
+        // Khush has no overlay PNG (v4.3 — the sun is a pure
+        // gradient glow + rotating rays); the rest do.
+        if (mood == Mood.khush) {
+          expect(theme.ambientOverlay, isNull);
+          continue;
+        }
         expect(theme.ambientOverlay, startsWith('assets/overlays/'));
         expect(theme.ambientOverlay, endsWith('.png'));
         expect(overlays.add(theme.ambientOverlay!), isTrue,
@@ -83,9 +89,9 @@ void main() {
         // never a near-white.
         expect(theme.accent.computeLuminance(), lessThan(0.55));
       }
-      // The exact v4.2 overlay filenames (one per mood).
-      expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay,
-          'assets/overlays/sun_3d.png');
+      // The exact v4.3 overlay filenames (one per mood that has
+      // one; Khush is a pure-gradient sun, no PNG).
+      expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay,
           'assets/overlays/storm_clouds.png');
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay,
@@ -96,12 +102,12 @@ void main() {
           'assets/overlays/fog_bank.png');
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
           'assets/overlays/sakura_branch.png');
-      // The animated sprites: rain (Udaas), embers (Ghussa),
-      // stars (Thaka Hua), petals (Pur-Sukoon). Khush and
-      // Pareshan have none — the sun glow / the fog itself is
-      // the whole effect.
-      expect(MoodTheme.byMood[Mood.udaas]!.ambientSprite,
-          'assets/overlays/sprite_rain.png');
+      // The animated sprites: embers (Ghussa), stars (Thaka
+      // Hua), petals (Pur-Sukoon). Khush has none (sun glow +
+      // bokeh are pure gradients), Udaas has none (v4.3 — the
+      // rain is a CustomPainter field), Pareshan has none (the
+      // fog itself drifts).
+      expect(MoodTheme.byMood[Mood.udaas]!.ambientSprite, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientSprite,
           'assets/overlays/sprite_ember.png');
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientSprite,
@@ -183,10 +189,11 @@ void main() {
     });
   });
 
-  group('Ambient overlay assets (v4.2 — 3D PNGs, no flat vectors)', () {
+  group('Ambient overlay assets (v4.3 — 3D PNGs, no flat vectors)', () {
     test('each mood maps to its realistic 3D overlay file', () {
-      expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay,
-          'assets/overlays/sun_3d.png');
+      // Khush has no overlay PNG — the sun is a pure radial
+      // glow + rotating sunbeam rays (v4.3).
+      expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay,
           'assets/overlays/storm_clouds.png');
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay,
@@ -197,6 +204,56 @@ void main() {
           'assets/overlays/fog_bank.png');
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
           'assets/overlays/sakura_branch.png');
+    });
+
+    test('header text is crisp white over the Udaas storm clouds',
+        () {
+      // The storm clouds cover the top of the screen, so the
+      // header ("Mood Weather", greeting, app-bar icons) is
+      // white on Udaas while the rest of the screen keeps dark
+      // ink on the light misty blue. Thaka Hua is already a dark
+      // scene, so its header is white too; every other mood
+      // keeps the dark charcoal header.
+      expect(MoodTheme.byMood[Mood.udaas]!.headerTextColor,
+          MoodTheme.paper);
+      expect(MoodTheme.byMood[Mood.thakaHua]!.headerTextColor,
+          MoodTheme.paper);
+      for (final Mood mood in <Mood>[
+        Mood.khush,
+        Mood.ghussa,
+        Mood.pareshan,
+        Mood.purSukoon,
+      ]) {
+        expect(MoodTheme.byMood[mood]!.headerTextColor, MoodTheme.ink);
+      }
+    });
+
+    test('the bottom nav is solid frosted glass on every mood', () {
+      // White 0.60 on light scenes, black 0.60 on the dark
+      // scene — with the BackdropFilter blur, the Ghussa flames
+      // read as a glow behind the bar, never a wash over the
+      // icons.
+      for (final Mood mood in <Mood>[
+        Mood.khush,
+        Mood.udaas,
+        Mood.ghussa,
+        Mood.pareshan,
+        Mood.purSukoon,
+      ]) {
+        expect(MoodTheme.byMood[mood]!.navFill,
+            const Color(0x99FFFFFF));
+      }
+      expect(MoodTheme.byMood[Mood.thakaHua]!.navFill,
+          const Color(0x99000000));
+    });
+
+    test('lerp blends the header colour and the nav fill', () {
+      final MoodTheme a = MoodTheme.byMood[Mood.khush]!;
+      final MoodTheme b = MoodTheme.byMood[Mood.udaas]!;
+      final MoodTheme mid = MoodTheme.lerp(a, b, 0.5);
+      expect(mid.headerTextColor,
+          Color.lerp(a.headerTextColor, b.headerTextColor, 0.5));
+      expect(mid.navFill, Color.lerp(a.navFill, b.navFill, 0.5));
     });
   });
 
@@ -277,10 +334,27 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
         await tester.pump(const Duration(milliseconds: 200));
         expect(tester.takeException(), isNull);
-        // The mood's 3D overlay PNG (and its sprite, where the
-        // mood has one) is actually in the tree — the sky is
-        // never just the bare gradient.
-        expect(find.byType(Image), findsWidgets);
+        if (mood == Mood.khush) {
+          // v4.3 — Khush has no overlay PNG at all: the sun is
+          // a pure radial glow + rotating sunbeam rays + bokeh.
+          expect(find.byType(Image), findsNothing);
+          expect(
+              find.byKey(const ValueKey<String>('khush_sun_glow')),
+              findsOneWidget);
+          expect(
+              find.byKey(const ValueKey<String>('khush_sun_rays')),
+              findsOneWidget);
+        } else {
+          // The mood's 3D overlay PNG (and its sprite, where the
+          // mood has one) is actually in the tree — the sky is
+          // never just the bare gradient.
+          expect(find.byType(Image), findsWidgets);
+        }
+        if (mood == Mood.udaas) {
+          // v4.3 — the rain is a real CustomPainter field, not a
+          // sprite: it must be in the tree.
+          expect(find.byType(CustomPaint), findsWidgets);
+        }
       }
     });
 
@@ -308,6 +382,68 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Hero orb motion (v4.3 — verified alive, not static)', () {
+    testWidgets(
+        'the orb breathes, floats and tilts continuously within spec',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LiquidOrbHero(
+            mood: Mood.khush,
+            theme: MoodTheme.byMood[Mood.khush]!,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Column-major Matrix4 storage: [0] is the x scale,
+      // [1] is sin(rotation), [13] is the y translation.
+      List<List<double>> snapshot() => tester
+          .widgetList<Transform>(find.byType(Transform))
+          .map((w) => w.transform.storage.toList())
+          .toList();
+
+      final List<List<double>> atStart = snapshot();
+      await tester.pump(const Duration(seconds: 1));
+      final List<List<double>> atOneSecond = snapshot();
+      await tester.pump(const Duration(seconds: 3));
+      final List<List<double>> atFourSeconds = snapshot();
+      expect(atStart.length, atOneSecond.length);
+      expect(atOneSecond.length, atFourSeconds.length);
+
+      // At least one transform actually moves — the animation
+      // runs, the orb is not a static picture.
+      bool moved = false;
+      for (int i = 0; i < atStart.length; i++) {
+        if (atStart[i] != atOneSecond[i]) moved = true;
+      }
+      expect(moved, isTrue,
+          reason: 'the orb animation must actually run');
+
+      // Every transform that moves stays within the spec: the
+      // rotation tilt is ±0.03 rad (the old code passed ±0.03
+      // TURNS to flutter_animate, which tilted the orb ±10.8°),
+      // the vertical float is ±6 px, the breathing scale is
+      // 0.97–1.03. Transforms that never move (e.g. the static
+      // -0.5 rad highlight on the fallback orb) are excluded.
+      for (int i = 0; i < atStart.length; i++) {
+        if (atStart[i] == atOneSecond[i] &&
+            atOneSecond[i] == atFourSeconds[i]) {
+          continue;
+        }
+        final List<double> m = atFourSeconds[i];
+        expect(m[1].abs(), lessThan(0.05),
+            reason: 'rotation tilt within ±0.03 rad');
+        expect(m[13].abs(), lessThanOrEqualTo(6.5),
+            reason: 'vertical float within ±6 px');
+        expect(m[0], inInclusiveRange(0.96, 1.04),
+            reason: 'breathing scale within 0.97–1.03');
+      }
+      await flushAnimateTimers(tester);
       expect(tester.takeException(), isNull);
     });
   });

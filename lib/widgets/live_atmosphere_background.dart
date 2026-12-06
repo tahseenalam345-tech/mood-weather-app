@@ -11,34 +11,37 @@ import '../theme/mood_theme.dart';
 import 'ambient_layer.dart';
 import 'tap_ripple_layer.dart';
 
-/// Clean, dreamy illustrated atmosphere (v4.2).
+/// Clean, dreamy illustrated atmosphere (v4.3).
 ///
 /// The atmosphere is fully illustrated — a soft pastel mesh
 /// gradient, realistic 3D transparent PNG overlays animated
-/// full-screen edge-to-edge per mood, and the 3D liquid orb PNG
-/// in the hero area (that PNG lives in [LiquidOrbHero], on top
-/// of this layer).
+/// full-screen edge-to-edge per mood, a pure-gradient golden sun
+/// for Khush, a painted rain field for Udaas, and the 3D liquid
+/// orb PNG in the hero area (that PNG lives in [LiquidOrbHero],
+/// on top of this layer).
 ///
 /// Layer order, bottom to top:
 /// 1. the animated pastel mesh gradient — the base, morphing over
 ///    600 ms when the mood changes;
-/// 2. [AmbientLayer] — the mood's 3D overlay PNGs (sun, storm
-///    clouds, flames, moon, fog, sakura) + animated sprites
-///    (rain, embers, stars, petals) in a non-interactive
-///    [IgnorePointer] layer, with a gentle tilt parallax so the
-///    sky has depth;
+/// 2. [AmbientLayer] — the mood's 3D overlay atmosphere (sun
+///    glow + rotating rays, storm clouds + rain, flames + embers,
+///    moon + stars, drifting fog, sakura + petals) in a
+///    non-interactive [IgnorePointer] layer, with a gentle tilt
+///    parallax so the sky has depth;
 /// 3. the Udaas lightning flash — a subtle periodic white/blue
-///    screen-wide flash (0.0 → 0.25 → 0.0, double-blink) so the
-///    frosted glass cards catch the lightning glow;
+///    screen-wide flash (0.0 → 0.25 → 0.0, double-blink) every
+///    4–6 s, synced with the lightning glow *inside* the clouds
+///    (the flash animation is passed down to [AmbientLayer]) so
+///    the frosted glass cards catch the lightning glow;
 /// 4. [TapRippleLayer] — the Phase 4 tap ripples on the open sky;
 /// 5. the app content.
 ///
-/// Nothing here is drawn with CustomPainter, nothing is a flat
-/// 2D vector, and nothing is a video: the sky is a gradient +
-/// real 3D overlays. The mesh gradient is always present, so the
-/// background never shows a black screen, even before an overlay
-/// asset loads. The overlays are precached once at startup so a
-/// mood switch never pops in late.
+/// Nothing here is a flat 2D vector, and nothing is a video: the
+/// sky is a gradient + real 3D overlays + one painted rain field.
+/// The mesh gradient is always present, so the background never
+/// shows a black screen, even before an overlay asset loads. The
+/// overlays are precached once at startup so a mood switch never
+/// pops in late.
 class LiveAtmosphereBackground extends StatefulWidget {
   const LiveAtmosphereBackground({
     super.key,
@@ -135,13 +138,11 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       for (final String asset in <String>{
-        'assets/overlays/sun_3d.png',
         'assets/overlays/storm_clouds.png',
         'assets/overlays/flames.png',
         'assets/overlays/moon_3d.png',
         'assets/overlays/fog_bank.png',
         'assets/overlays/sakura_branch.png',
-        'assets/overlays/sprite_rain.png',
         'assets/overlays/sprite_ember.png',
         'assets/overlays/sprite_star.png',
         'assets/overlays/sprite_petal.png',
@@ -224,15 +225,16 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
     }
   }
 
-  /// Schedules the next Udaas lightning flash (4–11 s out), or
-  /// cancels the flash when the mood is not Udaas. The flash
-  /// itself is the 400 ms double-blink on [_flashController].
+  /// Schedules the next Udaas lightning flash (4–6 s out, per
+  /// the v4.3 spec), or cancels the flash when the mood is not
+  /// Udaas. The flash itself is the 400 ms double-blink on
+  /// [_flashController].
   void _scheduleFlash() {
     _flashTimer?.cancel();
     _flashTimer = null;
     if (widget.mood != Mood.udaas) return;
     _flashTimer = Timer(
-      Duration(milliseconds: 4000 + _random.nextInt(7000)),
+      Duration(milliseconds: 4000 + _random.nextInt(2000)),
       () {
         if (!mounted || widget.mood != Mood.udaas) return;
         _flashController.forward(from: 0.0);
@@ -281,6 +283,10 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
                       key: ValueKey<String>(widget.mood.name),
                       mood: widget.mood,
                       theme: widget.theme,
+                      // The flash animation drives the lightning
+                      // glow *inside* the Udaas clouds, in sync
+                      // with the screen-wide flash below.
+                      lightningFlash: _flashAnimation,
                     ),
                   ),
                 ),

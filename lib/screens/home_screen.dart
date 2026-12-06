@@ -72,12 +72,14 @@ class HomeScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Personalised greeting.
+            // Personalised greeting. Uses the header colour —
+            // crisp white on Udaas, where the storm clouds cover
+            // the top of the screen.
             Text(
               greeting,
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: theme.textPrimary.withValues(alpha: 0.92),
+                color: theme.headerTextColor.withValues(alpha: 0.92),
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),

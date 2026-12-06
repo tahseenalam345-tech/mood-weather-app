@@ -2,15 +2,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 
-/// Visual theme for one mood (v4.2 — clean, dreamy illustrated
-/// atmosphere with realistic 3D overlay PNGs).
+/// Visual theme for one mood (v4.3 — clean, dreamy illustrated
+/// atmosphere with realistic 3D overlay PNGs, blended edges).
 ///
 /// Each mood maps to a cohesive visual state: a 4-point pastel
 /// mesh gradient (the exact colours from the user's v4.1 spec), a
-/// realistic 3D transparent overlay PNG (sun, storm clouds,
-/// flames, moon, fog, sakura branch) plus an animated sprite PNG
-/// (rain streaks, embers, stars, petals), glossy orb colours, and
-/// a readable accent. Changing the mood animates the whole screen
+/// realistic 3D transparent overlay PNG (storm clouds, flames,
+/// moon, fog, sakura branch) plus animated sprites (embers, stars,
+/// petals) or a painted effect (rain), glossy orb colours, and a
+/// readable accent. Changing the mood animates the whole screen
 /// over 600 ms — the mesh colours cross-fade, the hero swaps to
 /// the mood's 3D liquid variation, the overlay cross-fades, and
 /// the cards/nav adopt the accent.
@@ -20,6 +20,14 @@ import '../models/mood.dart';
 /// from generated art, like the hero orbs) animated full-screen
 /// edge-to-edge with flutter_animate / AnimatedBuilder — never a
 /// drawn shape, never a flat icon, never a video.
+///
+/// v4.3 — blending fixes: the Khush sun is no longer a PNG at all
+/// (a pure radial golden glow + rotating sunbeam rays, so there
+/// are zero hard edges), the Udaas rain is a CustomPainter field
+/// (the old rain sprite was too faint to see), the Udaas header
+/// text is crisp white over the dark storm clouds, and the bottom
+/// nav is solid frosted glass (blur + 0.60 fill) so the Ghussa
+/// flames read as a glow behind it, never a wash over the icons.
 ///
 /// v4.1 — adaptive contrast: five moods are bright pastels, so
 /// they keep dark charcoal ink on light frosted glass (white
@@ -59,6 +67,8 @@ class MoodTheme {
     required this.textPrimary,
     required this.textSecondary,
     required this.textFaint,
+    required this.headerTextColor,
+    required this.navFill,
     required this.isDarkScene,
   });
 
@@ -89,17 +99,19 @@ class MoodTheme {
 
   /// Ambient overlay for this mood (v4.2 — a realistic 3D
   /// transparent PNG, chroma-keyed like the hero orbs, never a
-  /// flat 2D vector): the golden sun, the storm-cloud bank, the
-  /// flame band, the crescent moon, the fog bank, or the sakura
-  /// branch. Null only if a mood ever has no overlay.
+  /// flat 2D vector): the storm-cloud bank, the flame band, the
+  /// crescent moon, the fog bank, or the sakura branch. Null for
+  /// Khush (v4.3 — the sun is a pure radial glow + rotating
+  /// sunbeam rays, no PNG at all, so there are zero hard edges).
   final String? ambientOverlay;
 
   /// Animated sprite for this mood (v4.2 — a small transparent
   /// PNG driven across the full screen by AnimatedBuilder):
-  /// rain streaks (Udaas), rising embers (Ghussa), twinkling
-  /// stars (Thaka Hua), drifting petals (Pur-Sukoon). Null for
-  /// Khush (the sun glow is the whole effect) and Pareshan (the
-  /// fog itself drifts).
+  /// rising embers (Ghussa), twinkling stars (Thaka Hua),
+  /// drifting petals (Pur-Sukoon). Null for Khush (the sun glow
+  /// and golden bokeh are pure gradients), Udaas (v4.3 — the rain
+  /// is a CustomPainter field, the old sprite was too faint to
+  /// see), and Pareshan (the fog itself drifts).
   final String? ambientSprite;
 
   /// Frosted-glass card fill and border. Light scenes: white
@@ -115,6 +127,21 @@ class MoodTheme {
 
   /// Faintest text (hints, counts) on the mood's background.
   final Color textFaint;
+
+  /// Colour of the top header text — the "Mood Weather" app-bar
+  /// title, the greeting, and the app-bar icons. Matches
+  /// [textPrimary] except on Udaas (v4.3): the storm clouds cover
+  /// the top of the screen, so the header switches to crisp white
+  /// (#FFFFFF) while the rest of the screen keeps dark ink on the
+  /// light misty blue below the clouds.
+  final Color headerTextColor;
+
+  /// Fill of the solid frosted-glass bottom navigation bar
+  /// (v4.3). Paired with a BackdropFilter blur, this is opaque
+  /// enough that the Ghussa flames and embers read as a warm glow
+  /// *behind* the bar, never a wash over the icons and labels:
+  /// white 0.60 on light scenes, black 0.60 on the dark scene.
+  final Color navFill;
 
   /// True only for Thaka Hua's deep twilight scene — white text
   /// + dark glass apply. False for the five bright pastel scenes.
@@ -149,6 +176,9 @@ class MoodTheme {
       textPrimary: Color.lerp(a.textPrimary, b.textPrimary, t)!,
       textSecondary: Color.lerp(a.textSecondary, b.textSecondary, t)!,
       textFaint: Color.lerp(a.textFaint, b.textFaint, t)!,
+      headerTextColor:
+          Color.lerp(a.headerTextColor, b.headerTextColor, t)!,
+      navFill: Color.lerp(a.navFill, b.navFill, t)!,
       isDarkScene: t < 0.5 ? a.isDarkScene : b.isDarkScene,
     );
   }
@@ -171,12 +201,16 @@ class MoodTheme {
       orbBase: Color(0xFFF28C3C),
       orbGlow: Color(0xFFFFC46B),
       accent: Color(0xFFC96A1B),
-      ambientOverlay: 'assets/overlays/sun_3d.png',
+      // v4.3 — no sun PNG: the sun is a pure radial golden glow
+      // + rotating sunbeam rays, so there are zero hard edges.
+      ambientOverlay: null,
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
+      headerTextColor: MoodTheme.ink,
+      navFill: Color(0x99FFFFFF),
       isDarkScene: false,
     ),
     // Udaas — soft misty sky-blue, periwinkle, pastel lavender.
@@ -197,12 +231,19 @@ class MoodTheme {
       orbGlow: Color(0xFF9DB4FF),
       accent: Color(0xFF5B7BB8),
       ambientOverlay: 'assets/overlays/storm_clouds.png',
-      ambientSprite: 'assets/overlays/sprite_rain.png',
+      // v4.3 — no rain sprite: the rain is a CustomPainter
+      // field (the old sprite was too faint to see).
+      ambientSprite: null,
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
+      // v4.3 — the storm clouds cover the top of the screen, so
+      // the header text is crisp white; the rest of the screen
+      // keeps dark ink on the light misty blue.
+      headerTextColor: MoodTheme.paper,
+      navFill: Color(0x99FFFFFF),
       isDarkScene: false,
     ),
     // Ghussa — soft coral-red, warm terracotta, sunset rose.
@@ -231,6 +272,8 @@ class MoodTheme {
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
+      headerTextColor: MoodTheme.ink,
+      navFill: Color(0x99FFFFFF),
       isDarkScene: false,
     ),
     // Thaka Hua — deep twilight indigo, dusty violet, calm night
@@ -258,6 +301,8 @@ class MoodTheme {
       textPrimary: MoodTheme.paper,
       textSecondary: MoodTheme.paperSoft,
       textFaint: MoodTheme.paperFaint,
+      headerTextColor: MoodTheme.paper,
+      navFill: Color(0x99000000),
       isDarkScene: true,
     ),
     // Pareshan — soft lavender, muted orchid, misty lilac.
@@ -283,6 +328,8 @@ class MoodTheme {
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
+      headerTextColor: MoodTheme.ink,
+      navFill: Color(0x99FFFFFF),
       isDarkScene: false,
     ),
     // Pur-Sukoon — soft blush pink, pastel rose, creamy peach.
@@ -309,6 +356,8 @@ class MoodTheme {
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
+      headerTextColor: MoodTheme.ink,
+      navFill: Color(0x99FFFFFF),
       isDarkScene: false,
     ),
   };

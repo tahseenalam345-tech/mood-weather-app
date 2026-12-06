@@ -71,9 +71,15 @@ class LiquidOrbHero extends StatelessWidget {
             ),
           ),
           // The real 3D liquid orb for this mood, floating on
-          // three axes at once (v4.1): gentle vertical drift,
+          // three axes at once (v4.1, verified v4.3 — a probe
+          // test pumps the hero and asserts the transforms
+          // actually change over time): gentle vertical drift,
           // breathing scale, and a very slight rotation tilt —
           // plus a cross-fade + scale when the mood changes.
+          // NOTE: flutter_animate's rotate() takes TURNS, not
+          // radians (it multiplies by 2*pi), so ±0.03 rad of
+          // tilt is ±0.0048 turns — the old ±0.03 value tilted
+          // the orb ±10.8°, six times too far.
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 600),
             switchInCurve: Curves.easeInOut,
@@ -96,8 +102,8 @@ class LiquidOrbHero extends StatelessWidget {
           )
               .animate(onPlay: (controller) => controller.repeat(reverse: true))
               .moveY(
-                begin: -8,
-                end: 8,
+                begin: -6,
+                end: 6,
                 duration: 3500.ms,
                 curve: Curves.easeInOut,
               )
@@ -108,8 +114,8 @@ class LiquidOrbHero extends StatelessWidget {
                 curve: Curves.easeInOut,
               )
               .rotate(
-                begin: -0.03,
-                end: 0.03,
+                begin: -0.0048,
+                end: 0.0048,
                 duration: 4000.ms,
                 curve: Curves.easeInOut,
               ),

@@ -4,43 +4,43 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../theme/mood_theme.dart';
+import 'rain_canvas.dart';
 
-/// Ambient mood layer (v4.2) — the living sky behind the glass.
+/// Ambient mood layer (v4.3) — the living sky behind the glass.
 ///
-/// The flat 2D cartoon Lottie vectors are GONE (the flat yellow
-/// sun and flat blue moon sat small behind the orb and clashed
-/// with the 3D photorealistic liquid glass orbs, and Udaas /
-/// Ghussa showed nothing at all). Every weather element is now a
-/// realistic 3D transparent PNG overlay (chroma-keyed from
-/// generated art, exactly like the hero orbs) placed FULL-SCREEN
-/// edge-to-edge with [Positioned.fill] inside the background
-/// [Stack] — never a small sticker behind the orb — and animated
-/// at 60 fps by one repeating [AnimationController] driving an
-/// [AnimatedBuilder] (drifting, pulsing, falling, twinkling).
-/// Nothing here is drawn with CustomPainter, no flat Material
-/// icon is used, and nothing is a video:
+/// v4.2 replaced the flat 2D cartoon Lottie vectors with realistic
+/// 3D transparent PNG overlays placed FULL-SCREEN edge-to-edge.
+/// v4.3 blends them in properly, because the overlays still read
+/// as static cut-outs with rough edges:
 ///
-/// * Khush — a bright realistic 3D golden sun (PNG) in the
-///   top-right corner over a volumetric RadialGradient sunbeam
-///   glow + lens-flare bokeh, slowly pulsing.
-/// * Udaas — a realistic 3D dark-blue storm-cloud bank (PNG)
-///   spanning the very top edge, visible diagonal rain streaks
-///   falling across the entire background, plus the periodic
-///   screen-wide lightning flash (in [LiveAtmosphereBackground]).
-/// * Ghussa — a realistic glowing fire band (PNG) along the
-///   bottom edge with a warm flame glow, glowing ember sprites
-///   rising along the bottom and side edges, and warm-tinted
-///   smoke wisps drifting low.
-/// * Thaka Hua — a realistic glowing 3D crescent moon (PNG) in
-///   the top-left corner, scattered twinkling stars across the
-///   upper background, and an occasional glowing shooting star
-///   streaking across the top.
-/// * Pareshan — layered drifting 3D fog/mist banks (PNG) moving
-///   slowly across the whole screen with dim diffused light
-///   beams.
-/// * Pur-Sukoon — a realistic 3D pink cherry-blossom branch
-///   (PNG) extending from the top-right corner with soft pink
-///   petal sprites drifting diagonally across the entire screen.
+/// * Khush — the sun PNG is GONE (its chroma-keyed rays kept a
+///   greenish jagged fringe). The sun is now a pure radial golden
+///   glow + slowly rotating volumetric sunbeam rays
+///   (SweepGradient wedges, faded out by a radial ShaderMask, so
+///   there are zero hard edges) + gently floating golden bokeh
+///   dust. No PNG at all, nothing to fringe.
+/// * Udaas — the storm clouds are wrapped in a vertical
+///   ShaderMask (opaque at the top, dissolving to transparent at
+///   the bottom) so they melt into the misty blue sky instead of
+///   ending in a hard strip; the rain is a real CustomPainter
+///   field ([RainCanvas] — the old sprite was too faint to see);
+///   and the lightning now glows *inside* the clouds (a
+///   white-blue radial flash behind the cloud layer, synced with
+///   the screen-wide flash).
+/// * Ghussa — the flame band's top is faded with a vertical
+///   ShaderMask so it blends into the smoke, and the embers and
+///   flame aura sit *behind* the solid frosted-glass bottom nav
+///   (see [_BottomNav]), never over the icons.
+/// * Thaka Hua — the crescent moon PNG has clean alpha (verified:
+///   its corners are fully transparent), so no dark box edges
+///   show; it sits in a soft halo glow with twinkling stars and
+///   a shooting star every ~5 s.
+/// * Pareshan — three translucent fog banks slide continuously in
+///   opposite directions at different speeds (an infinite
+///   marquee of two mirrored copies, so the drift never jumps),
+///   with dim diffused light beams behind them.
+/// * Pur-Sukoon — PERFECT as it is (sakura branch + drifting
+///   petals). Not touched.
 ///
 /// The whole layer lives in [IgnorePointer], so it never blocks
 /// taps and never darkens the screen. Every [Image.asset] has an
@@ -52,10 +52,18 @@ class AmbientLayer extends StatefulWidget {
     super.key,
     required this.mood,
     required this.theme,
+    this.lightningFlash,
   });
 
   final Mood mood;
   final MoodTheme theme;
+
+  /// Udaas lightning flash (0.0 → 0.25 → 0.0 double-blink),
+  /// owned by [LiveAtmosphereBackground]. The internal cloud
+  /// glow reads this so the lightning inside the clouds fires in
+  /// perfect sync with the screen-wide flash. Null for every
+  /// other mood (and in tests that pump this layer alone).
+  final Animation<double>? lightningFlash;
 
   @override
   State<AmbientLayer> createState() => _AmbientLayerState();
@@ -76,6 +84,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   /// jumps on a rebuild.
   List<_FallSpec> _falls = const <_FallSpec>[];
   List<_StarSpec> _stars = const <_StarSpec>[];
+  List<_BokehSpec> _bokeh = const <_BokehSpec>[];
 
   @override
   void initState() {
@@ -103,25 +112,30 @@ class _AmbientLayerState extends State<AmbientLayer>
     final math.Random rand =
         math.Random(widget.mood.index * 7919 + 13);
     switch (widget.mood) {
-      case Mood.udaas:
-        _falls = List<_FallSpec>.generate(
-            18, (_) => _FallSpec.rain(rand));
+      case Mood.khush:
+        _falls = const <_FallSpec>[];
         _stars = const <_StarSpec>[];
+        _bokeh = List<_BokehSpec>.generate(
+            10, (_) => _BokehSpec.random(rand));
       case Mood.ghussa:
         _falls = List<_FallSpec>.generate(
             12, (_) => _FallSpec.ember(rand));
         _stars = const <_StarSpec>[];
+        _bokeh = const <_BokehSpec>[];
       case Mood.purSukoon:
         _falls = List<_FallSpec>.generate(
             10, (_) => _FallSpec.petal(rand));
         _stars = const <_StarSpec>[];
+        _bokeh = const <_BokehSpec>[];
       case Mood.thakaHua:
         _falls = const <_FallSpec>[];
         _stars = List<_StarSpec>.generate(
-            14, (_) => _StarSpec.random(rand));
+            18, (_) => _StarSpec.random(rand));
+        _bokeh = const <_BokehSpec>[];
       default:
         _falls = const <_FallSpec>[];
         _stars = const <_StarSpec>[];
+        _bokeh = const <_BokehSpec>[];
     }
   }
 
@@ -184,6 +198,33 @@ class _AmbientLayerState extends State<AmbientLayer>
     );
   }
 
+  /// Fades a child vertically with a [ShaderMask] (dstIn): the
+  /// child is fully visible at [opaqueEdge] and dissolves to
+  /// nothing at [clearEdge]. Used to melt the storm clouds into
+  /// the sky (opaque top → clear bottom) and the flames into the
+  /// smoke (opaque bottom → clear top) — no hard cut-out strips.
+  Widget _verticalFade({
+    required Widget child,
+    required Alignment opaqueEdge,
+    required Alignment clearEdge,
+    double holdUntil = 0.55,
+  }) {
+    return ShaderMask(
+      shaderCallback: (Rect bounds) => LinearGradient(
+        begin: opaqueEdge,
+        end: clearEdge,
+        colors: const <Color>[
+          Colors.white,
+          Colors.white,
+          Colors.transparent,
+        ],
+        stops: <double>[0.0, holdUntil, 1.0],
+      ).createShader(bounds),
+      blendMode: BlendMode.dstIn,
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final Size screen = MediaQuery.sizeOf(context);
@@ -239,16 +280,29 @@ class _AmbientLayerState extends State<AmbientLayer>
     }
   }
 
-  // -- Khush: 3D golden sun + volumetric sunbeams, top-right. --
+  // -- Khush: pure-gradient golden sun + rotating sunbeams + bokeh.
+  //
+  // v4.3 — NO sun PNG. The v4.2 sun_3d.png kept a greenish
+  // jagged fringe around its rays no matter how it was keyed, so
+  // the sun is built from gradients only: a radial golden glow,
+  // a bright core, slowly rotating volumetric sunbeam rays
+  // (SweepGradient wedges faded out by a radial ShaderMask), and
+  // floating golden bokeh dust. Gradients have no edges to
+  // fringe — the sun is borderless by construction.
   List<Widget> _khushLayers(double t, double w, double h) {
-    // Volumetric sunbeam glow radiating from the top-right
-    // corner (RadialGradient light rays + lens flare, never a
-    // flat yellow circle with lines).
     final double glowSize = (w * 1.15).clamp(320.0, 520.0);
-    final double pulse = 1.0 + 0.03 * math.sin(t * math.pi * 2 * 15);
-    final double sunSize = (w * 0.72).clamp(240.0, 340.0);
-    return <Widget>[
+    final double raysSize = (w * 1.5).clamp(420.0, 680.0);
+    // One slow rotation per 60 s clock + a gentle breathing
+    // pulse, so the beams are always visibly alive.
+    final double rayAngle = t * math.pi * 2;
+    final double rayPulse = 0.82 + 0.18 * math.sin(t * math.pi * 2 * 6);
+    final double coreSize = (w * 0.34).clamp(120.0, 170.0);
+    final double corePulse = 1.0 + 0.03 * math.sin(t * math.pi * 2 * 15);
+    final List<Widget> layers = <Widget>[
+      // Volumetric sunbeam glow radiating from the top-right
+      // corner — a pure radial gradient, never a flat circle.
       Positioned(
+        key: const ValueKey<String>('khush_sun_glow'),
         top: -glowSize * 0.42,
         right: -glowSize * 0.42,
         width: glowSize,
@@ -267,57 +321,193 @@ class _AmbientLayerState extends State<AmbientLayer>
           ),
         ),
       ),
-      // The realistic 3D sun itself, slowly pulsing.
+      // Rotating volumetric sunbeam rays: SweepGradient wedges
+      // with deliberately uneven brightness (so the rotation is
+      // visible — a perfectly even fan would look identical at
+      // any angle), faded out towards the edges by a radial
+      // ShaderMask so the rays dissolve into the sky.
       Positioned(
-        top: -sunSize * 0.12,
-        right: -sunSize * 0.16,
-        width: sunSize,
-        height: sunSize,
+        key: const ValueKey<String>('khush_sun_rays'),
+        top: -raysSize * 0.42,
+        right: -raysSize * 0.42,
+        width: raysSize,
+        height: raysSize,
+        child: Opacity(
+          opacity: rayPulse,
+          child: Transform.rotate(
+            angle: rayAngle,
+            alignment: Alignment.center,
+            child: ShaderMask(
+              shaderCallback: (Rect bounds) => const RadialGradient(
+                colors: <Color>[
+                  Colors.white,
+                  Colors.white,
+                  Colors.transparent,
+                ],
+                stops: <double>[0.0, 0.45, 1.0],
+              ).createShader(bounds),
+              blendMode: BlendMode.dstIn,
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: SweepGradient(
+                    colors: _sunbeamColors(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      // The bright sun core itself — a white-gold radial disc
+      // with no edge at all, slowly pulsing.
+      Positioned(
+        top: -coreSize * 0.18,
+        right: -coreSize * 0.10,
+        width: coreSize,
+        height: coreSize,
         child: Transform.scale(
-          scale: pulse,
+          scale: corePulse,
           alignment: Alignment.topRight,
-          child: _overlay(widget.theme.ambientOverlay),
+          child: Container(
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: <Color>[
+                  Color(0xE6FFF6DB),
+                  Color(0xB3FFD98A),
+                  Color(0x59FFC46B),
+                  Color(0x00FFC46B),
+                ],
+                stops: <double>[0.0, 0.35, 0.7, 1.0],
+              ),
+            ),
+          ),
         ),
       ),
     ];
+    // Gently floating golden bokeh dust particles.
+    for (final _BokehSpec spec in _bokeh) {
+      final double p = (t * spec.speed + spec.phase) % 1.0;
+      final double top = h - p * h * 0.75;
+      final double left = spec.x * w +
+          math.sin((t * 2.0 + spec.phase) * math.pi * 2) * spec.sway;
+      layers.add(
+        Positioned(
+          key: ValueKey<String>('khush_bokeh_${spec.phase}'),
+          top: top,
+          left: left,
+          width: spec.size,
+          height: spec.size,
+          child: Opacity(
+            opacity: (math.sin(p * math.pi) * spec.opacity)
+                .clamp(0.0, 1.0),
+            child: Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: <Color>[
+                    const Color(0xFFFFE9A8).withValues(alpha: 0.95),
+                    const Color(0xFFFFC46B).withValues(alpha: 0.45),
+                    const Color(0xFFFFC46B).withValues(alpha: 0.0),
+                  ],
+                  stops: const <double>[0.0, 0.55, 1.0],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return layers;
   }
 
-  // -- Udaas: storm clouds across the top + diagonal rain. --
+  /// Twelve sunbeam wedges with deliberately uneven brightness
+  /// (0.34 / 0.14 / 0.26 / 0.10 repeating), so the slow rotation
+  /// is visible — a perfectly even fan would look identical at
+  /// any angle. Transparent between the wedges.
+  List<Color> _sunbeamColors() {
+    const List<double> alphas = <double>[0.34, 0.14, 0.26, 0.10];
+    final List<Color> colors = <Color>[];
+    for (int i = 0; i < 12; i++) {
+      colors.add(
+          const Color(0xFFFFC46B).withValues(alpha: alphas[i % 4]));
+      colors.add(const Color(0x00FFC46B));
+    }
+    return colors;
+  }
+
+  // -- Udaas: soft-blended storm clouds + real rain + internal
+  // lightning. --
   List<Widget> _udaasLayers(double t, double w, double h) {
     final double sway = 14.0 * math.sin(t * math.pi * 2);
     final List<Widget> layers = <Widget>[
-      // Dark-blue storm clouds spanning the very top edge.
+      // Dark-blue storm clouds spanning the very top edge,
+      // wrapped in a vertical ShaderMask so they dissolve softly
+      // into the misty blue sky instead of ending in a hard
+      // cut-out strip.
       Positioned(
         top: -12,
         left: -24 + sway,
         right: -24 - sway,
         height: h * 0.26,
-        child: _overlay(
-          widget.theme.ambientOverlay,
-          fit: BoxFit.cover,
-          opacity: 0.95,
+        child: _verticalFade(
+          opaqueEdge: Alignment.topCenter,
+          clearEdge: Alignment.bottomCenter,
+          holdUntil: 0.55,
+          child: _overlay(
+            widget.theme.ambientOverlay,
+            fit: BoxFit.cover,
+            opacity: 0.95,
+          ),
         ),
       ),
     ];
-    // Visible diagonal rain streaks falling across the entire
-    // background (sprite PNGs, never drawn lines).
-    for (final _FallSpec spec in _falls) {
-      final double p = (t * spec.speed + spec.phase) % 1.0;
-      final double top = p * (h + 160) - 80;
-      final double left = spec.x * w + top * 0.16;
+    // Lightning *inside* the clouds: a bright white-blue radial
+    // glow on top of the cloud layer, driven by the same flash
+    // animation as the screen-wide flash, so the clouds light up
+    // from within in perfect sync.
+    if (widget.lightningFlash != null) {
       layers.add(
         Positioned(
-          top: top,
-          left: left,
-          width: 10,
-          height: 68,
-          child: Opacity(
-            opacity: spec.opacity,
-            child: _overlay(widget.theme.ambientSprite, fit: BoxFit.fill),
+          top: -h * 0.06,
+          left: w * 0.05,
+          width: w * 0.7,
+          height: h * 0.34,
+          child: AnimatedBuilder(
+            animation: widget.lightningFlash!,
+            builder: (context, child) {
+              final double f = widget.lightningFlash!.value;
+              return Opacity(
+                opacity: (f * 2.4).clamp(0.0, 0.6),
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(0.1, -0.3),
+                      radius: 0.9,
+                      colors: <Color>[
+                        Color(0xFFEAF3FF),
+                        Color(0x99BFD4F2),
+                        Color(0x00BFD4F2),
+                      ],
+                      stops: <double>[0.0, 0.45, 1.0],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       );
     }
+    // Real animated falling rain: continuous angled translucent
+    // streaks falling from inside the clouds across the entire
+    // screen (CustomPainter, authorised for this rain).
+    layers.add(
+      Positioned.fill(
+        child: RainCanvas(time: t),
+      ),
+    );
     return layers;
   }
 
@@ -348,6 +538,8 @@ class _AmbientLayerState extends State<AmbientLayer>
         ),
       ),
       // Warm smoke wisps drifting low, tinted by the fire.
+      // Their top edge is faded softly so the smoke melts into
+      // the sky instead of ending in a hard horizontal line.
       Positioned(
         bottom: h * 0.10,
         left: -w * 0.25,
@@ -360,25 +552,40 @@ class _AmbientLayerState extends State<AmbientLayer>
               Color(0xFFE8A49B),
               BlendMode.multiply,
             ),
-            child: _overlay(
-              'assets/overlays/fog_bank.png',
-              fit: BoxFit.cover,
+            child: _verticalFade(
+              opaqueEdge: Alignment.bottomCenter,
+              clearEdge: Alignment.topCenter,
+              holdUntil: 0.2,
+              child: _overlay(
+                'assets/overlays/fog_bank.png',
+                fit: BoxFit.cover,
+              ),
             ),
           ),
         ),
       ),
       // The realistic glowing fire band along the bottom edge,
-      // flickering gently.
+      // flickering gently — its top faded softly with a vertical
+      // ShaderMask so it blends into the smoke and wind instead
+      // of ending in a hard strip, and it stays *behind* the
+      // solid frosted-glass bottom nav bar. Tall enough that its
+      // fade zone overlaps the smoke's bottom edge, so no white
+      // gap opens between smoke and flames.
       Positioned(
         bottom: -6,
         left: -24,
         right: -24,
-        height: h * 0.24,
+        height: h * 0.30,
         child: Opacity(
           opacity: flicker,
-          child: _overlay(
-            widget.theme.ambientOverlay,
-            fit: BoxFit.cover,
+          child: _verticalFade(
+            opaqueEdge: Alignment.bottomCenter,
+            clearEdge: Alignment.topCenter,
+            holdUntil: 0.5,
+            child: _overlay(
+              widget.theme.ambientOverlay,
+              fit: BoxFit.cover,
+            ),
           ),
         ),
       ),
@@ -410,7 +617,12 @@ class _AmbientLayerState extends State<AmbientLayer>
     return layers;
   }
 
-  // -- Thaka Hua: 3D crescent moon + twinkling + shooting stars. --
+  // -- Thaka Hua: 3D crescent moon + twinkling + shooting stars.
+  //
+  // The moon PNG has clean alpha (verified: its corners are fully
+  // transparent), so no dark box edges show — the soft halo glow
+  // behind it does the "screen blend" work of melting the moon
+  // into the night sky.
   List<Widget> _thakaLayers(double t, double w, double h) {
     final double pulse = 1.0 + 0.02 * math.sin(t * math.pi * 2 * 10);
     final double moonSize = (w * 0.62).clamp(220.0, 300.0);
@@ -453,20 +665,20 @@ class _AmbientLayerState extends State<AmbientLayer>
         ),
       );
     }
-    // Occasional glowing shooting star streaking across the top
-    // (the diagonal streak sprite, rotated to a shallow angle).
-    // One crossing every ~9 s, visible for the first ~16% of it.
-    final double q = (t * (60.0 / 9.0) + 0.3) % 1.0;
+    // An occasional glowing shooting star streaking diagonally
+    // across the top — one crossing every ~5 s, visible for the
+    // first ~16% of it.
+    final double q = (t * (60.0 / 5.0) + 0.3) % 1.0;
     if (q < 0.16) {
       final double u = q / 0.16;
       layers.add(
         Positioned(
           top: (0.04 + u * 0.13) * h,
           left: (0.88 - u * 0.7) * w,
-          width: 110,
-          height: 20,
+          width: 140,
+          height: 24,
           child: Opacity(
-            opacity: math.sin(u * math.pi) * 0.9,
+            opacity: math.sin(u * math.pi),
             child: Transform.rotate(
               angle: -0.5,
               child: _overlay(
@@ -482,11 +694,14 @@ class _AmbientLayerState extends State<AmbientLayer>
   }
 
   // -- Pareshan: layered drifting fog + dim light beams. --
+  //
+  // v4.3 — three fog banks slide CONTINUOUSLY in opposite
+  // directions at different speeds (an infinite marquee of two
+  // identical copies, so the drift never jumps or snaps back),
+  // instead of the old small back-and-forth sway. Each bank's
+  // edges are faded with a horizontal ShaderMask, so the mist
+  // melts into the screen instead of ending in a hard strip.
   List<Widget> _pareshanLayers(double t, double w, double h) {
-    final double driftA = math.sin(t * math.pi * 2 * 2) * w * 0.06;
-    final double driftB =
-        math.sin(t * math.pi * 2 * 2 + math.pi) * w * 0.06;
-    final double breathe = 0.5 + 0.5 * math.sin(t * math.pi * 2 * 2);
     return <Widget>[
       // Dim diffused light beams behind the fog.
       Positioned(
@@ -497,7 +712,9 @@ class _AmbientLayerState extends State<AmbientLayer>
         child: Transform.rotate(
           angle: 0.42,
           child: Opacity(
-            opacity: 0.08 + 0.06 * breathe,
+            opacity: 0.08 +
+                0.06 *
+                    (0.5 + 0.5 * math.sin(t * math.pi * 2 * 2)),
             child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
@@ -521,7 +738,11 @@ class _AmbientLayerState extends State<AmbientLayer>
         child: Transform.rotate(
           angle: 0.42,
           child: Opacity(
-            opacity: 0.06 + 0.05 * (1.0 - breathe),
+            opacity: 0.06 +
+                0.05 *
+                    (1.0 -
+                        (0.5 +
+                            0.5 * math.sin(t * math.pi * 2 * 2))),
             child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
@@ -537,34 +758,116 @@ class _AmbientLayerState extends State<AmbientLayer>
           ),
         ),
       ),
-      // Two layered fog banks drifting slowly in opposite
-      // directions across the whole screen.
-      Positioned(
-        top: h * 0.10,
-        left: -w * 0.25 + driftA,
-        width: w * 1.5,
-        height: h * 0.34,
-        child: _overlay(
-          widget.theme.ambientOverlay,
-          fit: BoxFit.cover,
-          opacity: 0.55,
-        ),
+      // Three fog banks, sliding continuously at different
+      // speeds and in opposite directions.
+      _fogMarquee(
+        t: t,
+        w: w,
+        top: h * 0.06,
+        height: h * 0.30,
+        speed: 1.0,
+        phase: 0.0,
+        opacity: 0.50,
       ),
-      Positioned(
-        top: h * 0.48,
-        left: -w * 0.25 + driftB,
-        width: w * 1.5,
-        height: h * 0.34,
-        child: _overlay(
-          widget.theme.ambientOverlay,
-          fit: BoxFit.cover,
-          opacity: 0.45,
-        ),
+      _fogMarquee(
+        t: t,
+        w: w,
+        top: h * 0.36,
+        height: h * 0.36,
+        speed: 1.7,
+        phase: 0.4,
+        opacity: 0.42,
+        reverse: true,
+      ),
+      _fogMarquee(
+        t: t,
+        w: w,
+        top: h * 0.64,
+        height: h * 0.28,
+        speed: 2.4,
+        phase: 0.7,
+        opacity: 0.35,
       ),
     ];
   }
 
+  /// One fog bank sliding continuously across the screen.
+  ///
+  /// Two identical copies of the fog PNG sit side by side (3
+  /// screen-widths total); the row slides by one copy-width per
+  /// cycle and wraps, so the drift is seamless — the mist never
+  /// snaps back. The fog PNG itself is horizontally tileable
+  /// (its left/right edges were crossfaded in the image file),
+  /// so the two copies meet with no visible seam. A horizontal
+  /// ShaderMask fades the bank's left and right edges into the
+  /// screen. [speed] is cycles per 60 s clock; [reverse] slides
+  /// it the other way.
+  Widget _fogMarquee({
+    required double t,
+    required double w,
+    required double top,
+    required double height,
+    required double speed,
+    required double phase,
+    required double opacity,
+    bool reverse = false,
+  }) {
+    final double progress = (t * speed + phase) % 1.0;
+    final double shift = (reverse ? 1.0 - progress : progress) * w * 1.5;
+    return Positioned(
+      top: top,
+      left: 0,
+      right: 0,
+      height: height,
+      child: ShaderMask(
+        shaderCallback: (Rect bounds) => const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: <Color>[
+            Colors.transparent,
+            Colors.white,
+            Colors.white,
+            Colors.transparent,
+          ],
+          stops: <double>[0.0, 0.18, 0.82, 1.0],
+        ).createShader(bounds),
+        blendMode: BlendMode.dstIn,
+        child: Stack(
+          children: <Widget>[
+            Positioned(
+              left: -shift,
+              top: 0,
+              width: w * 3.0,
+              height: height,
+              child: Opacity(
+                opacity: opacity,
+                child: Row(
+                  children: <Widget>[
+                    _overlay(
+                      widget.theme.ambientOverlay,
+                      width: w * 1.5,
+                      height: height,
+                      fit: BoxFit.cover,
+                    ),
+                    _overlay(
+                      widget.theme.ambientOverlay,
+                      width: w * 1.5,
+                      height: height,
+                      fit: BoxFit.cover,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // -- Pur-Sukoon: sakura branch + drifting petals. --
+  //
+  // PERFECT as it is. Do not touch.
   List<Widget> _sukoonLayers(double t, double w, double h) {
     final double branchSize = (w * 0.88).clamp(300.0, 430.0);
     final double sway = 0.015 * math.sin(t * math.pi * 2 * 3);
@@ -611,10 +914,10 @@ class _AmbientLayerState extends State<AmbientLayer>
   }
 }
 
-/// One falling / rising particle: a rain streak, a petal, or an
-/// ember. [speed] is cycles per 60 s clock (rain ~50 = a 1.2 s
-/// fall; a petal ~5 = a 12 s drift). [sway] is the horizontal
-/// wobble in pixels; [rotSpeed] is rotations per clock.
+/// One falling / rising particle: a petal or an ember. [speed] is
+/// cycles per 60 s clock (an ember ~8 = a 7 s climb; a petal ~5 =
+/// a 12 s drift). [sway] is the horizontal wobble in pixels;
+/// [rotSpeed] is rotations per clock.
 class _FallSpec {
   const _FallSpec({
     required this.x,
@@ -626,19 +929,6 @@ class _FallSpec {
     required this.rotSpeed,
     required this.driftX,
   });
-
-  factory _FallSpec.rain(math.Random rand) {
-    return _FallSpec(
-      x: rand.nextDouble(),
-      phase: rand.nextDouble(),
-      speed: 45 + rand.nextDouble() * 25,
-      size: 0,
-      opacity: 0.45 + rand.nextDouble() * 0.4,
-      sway: 0,
-      rotSpeed: 0,
-      driftX: 0.16,
-    );
-  }
 
   factory _FallSpec.ember(math.Random rand) {
     return _FallSpec(
@@ -689,6 +979,49 @@ class _FallSpec {
 
   /// Horizontal drift per fall, as a fraction of the width.
   final double driftX;
+}
+
+/// One golden bokeh dust mote (Khush): a tiny glowing dot that
+/// rises slowly through the sunlight with a gentle sway, fading
+/// in and out as it climbs.
+class _BokehSpec {
+  factory _BokehSpec.random(math.Random rand) {
+    return _BokehSpec(
+      x: rand.nextDouble(),
+      phase: rand.nextDouble(),
+      speed: 2 + rand.nextDouble() * 1.5,
+      size: 6 + rand.nextDouble() * 10,
+      opacity: 0.25 + rand.nextDouble() * 0.35,
+      sway: 10 + rand.nextDouble() * 14,
+    );
+  }
+
+  const _BokehSpec({
+    required this.x,
+    required this.phase,
+    required this.speed,
+    required this.size,
+    required this.opacity,
+    required this.sway,
+  });
+
+  /// Horizontal start, 0..1 of the screen width.
+  final double x;
+
+  /// Start offset in the cycle, 0..1.
+  final double phase;
+
+  /// Rise cycles per 60 s clock (2–3.5 = a 17–30 s rise).
+  final double speed;
+
+  /// Display size in pixels.
+  final double size;
+
+  /// Peak opacity, 0..1.
+  final double opacity;
+
+  /// Horizontal wobble amplitude in pixels.
+  final double sway;
 }
 
 /// One twinkling star: a fixed spot in the upper sky whose

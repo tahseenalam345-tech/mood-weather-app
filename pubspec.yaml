@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 4.2.0+1
+version: 4.3.0+1
 
 environment:
   sdk: ^3.14.0
@@ -68,15 +68,16 @@ flutter:
     # errorBuilder fallback (a gradient orb) so the app still runs.
     - assets/images/
     # Ambient 3D overlay PNGs (v4.2 — realistic transparent PNGs:
-    # sun, storm clouds, flames, moon, fog, sakura branch +
-    # rain/ember/star/petal sprites). The PNGs are binary and are
-    # NOT pushed to GitHub via the API: place the delivered files
-    # in assets/overlays/ and they are bundled automatically. The
-    # whole directory is declared (not each file) so the build
-    # succeeds even when the PNGs are absent — on a fresh clone
-    # the directory holds only .gitkeep, and every widget that
-    # shows an overlay has an errorBuilder fallback (mesh +
-    # gradients) so the app still runs.
+    # storm clouds, flames, moon, fog, sakura branch +
+    # ember/star/petal sprites; v4.3 — the Khush sun is a pure
+    # gradient, no PNG, and the Udaas rain is a CustomPainter).
+    # The PNGs are binary and are NOT pushed to GitHub via the
+    # API: place the delivered files in assets/overlays/ and they
+    # are bundled automatically. The whole directory is declared
+    # (not each file) so the build succeeds even when the PNGs are
+    # absent — on a fresh clone the directory holds only .gitkeep,
+    # and every widget that shows an overlay has an errorBuilder
+    # fallback (mesh + gradients) so the app still runs.
     - assets/overlays/
 
 flutter_launcher_icons:

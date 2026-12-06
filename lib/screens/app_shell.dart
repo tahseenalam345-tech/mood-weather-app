@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/quotes.dart';
@@ -347,7 +349,7 @@ class _AppShellState extends State<AppShell> {
           title: Text(
             'Mood Weather',
             style: AppFonts.jakarta(
-              color: theme.textPrimary,
+              color: theme.headerTextColor,
               fontSize: 20,
               fontWeight: FontWeight.w700,
             ),
@@ -355,7 +357,7 @@ class _AppShellState extends State<AppShell> {
           actions: [
             IconButton(
               icon: Icon(Icons.settings_outlined,
-                  color: theme.textPrimary),
+                  color: theme.headerTextColor),
               tooltip: 'Settings',
               onPressed: () => setState(() => _tab = 3),
             ),
@@ -437,7 +439,7 @@ class _MusicButton extends StatelessWidget {
         return IconButton(
           icon: Icon(
             playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
-            color: theme.textPrimary,
+            color: theme.headerTextColor,
             size: 26,
           ),
           tooltip: playing ? 'Pause music' : 'Play music',
@@ -460,6 +462,11 @@ class _MusicButton extends StatelessWidget {
 /// v4.2: the bar sits inside a [SafeArea] (bottom) so the labels
 /// (Log, Report, Settings) are never cut off by the system
 /// gesture area at the bottom of the screen.
+///
+/// v4.3: the bar is SOLID frosted glass — a BackdropFilter blur
+/// plus the theme's 0.60-opaque nav fill — so the Ghussa flames
+/// and rising embers read as a warm glow *behind* the bar, never
+/// a wash over the icons and labels.
 class _BottomNav extends StatelessWidget {
   const _BottomNav({
     required this.currentIndex,
@@ -479,53 +486,58 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.cardFill,
-        border: Border(
-          top: BorderSide(
-            color: theme.cardBorder,
-            width: 1,
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          decoration: BoxDecoration(
+            color: theme.navFill,
+            border: Border(
+              top: BorderSide(
+                color: theme.cardBorder,
+                width: 1,
+              ),
+            ),
           ),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        bottom: true,
-        minimum: const EdgeInsets.only(bottom: 4),
-        child: BottomNavigationBar(
-          currentIndex: currentIndex,
-          onTap: onTap,
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          selectedItemColor: accent,
-          unselectedItemColor: theme.textPrimary.withValues(alpha: 0.55),
-          selectedLabelStyle: AppFonts.jakarta(
-              fontSize: 11, fontWeight: FontWeight.w700),
-          unselectedLabelStyle: AppFonts.jakarta(fontSize: 11),
-          items: [
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home, color: accent),
-              label: 'Home',
+          child: SafeArea(
+            top: false,
+            bottom: true,
+            minimum: const EdgeInsets.only(bottom: 4),
+            child: BottomNavigationBar(
+              currentIndex: currentIndex,
+              onTap: onTap,
+              type: BottomNavigationBarType.fixed,
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              selectedItemColor: accent,
+              unselectedItemColor: theme.textPrimary.withValues(alpha: 0.55),
+              selectedLabelStyle: AppFonts.jakarta(
+                  fontSize: 11, fontWeight: FontWeight.w700),
+              unselectedLabelStyle: AppFonts.jakarta(fontSize: 11),
+              items: [
+                BottomNavigationBarItem(
+                  icon: const Icon(Icons.home_outlined),
+                  activeIcon: Icon(Icons.home, color: accent),
+                  label: 'Home',
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  activeIcon: Icon(Icons.calendar_month, color: accent),
+                  label: 'Log',
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(Icons.bar_chart_outlined),
+                  activeIcon: Icon(Icons.bar_chart, color: accent),
+                  label: 'Report',
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(Icons.settings_outlined),
+                  activeIcon: Icon(Icons.settings, color: accent),
+                  label: 'Settings',
+                ),
+              ],
             ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.calendar_month_outlined),
-              activeIcon: Icon(Icons.calendar_month, color: accent),
-              label: 'Log',
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.bar_chart_outlined),
-              activeIcon: Icon(Icons.bar_chart, color: accent),
-              label: 'Report',
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.settings_outlined),
-              activeIcon: Icon(Icons.settings, color: accent),
-              label: 'Settings',
-            ),
-          ],
+          ),
         ),
       ),
     );
