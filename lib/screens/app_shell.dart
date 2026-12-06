@@ -456,6 +456,10 @@ class _MusicButton extends StatelessWidget {
 /// v4: the bar's glass and the unselected labels follow the
 /// theme — dark-tinted glass + white labels on the dark background
 /// scenes, light glass + dark ink on the light ones.
+///
+/// v4.2: the bar sits inside a [SafeArea] (bottom) so the labels
+/// (Log, Report, Settings) are never cut off by the system
+/// gesture area at the bottom of the screen.
 class _BottomNav extends StatelessWidget {
   const _BottomNav({
     required this.currentIndex,
@@ -485,39 +489,44 @@ class _BottomNav extends StatelessWidget {
           ),
         ),
       ),
-      child: BottomNavigationBar(
-        currentIndex: currentIndex,
-        onTap: onTap,
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        selectedItemColor: accent,
-        unselectedItemColor: theme.textPrimary.withValues(alpha: 0.55),
-        selectedLabelStyle: AppFonts.jakarta(
-            fontSize: 11, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: AppFonts.jakarta(fontSize: 11),
-        items: [
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home, color: accent),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.calendar_month_outlined),
-            activeIcon: Icon(Icons.calendar_month, color: accent),
-            label: 'Log',
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.bar_chart_outlined),
-            activeIcon: Icon(Icons.bar_chart, color: accent),
-            label: 'Report',
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.settings_outlined),
-            activeIcon: Icon(Icons.settings, color: accent),
-            label: 'Settings',
-          ),
-        ],
+      child: SafeArea(
+        top: false,
+        bottom: true,
+        minimum: const EdgeInsets.only(bottom: 4),
+        child: BottomNavigationBar(
+          currentIndex: currentIndex,
+          onTap: onTap,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          selectedItemColor: accent,
+          unselectedItemColor: theme.textPrimary.withValues(alpha: 0.55),
+          selectedLabelStyle: AppFonts.jakarta(
+              fontSize: 11, fontWeight: FontWeight.w700),
+          unselectedLabelStyle: AppFonts.jakarta(fontSize: 11),
+          items: [
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.home_outlined),
+              activeIcon: Icon(Icons.home, color: accent),
+              label: 'Home',
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.calendar_month_outlined),
+              activeIcon: Icon(Icons.calendar_month, color: accent),
+              label: 'Log',
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.bar_chart_outlined),
+              activeIcon: Icon(Icons.bar_chart, color: accent),
+              label: 'Report',
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.settings_outlined),
+              activeIcon: Icon(Icons.settings, color: accent),
+              label: 'Settings',
+            ),
+          ],
+        ),
       ),
     );
   }

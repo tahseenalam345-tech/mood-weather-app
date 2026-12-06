@@ -11,32 +11,34 @@ import '../theme/mood_theme.dart';
 import 'ambient_layer.dart';
 import 'tap_ripple_layer.dart';
 
-/// Clean, dreamy illustrated atmosphere (v4.1).
+/// Clean, dreamy illustrated atmosphere (v4.2).
 ///
-/// Replaces the v4 live video background: the real camera videos
-/// looked too dark and busy and clashed with the clean 3D pastel
-/// glass aesthetic. The atmosphere is now fully illustrated again
-/// — a soft pastel mesh gradient, a real transparent Lottie
-/// animation per mood, and the 3D liquid orb PNG in the hero area
-/// (that PNG lives in [LiquidOrbHero], on top of this layer).
+/// The atmosphere is fully illustrated — a soft pastel mesh
+/// gradient, realistic 3D transparent PNG overlays animated
+/// full-screen edge-to-edge per mood, and the 3D liquid orb PNG
+/// in the hero area (that PNG lives in [LiquidOrbHero], on top
+/// of this layer).
 ///
 /// Layer order, bottom to top:
 /// 1. the animated pastel mesh gradient — the base, morphing over
 ///    600 ms when the mood changes;
-/// 2. [AmbientLayer] — the mood's real Lottie animation (sun rays,
-///    rain, embers, night moon, mist, sakura petals) in a
-///    non-interactive [IgnorePointer] layer, with a gentle tilt
-///    parallax so the sky has depth;
+/// 2. [AmbientLayer] — the mood's 3D overlay PNGs (sun, storm
+///    clouds, flames, moon, fog, sakura) + animated sprites
+///    (rain, embers, stars, petals) in a non-interactive
+///    [IgnorePointer] layer, with a gentle tilt parallax so the
+///    sky has depth;
 /// 3. the Udaas lightning flash — a subtle periodic white/blue
 ///    screen-wide flash (0.0 → 0.25 → 0.0, double-blink) so the
 ///    frosted glass cards catch the lightning glow;
 /// 4. [TapRippleLayer] — the Phase 4 tap ripples on the open sky;
 /// 5. the app content.
 ///
-/// Nothing here is drawn with CustomPainter and nothing is a
-/// video: the sky is a gradient + a real animation. The mesh
-/// gradient is always present, so the background never shows a
-/// black screen, even before a Lottie asset loads.
+/// Nothing here is drawn with CustomPainter, nothing is a flat
+/// 2D vector, and nothing is a video: the sky is a gradient +
+/// real 3D overlays. The mesh gradient is always present, so the
+/// background never shows a black screen, even before an overlay
+/// asset loads. The overlays are precached once at startup so a
+/// mood switch never pops in late.
 class LiveAtmosphereBackground extends StatefulWidget {
   const LiveAtmosphereBackground({
     super.key,
@@ -121,6 +123,32 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
 
     _startTilt();
     _scheduleFlash();
+    _precacheOverlays();
+  }
+
+  /// Precaches every ambient overlay + sprite once, so a mood
+  /// switch never pops an image in late. A missing file (fresh
+  /// pull before the delivered PNGs are placed) is swallowed —
+  /// the layer's errorBuilder already falls back to the mesh +
+  /// glows, so the app still runs.
+  void _precacheOverlays() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final String asset in <String>{
+        'assets/overlays/sun_3d.png',
+        'assets/overlays/storm_clouds.png',
+        'assets/overlays/flames.png',
+        'assets/overlays/moon_3d.png',
+        'assets/overlays/fog_bank.png',
+        'assets/overlays/sakura_branch.png',
+        'assets/overlays/sprite_rain.png',
+        'assets/overlays/sprite_ember.png',
+        'assets/overlays/sprite_star.png',
+        'assets/overlays/sprite_petal.png',
+      }) {
+        precacheImage(AssetImage(asset), context).catchError((_) {});
+      }
+    });
   }
 
   @override
@@ -230,7 +258,7 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
           ),
           child: Stack(
             children: [
-              // The mood's real Lottie animation, cross-fading
+              // The mood's 3D overlay atmosphere, cross-fading
               // over 600 ms, with a gentle tilt parallax so the
               // sky has depth. IgnorePointer: it never blocks
               // taps, and it never darkens the screen.
@@ -250,7 +278,7 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
                     transitionBuilder: (child, animation) =>
                         FadeTransition(opacity: animation, child: child),
                     child: AmbientLayer(
-                      key: ValueKey<String>(widget.theme.ambientLottie),
+                      key: ValueKey<String>(widget.mood.name),
                       mood: widget.mood,
                       theme: widget.theme,
                     ),

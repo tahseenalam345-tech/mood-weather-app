@@ -2,16 +2,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 
-/// Visual theme for one mood (v4.1 — clean, dreamy illustrated
-/// atmosphere).
+/// Visual theme for one mood (v4.2 — clean, dreamy illustrated
+/// atmosphere with realistic 3D overlay PNGs).
 ///
 /// Each mood maps to a cohesive visual state: a 4-point pastel
 /// mesh gradient (the exact colours from the user's v4.1 spec), a
-/// clean transparent Lottie animation, glossy orb colours, and a
-/// readable accent. Changing the mood animates the whole screen
+/// realistic 3D transparent overlay PNG (sun, storm clouds,
+/// flames, moon, fog, sakura branch) plus an animated sprite PNG
+/// (rain streaks, embers, stars, petals), glossy orb colours, and
+/// a readable accent. Changing the mood animates the whole screen
 /// over 600 ms — the mesh colours cross-fade, the hero swaps to
-/// the mood's 3D liquid variation, the Lottie cross-fades, and the
-/// cards/nav adopt the accent.
+/// the mood's 3D liquid variation, the overlay cross-fades, and
+/// the cards/nav adopt the accent.
+///
+/// v4.2 — the flat 2D cartoon Lottie vectors are GONE. The sky is
+/// real 3D photorealistic transparent PNG overlays (chroma-keyed
+/// from generated art, like the hero orbs) animated full-screen
+/// edge-to-edge with flutter_animate / AnimatedBuilder — never a
+/// drawn shape, never a flat icon, never a video.
 ///
 /// v4.1 — adaptive contrast: five moods are bright pastels, so
 /// they keep dark charcoal ink on light frosted glass (white
@@ -44,8 +52,8 @@ class MoodTheme {
     required this.orbBase,
     required this.orbGlow,
     required this.accent,
-    required this.ambientLottie,
-    this.ambientLottieSecondary,
+    this.ambientOverlay,
+    this.ambientSprite,
     required this.cardFill,
     required this.cardBorder,
     required this.textPrimary,
@@ -79,16 +87,20 @@ class MoodTheme {
   /// stays visible on the background behind the glass.
   final Color accent;
 
-  /// Ambient Lottie animation for this mood (v4.1 — clean,
-  /// transparent-background JSONs, one per mood). A real
-  /// animation — never a drawn shape.
-  final String ambientLottie;
+  /// Ambient overlay for this mood (v4.2 — a realistic 3D
+  /// transparent PNG, chroma-keyed like the hero orbs, never a
+  /// flat 2D vector): the golden sun, the storm-cloud bank, the
+  /// flame band, the crescent moon, the fog bank, or the sakura
+  /// branch. Null only if a mood ever has no overlay.
+  final String? ambientOverlay;
 
-  /// Optional second ambient Lottie, layered under [ambientLottie]
-  /// in the same IgnorePointer layer. Only Ghussa uses one: the
-  /// wind swirls (`ghussa_wind.json`) under the rising embers
-  /// (`ghussa_embers.json`). Null for every other mood.
-  final String? ambientLottieSecondary;
+  /// Animated sprite for this mood (v4.2 — a small transparent
+  /// PNG driven across the full screen by AnimatedBuilder):
+  /// rain streaks (Udaas), rising embers (Ghussa), twinkling
+  /// stars (Thaka Hua), drifting petals (Pur-Sukoon). Null for
+  /// Khush (the sun glow is the whole effect) and Pareshan (the
+  /// fog itself drifts).
+  final String? ambientSprite;
 
   /// Frosted-glass card fill and border. Light scenes: white
   /// 0.28 fill, white 0.75 border. Dark scene: black 0.25 fill,
@@ -130,9 +142,8 @@ class MoodTheme {
       orbBase: Color.lerp(a.orbBase, b.orbBase, t)!,
       orbGlow: Color.lerp(a.orbGlow, b.orbGlow, t)!,
       accent: Color.lerp(a.accent, b.accent, t)!,
-      ambientLottie: t < 0.5 ? a.ambientLottie : b.ambientLottie,
-      ambientLottieSecondary:
-          t < 0.5 ? a.ambientLottieSecondary : b.ambientLottieSecondary,
+      ambientOverlay: t < 0.5 ? a.ambientOverlay : b.ambientOverlay,
+      ambientSprite: t < 0.5 ? a.ambientSprite : b.ambientSprite,
       cardFill: Color.lerp(a.cardFill, b.cardFill, t)!,
       cardBorder: Color.lerp(a.cardBorder, b.cardBorder, t)!,
       textPrimary: Color.lerp(a.textPrimary, b.textPrimary, t)!,
@@ -160,7 +171,7 @@ class MoodTheme {
       orbBase: Color(0xFFF28C3C),
       orbGlow: Color(0xFFFFC46B),
       accent: Color(0xFFC96A1B),
-      ambientLottie: 'assets/lottie/khush_sun.json',
+      ambientOverlay: 'assets/overlays/sun_3d.png',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
@@ -185,7 +196,8 @@ class MoodTheme {
       orbBase: Color(0xFF6C7FD6),
       orbGlow: Color(0xFF9DB4FF),
       accent: Color(0xFF5B7BB8),
-      ambientLottie: 'assets/lottie/udaas_rain.json',
+      ambientOverlay: 'assets/overlays/storm_clouds.png',
+      ambientSprite: 'assets/overlays/sprite_rain.png',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
@@ -210,10 +222,10 @@ class MoodTheme {
       orbBase: Color(0xFFE5484D),
       orbGlow: Color(0xFFFF6B5E),
       accent: Color(0xFFC95A4E),
-      ambientLottie: 'assets/lottie/ghussa_embers.json',
-      // Wind swirls under the rising embers — the storm, not just
-      // the fire.
-      ambientLottieSecondary: 'assets/lottie/ghussa_wind.json',
+      ambientOverlay: 'assets/overlays/flames.png',
+      // Rising glowing embers + warm smoke wisps along the
+      // bottom and side edges — the storm, not just the fire.
+      ambientSprite: 'assets/overlays/sprite_ember.png',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
@@ -239,7 +251,8 @@ class MoodTheme {
       orbBase: Color(0xFF6E6390),
       orbGlow: Color(0xFFA99BD6),
       accent: Color(0xFFB3A5E0),
-      ambientLottie: 'assets/lottie/thaka_night.json',
+      ambientOverlay: 'assets/overlays/moon_3d.png',
+      ambientSprite: 'assets/overlays/sprite_star.png',
       cardFill: Color(0x40000000),
       cardBorder: Color(0xE6FFFFFF),
       textPrimary: MoodTheme.paper,
@@ -264,7 +277,7 @@ class MoodTheme {
       orbBase: Color(0xFF8B6FC0),
       orbGlow: Color(0xFFC9B3EA),
       accent: Color(0xFF7A5FB8),
-      ambientLottie: 'assets/lottie/pareshan_mist.json',
+      ambientOverlay: 'assets/overlays/fog_bank.png',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
@@ -289,7 +302,8 @@ class MoodTheme {
       orbBase: Color(0xFFC97B96),
       orbGlow: Color(0xFFE8B4C4),
       accent: Color(0xFFA85A70),
-      ambientLottie: 'assets/lottie/sukoon_sakura.json',
+      ambientOverlay: 'assets/overlays/sakura_branch.png',
+      ambientSprite: 'assets/overlays/sprite_petal.png',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,

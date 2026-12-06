@@ -43,9 +43,9 @@ double _hash(int n) {
 ///
 /// v4 removed the whole drawn-weather particle field (sun glow,
 /// rain streaks, storm clouds, embers, stars, fog banks, pollen
-/// dots, shooting stars): the weather is now a real Lottie animation
-/// behind the glass, and the ambient Lottie layer adds the moon,
-/// fog and petals where they complement it. What stays is the
+/// dots, shooting stars): the weather is now real 3D overlay PNGs
+/// behind the glass, and the ambient layer adds the moon, fog and
+/// petals where they complement it. What stays is the
 /// Phase 4 interaction — a tap on the open sky spawns a ripple in
 /// the current mood's style (light pulse, rain rings, ember burst,
 /// star sparkle, fog puff, pollen drift). A ripple is an

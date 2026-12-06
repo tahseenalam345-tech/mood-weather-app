@@ -103,14 +103,14 @@ void main() {
     expect(Ripple.progress(14.0, 16.0), greaterThanOrEqualTo(1.0));
   });
 
-  group('LiveAtmosphereBackground (v4.1 — illustrated mesh + Lottie)', () {
+  group('LiveAtmosphereBackground (v4.2 — illustrated mesh + 3D overlays)', () {
     testWidgets(
         'renders the illustrated atmosphere (fresh pull)',
         (tester) async {
-      // In the test bundle the Lottie compositions load from the
+      // In the test bundle the overlay PNGs load from the
       // bundled assets and the mesh gradient is always present —
       // exactly like a fresh pull. The background must show the
-      // pastel mesh + Lottie — never a crash, never a black
+      // pastel mesh + 3D overlays — never a crash, never a black
       // screen — and the content on top must render.
       await tester.pumpWidget(
         MaterialApp(

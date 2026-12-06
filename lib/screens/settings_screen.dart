@@ -316,7 +316,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Mood Weather v4.0.0 — live weather by Open-Meteo.',
+              'Mood Weather v4.2.0 — live weather by Open-Meteo.',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
                 color: inkFaint,

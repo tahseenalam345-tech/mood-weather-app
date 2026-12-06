@@ -23,7 +23,7 @@ import '../widgets/weekly_report_card.dart';
 /// strip, the weekly report capsule bars, and the glass share pill.
 /// All state lives in [AppShell]; this widget only renders it and
 /// reports taps back. Selecting a mood morphs the whole screen
-/// over 600 ms (mesh colours, hero orb, ambient Lottie, card
+/// over 600 ms (mesh colours, hero orb, ambient 3D overlays, card
 /// accents). The chip shows a LIVE badge only for real API data;
 /// when the API cannot be reached it says so instead of faking
 /// numbers.

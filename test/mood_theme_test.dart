@@ -70,40 +70,46 @@ void main() {
       );
     });
 
-    test('every mood has a distinct ambient Lottie and a readable accent',
+    test('every mood has a distinct ambient overlay and a readable accent',
         () {
-      final Set<String> lotties = <String>{};
+      final Set<String> overlays = <String>{};
       for (final Mood mood in Mood.values) {
         final MoodTheme theme = MoodTheme.byMood[mood]!;
-        expect(theme.ambientLottie, startsWith('assets/lottie/'));
-        expect(theme.ambientLottie, endsWith('.json'));
-        expect(lotties.add(theme.ambientLottie), isTrue,
-            reason: 'each mood needs its own ambient animation');
+        expect(theme.ambientOverlay, startsWith('assets/overlays/'));
+        expect(theme.ambientOverlay, endsWith('.png'));
+        expect(overlays.add(theme.ambientOverlay!), isTrue,
+            reason: 'each mood needs its own ambient overlay');
         // The accent must stay readable on the glass, so it is
         // never a near-white.
         expect(theme.accent.computeLuminance(), lessThan(0.55));
       }
-      // The exact v4.1 Lottie filenames (one per mood).
-      expect(MoodTheme.byMood[Mood.khush]!.ambientLottie,
-          'assets/lottie/khush_sun.json');
-      expect(MoodTheme.byMood[Mood.udaas]!.ambientLottie,
-          'assets/lottie/udaas_rain.json');
-      expect(MoodTheme.byMood[Mood.ghussa]!.ambientLottie,
-          'assets/lottie/ghussa_embers.json');
-      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientLottie,
-          'assets/lottie/thaka_night.json');
-      expect(MoodTheme.byMood[Mood.pareshan]!.ambientLottie,
-          'assets/lottie/pareshan_mist.json');
-      expect(MoodTheme.byMood[Mood.purSukoon]!.ambientLottie,
-          'assets/lottie/sukoon_sakura.json');
-      // Only Ghussa layers a second Lottie (wind swirls under the
-      // embers); every other mood has none.
-      expect(MoodTheme.byMood[Mood.ghussa]!.ambientLottieSecondary,
-          'assets/lottie/ghussa_wind.json');
-      for (final Mood mood in Mood.values) {
-        if (mood == Mood.ghussa) continue;
-        expect(MoodTheme.byMood[mood]!.ambientLottieSecondary, isNull);
-      }
+      // The exact v4.2 overlay filenames (one per mood).
+      expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay,
+          'assets/overlays/sun_3d.png');
+      expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay,
+          'assets/overlays/storm_clouds.png');
+      expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay,
+          'assets/overlays/flames.png');
+      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
+          'assets/overlays/moon_3d.png');
+      expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay,
+          'assets/overlays/fog_bank.png');
+      expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
+          'assets/overlays/sakura_branch.png');
+      // The animated sprites: rain (Udaas), embers (Ghussa),
+      // stars (Thaka Hua), petals (Pur-Sukoon). Khush and
+      // Pareshan have none — the sun glow / the fog itself is
+      // the whole effect.
+      expect(MoodTheme.byMood[Mood.udaas]!.ambientSprite,
+          'assets/overlays/sprite_rain.png');
+      expect(MoodTheme.byMood[Mood.ghussa]!.ambientSprite,
+          'assets/overlays/sprite_ember.png');
+      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientSprite,
+          'assets/overlays/sprite_star.png');
+      expect(MoodTheme.byMood[Mood.purSukoon]!.ambientSprite,
+          'assets/overlays/sprite_petal.png');
+      expect(MoodTheme.byMood[Mood.khush]!.ambientSprite, isNull);
+      expect(MoodTheme.byMood[Mood.pareshan]!.ambientSprite, isNull);
     });
 
     test('lerp interpolates the mesh colours', () {
@@ -163,32 +169,34 @@ void main() {
       expect(mid.textPrimary, Color.lerp(a.textPrimary, b.textPrimary, 0.5));
       expect(mid.textFaint, Color.lerp(a.textFaint, b.textFaint, 0.5));
       expect(mid.cardFill, Color.lerp(a.cardFill, b.cardFill, 0.5));
-      // The scene flag flips at the midpoint, like the Lottie.
+      // The scene flag flips at the midpoint, like the overlay.
       expect(MoodTheme.lerp(a, b, 0.25).isDarkScene, isFalse);
       expect(MoodTheme.lerp(a, b, 0.75).isDarkScene, isTrue);
-      // The secondary Lottie flips with the same rule.
-      expect(MoodTheme.lerp(a, b, 0.25).ambientLottieSecondary, isNull);
-      expect(MoodTheme.lerp(a, b, 0.75).ambientLottieSecondary, isNull);
+      // The sprite flips with the same rule: Khush has none,
+      // Thaka Hua has the star sprite.
+      expect(MoodTheme.lerp(a, b, 0.25).ambientSprite, isNull);
+      expect(MoodTheme.lerp(a, b, 0.75).ambientSprite,
+          'assets/overlays/sprite_star.png');
       final MoodTheme g = MoodTheme.byMood[Mood.ghussa]!;
-      expect(MoodTheme.lerp(g, a, 0.25).ambientLottieSecondary,
-          'assets/lottie/ghussa_wind.json');
+      expect(MoodTheme.lerp(g, a, 0.25).ambientSprite,
+          'assets/overlays/sprite_ember.png');
     });
   });
 
-  group('Ambient Lottie assets (v4.1 — illustrated, no video)', () {
-    test('each mood maps to its new transparent Lottie file', () {
-      expect(MoodTheme.byMood[Mood.khush]!.ambientLottie,
-          'assets/lottie/khush_sun.json');
-      expect(MoodTheme.byMood[Mood.udaas]!.ambientLottie,
-          'assets/lottie/udaas_rain.json');
-      expect(MoodTheme.byMood[Mood.ghussa]!.ambientLottie,
-          'assets/lottie/ghussa_embers.json');
-      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientLottie,
-          'assets/lottie/thaka_night.json');
-      expect(MoodTheme.byMood[Mood.pareshan]!.ambientLottie,
-          'assets/lottie/pareshan_mist.json');
-      expect(MoodTheme.byMood[Mood.purSukoon]!.ambientLottie,
-          'assets/lottie/sukoon_sakura.json');
+  group('Ambient overlay assets (v4.2 — 3D PNGs, no flat vectors)', () {
+    test('each mood maps to its realistic 3D overlay file', () {
+      expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay,
+          'assets/overlays/sun_3d.png');
+      expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay,
+          'assets/overlays/storm_clouds.png');
+      expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay,
+          'assets/overlays/flames.png');
+      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
+          'assets/overlays/moon_3d.png');
+      expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay,
+          'assets/overlays/fog_bank.png');
+      expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
+          'assets/overlays/sakura_branch.png');
     });
   });
 
@@ -250,7 +258,7 @@ void main() {
   });
 
   group('Ambient layer', () {
-    testWidgets('renders the mood animation (or its glow) without error',
+    testWidgets('renders the mood atmosphere (or its glow) without error',
         (tester) async {
       for (final Mood mood in Mood.values) {
         await tester.pumpWidget(
@@ -263,12 +271,16 @@ void main() {
             ),
           ),
         );
-        // The Lottie composition loads asynchronously; pump past
-        // the load. The animation repeats forever, so use bounded
-        // pumps, never pumpAndSettle.
+        // The overlay PNGs load asynchronously; pump past the
+        // load. The drift controller repeats forever, so use
+        // bounded pumps, never pumpAndSettle.
         await tester.pump(const Duration(milliseconds: 200));
         await tester.pump(const Duration(milliseconds: 200));
         expect(tester.takeException(), isNull);
+        // The mood's 3D overlay PNG (and its sprite, where the
+        // mood has one) is actually in the tree — the sky is
+        // never just the bare gradient.
+        expect(find.byType(Image), findsWidgets);
       }
     });
 
