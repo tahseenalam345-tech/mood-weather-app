@@ -13,13 +13,23 @@ import 'glass_card.dart';
 /// — empty, never faked. Today gets a brighter ring in the active
 /// mood's accent colour (v3.1).
 class MoodLogCard extends StatelessWidget {
-  const MoodLogCard({super.key, required this.days, required this.accent});
+  const MoodLogCard({
+    super.key,
+    required this.days,
+    required this.accent,
+    this.theme,
+  });
 
   /// The days to show, oldest first (usually the last 7).
   final List<MoodLogDay> days;
 
   /// Active mood's accent colour (v3.1) — today ring, card border.
   final Color accent;
+
+  /// Active mood's theme (v4) — drives the adaptive header text +
+  /// glass. The day pills themselves stay opaque white with dark
+  /// text on every scene, so they need no theme.
+  final MoodTheme? theme;
 
   static const List<String> _weekdayLabels = [
     'Mon',
@@ -35,9 +45,13 @@ class MoodLogCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final today = MoodLogService.dayOf(DateTime.now());
     final loggedDays = days.where((d) => d.mood != null).length;
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkFaint = theme?.textFaint ?? MoodTheme.inkFaint;
+    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
 
     return GlassCard(
       accent: accent,
+      theme: theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -45,7 +59,7 @@ class MoodLogCard extends StatelessWidget {
             'MOOD LOG — THIS WEEK',
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
-              color: MoodTheme.ink,
+              color: ink,
               fontSize: 13,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.2,
@@ -56,7 +70,7 @@ class MoodLogCard extends StatelessWidget {
             '$loggedDays/${days.length} days logged',
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
-              color: MoodTheme.inkFaint,
+              color: inkFaint,
               fontSize: 12,
             ),
           ),
@@ -84,7 +98,7 @@ class MoodLogCard extends StatelessWidget {
               'it will appear here.',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.inkSoft,
+                color: inkSoft,
                 fontSize: 14,
                 height: 1.4,
               ),

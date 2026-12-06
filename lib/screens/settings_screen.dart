@@ -11,6 +11,11 @@ import '../widgets/glass_card.dart';
 ///
 /// Edit the name, change the city, choose Music or Tilawat for the
 /// background audio, see the onboarding answers, and re-run onboarding.
+///
+/// v4: pass [theme] (the active mood's [MoodTheme]) and the text +
+/// glass adapt to the video scene — white on the dark scenes, dark
+/// charcoal ink on the light ones. Without a theme the text stays
+/// the v3 dark ink.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -22,6 +27,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onUseDefault,
     required this.onResetOnboarding,
     required this.weatherService,
+    this.theme,
   });
 
   final UserProfileService? profileService;
@@ -32,6 +38,9 @@ class SettingsScreen extends StatefulWidget {
   final VoidCallback onUseDefault;
   final VoidCallback? onResetOnboarding;
   final WeatherService weatherService;
+
+  /// Active mood's theme (v4) — drives the adaptive text + glass.
+  final MoodTheme? theme;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -94,6 +103,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final UserProfileService? profile = widget.profileService;
     final String cityName = profile?.cityName ?? '';
     final String audioLabel = widget.audioChoice.label;
+    final MoodTheme? theme = widget.theme;
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
+    final Color inkFaint = theme?.textFaint ?? MoodTheme.inkFaint;
 
     return SafeArea(
       top: false,
@@ -106,7 +119,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'Settings',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.ink,
+                color: ink,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
@@ -114,31 +127,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 18),
             // Profile.
             GlassCard(
+              theme: theme,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const _SectionTitle('YOUR NAME'),
+                  _SectionTitle('YOUR NAME', theme: theme),
                   const SizedBox(height: 10),
                   TextField(
                     controller: _nameController,
-                    style: AppFonts.jakarta(color: MoodTheme.ink),
+                    style: AppFonts.jakarta(color: ink),
                     decoration: InputDecoration(
                       hintText: 'Your name',
                       hintStyle: AppFonts.jakarta(
-                        color: MoodTheme.inkFaint,
+                        color: inkFaint,
                       ),
                       filled: true,
-                      fillColor: Colors.white.withValues(alpha: 0.25),
+                      fillColor: theme != null && theme.isDarkScene
+                          ? Colors.white.withValues(alpha: 0.15)
+                          : Colors.white.withValues(alpha: 0.25),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(
-                          color: MoodTheme.ink.withValues(alpha: 0.25),
+                          color: ink.withValues(alpha: 0.25),
                         ),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide(
-                          color: MoodTheme.ink.withValues(alpha: 0.25),
+                          color: ink.withValues(alpha: 0.25),
                         ),
                       ),
                     ),
@@ -149,10 +165,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: _GlassButton(
                       label: 'Save name',
                       onTap: _saveName,
+                      theme: theme,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const _SectionTitle('YOUR CITY'),
+                  _SectionTitle('YOUR CITY', theme: theme),
                   const SizedBox(height: 6),
                   Text(
                     cityName.isEmpty
@@ -160,7 +177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             'location, or Kharian as the default.'
                         : 'Current city: $cityName',
                     style: AppFonts.jakarta(
-                      color: MoodTheme.inkSoft,
+                      color: inkSoft,
                       fontSize: 14,
                       height: 1.4,
                     ),
@@ -171,6 +188,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: _GlassButton(
                       label: 'Change city',
                       onTap: _openCitySearch,
+                      theme: theme,
                     ),
                   ),
                 ],
@@ -179,16 +197,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 16),
             // Audio.
             GlassCard(
+              theme: theme,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const _SectionTitle('BACKGROUND AUDIO'),
+                  _SectionTitle('BACKGROUND AUDIO', theme: theme),
                   const SizedBox(height: 6),
                   Text(
                     'Now playing: $audioLabel. Music follows your mood; '
                     'Tilawat plays recitation instead.',
                     style: AppFonts.jakarta(
-                      color: MoodTheme.inkSoft,
+                      color: inkSoft,
                       fontSize: 14,
                       height: 1.4,
                     ),
@@ -204,6 +223,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               widget.audioChoice == AudioChoice.music,
                           onTap: () =>
                               widget.onAudioChoice(AudioChoice.music),
+                          theme: theme,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -215,6 +235,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               widget.audioChoice == AudioChoice.tilawat,
                           onTap: () =>
                               widget.onAudioChoice(AudioChoice.tilawat),
+                          theme: theme,
                         ),
                       ),
                     ],
@@ -229,25 +250,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     profile.q2.isNotEmpty ||
                     profile.q3.isNotEmpty))
               GlassCard(
+                theme: theme,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const _SectionTitle('ABOUT YOU (FROM ONBOARDING)'),
+                    _SectionTitle('ABOUT YOU (FROM ONBOARDING)',
+                        theme: theme),
                     const SizedBox(height: 10),
                     if (profile.q1.isNotEmpty)
                       _AnswerRow(
                         question: 'How you usually feel',
                         answer: profile.q1,
+                        theme: theme,
                       ),
                     if (profile.q2.isNotEmpty)
                       _AnswerRow(
                         question: 'What helps you relax',
                         answer: profile.q2,
+                        theme: theme,
                       ),
                     if (profile.q3.isNotEmpty)
                       _AnswerRow(
                         question: 'When you need the app most',
                         answer: profile.q3,
+                        theme: theme,
                       ),
                   ],
                 ),
@@ -259,16 +285,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 16),
             // Reset onboarding.
             GlassCard(
+              theme: theme,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const _SectionTitle('ONBOARDING'),
+                  _SectionTitle('ONBOARDING', theme: theme),
                   const SizedBox(height: 6),
                   Text(
                     'Run the first-launch setup again (name, questions, '
                     'city, music or Tilawat).',
                     style: AppFonts.jakarta(
-                      color: MoodTheme.inkSoft,
+                      color: inkSoft,
                       fontSize: 14,
                       height: 1.4,
                     ),
@@ -281,6 +308,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onTap: () {
                         widget.onResetOnboarding?.call();
                       },
+                      theme: theme,
                     ),
                   ),
                 ],
@@ -288,10 +316,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Mood Weather v3.0.0 — live weather by Open-Meteo.',
+              'Mood Weather v4.0.0 — live weather by Open-Meteo.',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.inkFaint,
+                color: inkFaint,
                 fontSize: 12,
               ),
             ),
@@ -304,16 +332,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
+  const _SectionTitle(this.text, {this.theme});
 
   final String text;
+
+  /// Active mood's theme (v4) — drives the adaptive text.
+  final MoodTheme? theme;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       text,
       style: AppFonts.jakarta(
-        color: MoodTheme.ink,
+        color: theme?.textPrimary ?? MoodTheme.ink,
         fontSize: 13,
         fontWeight: FontWeight.w700,
         letterSpacing: 1.2,
@@ -323,19 +354,29 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _GlassButton extends StatelessWidget {
-  const _GlassButton({required this.label, required this.onTap});
+  const _GlassButton({
+    required this.label,
+    required this.onTap,
+    this.theme,
+  });
 
   final String label;
   final VoidCallback onTap;
 
+  /// Active mood's theme (v4) — drives the adaptive text + fill.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.4),
+          color: theme?.isDarkScene == true
+              ? Colors.white.withValues(alpha: 0.25)
+              : Colors.white.withValues(alpha: 0.4),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: Colors.white.withValues(alpha: 0.7),
@@ -344,7 +385,7 @@ class _GlassButton extends StatelessWidget {
         child: Text(
           label,
           style: AppFonts.jakarta(
-            color: MoodTheme.ink,
+            color: ink,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -360,6 +401,7 @@ class _ChoiceChip extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.onTap,
+    this.theme,
   });
 
   final String label;
@@ -367,8 +409,14 @@ class _ChoiceChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// Active mood's theme (v4) — drives the adaptive unselected
+  /// text. The selected chip stays an opaque white chip with the
+  /// purple label, which reads on every scene.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
+    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -388,18 +436,14 @@ class _ChoiceChip extends StatelessWidget {
           children: [
             Icon(
               icon,
-              color: selected
-                  ? const Color(0xFF7B61FF)
-                  : MoodTheme.inkSoft,
+              color: selected ? const Color(0xFF7B61FF) : inkSoft,
               size: 20,
             ),
             const SizedBox(width: 8),
             Text(
               label,
               style: AppFonts.jakarta(
-                color: selected
-                    ? const Color(0xFF7B61FF)
-                    : MoodTheme.inkSoft,
+                color: selected ? const Color(0xFF7B61FF) : inkSoft,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
               ),
@@ -412,13 +456,22 @@ class _ChoiceChip extends StatelessWidget {
 }
 
 class _AnswerRow extends StatelessWidget {
-  const _AnswerRow({required this.question, required this.answer});
+  const _AnswerRow({
+    required this.question,
+    required this.answer,
+    this.theme,
+  });
 
   final String question;
   final String answer;
 
+  /// Active mood's theme (v4) — drives the adaptive text.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkFaint = theme?.textFaint ?? MoodTheme.inkFaint;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(
@@ -427,7 +480,7 @@ class _AnswerRow extends StatelessWidget {
           Text(
             question,
             style: AppFonts.jakarta(
-              color: MoodTheme.inkFaint,
+              color: inkFaint,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -436,7 +489,7 @@ class _AnswerRow extends StatelessWidget {
           Text(
             answer,
             style: AppFonts.jakarta(
-              color: MoodTheme.ink,
+              color: ink,
               fontSize: 15,
               fontWeight: FontWeight.w600,
             ),

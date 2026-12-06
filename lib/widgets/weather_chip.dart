@@ -6,34 +6,44 @@ import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 
-/// Live-weather chip (v3 — frosted glass pill, dark text).
+/// Live-weather chip (v3 — frosted glass pill).
 ///
 /// The pill from the reference image: `BackdropFilter` blur
-/// (sigma 15), white 0.25 fill, a 1.2px white gradient border, and
-/// the condition icon + temperature/city in dark charcoal ink.
-/// Shows a small LIVE badge only when the data really came from the
-/// Open-Meteo API ([WeatherSnapshot.isLive]). Placeholder snapshots
-/// show no badge.
+/// (sigma 15), a frosted fill, a 1.2px white gradient border, and
+/// the condition icon + temperature/city. Shows a small LIVE badge
+/// only when the data really came from the Open-Meteo API
+/// ([WeatherSnapshot.isLive]). Placeholder snapshots show no badge.
+///
+/// v4: pass [theme] (the active mood's [MoodTheme]) and the pill
+/// adapts to the video scene — light scenes keep the white 0.25
+/// fill with dark charcoal ink; dark scenes switch to a black
+/// 0.25 fill with crisp white text, so the chip stays readable
+/// over the live rain, fire, stars and fog. Without a theme the
+/// pill keeps the v3 light look (used by standalone tests).
 class WeatherChip extends StatelessWidget {
-  const WeatherChip({super.key, required this.snapshot});
+  const WeatherChip({super.key, required this.snapshot, this.theme});
 
   final WeatherSnapshot snapshot;
 
+  /// Active mood's theme (v4) — drives the adaptive pill.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
     return _FrostedPill(
+      theme: theme,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(snapshot.condition.icon,
-              color: MoodTheme.ink, size: 18),
+          Icon(snapshot.condition.icon, color: ink, size: 18),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               snapshot.display,
               overflow: TextOverflow.ellipsis,
               style: AppFonts.jakarta(
-                color: MoodTheme.ink,
+                color: ink,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
               ),
@@ -84,25 +94,29 @@ class _LiveBadge extends StatelessWidget {
 /// Honest error state for the chip: no temperature is invented, and
 /// tapping retries the live fetch.
 class WeatherUnavailableChip extends StatelessWidget {
-  const WeatherUnavailableChip({super.key, required this.onRetry});
+  const WeatherUnavailableChip({super.key, required this.onRetry, this.theme});
 
   final VoidCallback onRetry;
 
+  /// Active mood's theme (v4) — drives the adaptive pill.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
     return GestureDetector(
       onTap: onRetry,
       child: _FrostedPill(
+        theme: theme,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_outlined,
-                color: MoodTheme.ink, size: 18),
+            Icon(Icons.cloud_off_outlined, color: ink, size: 18),
             const SizedBox(width: 6),
             Text(
               'Live weather unavailable — tap to retry',
               style: AppFonts.jakarta(
-                color: MoodTheme.ink,
+                color: ink,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -120,21 +134,25 @@ class WeatherUnavailableChip extends StatelessWidget {
 /// progress indicator: a repeating animation in this chip hung the
 /// widget test suite when run after the full-app tests.)
 class WeatherLoadingChip extends StatelessWidget {
-  const WeatherLoadingChip({super.key});
+  const WeatherLoadingChip({super.key, this.theme});
+
+  /// Active mood's theme (v4) — drives the adaptive pill.
+  final MoodTheme? theme;
 
   @override
   Widget build(BuildContext context) {
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
     return _FrostedPill(
+      theme: theme,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.hourglass_empty,
-              color: MoodTheme.ink, size: 16),
+          Icon(Icons.hourglass_empty, color: ink, size: 16),
           const SizedBox(width: 8),
           Text(
             'Loading weather…',
             style: AppFonts.jakarta(
-              color: MoodTheme.ink,
+              color: ink,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
@@ -146,14 +164,29 @@ class WeatherLoadingChip extends StatelessWidget {
 }
 
 /// The frosted glass pill shared by the three chip states: blur
-/// (sigma 15), white 0.25 fill, 1.2px white gradient border.
+/// (sigma 15), a frosted fill, 1.2px white gradient border. The
+/// fill follows the mood theme — white 0.25 on light scenes,
+/// black 0.25 on dark scenes (v4).
 class _FrostedPill extends StatelessWidget {
-  const _FrostedPill({required this.child});
+  const _FrostedPill({required this.child, this.theme});
 
   final Widget child;
 
+  /// Active mood's theme (v4) — drives the adaptive fill.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
+    final MoodTheme? theme = this.theme;
+    final Color fill = theme == null
+        ? Colors.white.withValues(alpha: 0.25)
+        : theme.cardFill;
+    final Color borderTop = theme == null
+        ? Colors.white.withValues(alpha: 0.75)
+        : theme.cardBorder;
+    final Color borderBottom = theme == null
+        ? Colors.white.withValues(alpha: 0.15)
+        : theme.cardBorder.withValues(alpha: theme.cardBorder.a * 0.35);
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: BackdropFilter(
@@ -164,10 +197,7 @@ class _FrostedPill extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.75),
-                Colors.white.withValues(alpha: 0.15),
-              ],
+              colors: [borderTop, borderBottom],
             ),
           ),
           child: Container(
@@ -176,7 +206,7 @@ class _FrostedPill extends StatelessWidget {
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              color: Colors.white.withValues(alpha: 0.25),
+              color: fill,
             ),
             child: child,
           ),

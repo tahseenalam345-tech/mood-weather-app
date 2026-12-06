@@ -6,46 +6,63 @@ into that mood's weather: sunny, rainy, stormy, night, foggy or calm.
 
 ## Design (final, v3.1)
 
-**Exact 3D liquid-glass** — the reference mockup, rebuilt 1:1. A warm
-animated mesh gradient sits behind real 3D transparent PNG orbs: a
-big liquid-splash hero orb and 6 glossy mood orbs with minimalist
-white icons inside. Frosted-glass cards (`BackdropFilter` blur 22,
-white 0.30 → 0.10 gradient, 1.5px gradient border), capsule progress
-bars with inner white highlights, and a glossy share pill. Text is
-dark charcoal ink `#2D2638` in Plus Jakarta Sans; the quote is
-Playfair Display italic. The orbs float gently (flutter_animate).
+## Design (final, v4.0)
+
+**Live video atmosphere** — the whole screen is a real animated scene:
+a full-screen looping 9:16 .mp4 per mood (royalty-free stock video,
+muted, `BoxFit.cover`, 800 ms cross-fade on mood change) composited
+with the mood's 3D hero orb PNG in the hero area, behind frosted-glass
+cards (`BackdropFilter` blur 22, 1.5px gradient border). Nothing is
+drawn flat: no CustomPainter suns, moons, clouds, wind or petals —
+the sun, rain, fire, stars, fog and petals are real video + real
+Lottie. The v3.1 mesh gradient stays underneath as the fallback when
+a video file is missing (a fresh pull before the delivered MP4s are
+placed), so the app never crashes and never shows a black screen.
+
+**Adaptive contrast (v4):** the video scenes are not all light.
+Light/warm scenes (Khush, Pur-Sukoon) keep dark charcoal ink
+`#2D2638` on light frosted glass (white 0.28). Dark/moody scenes
+(Udaas, Ghussa, Thaka Hua, Pareshan) switch to crisp white text
+`#FFFFFF` / `#F5F3F7` on dark-tinted frosted glass (black 0.25 +
+1.2px white specular border), with a brighter accent, so every
+label, quote and progress bar stays 100% readable over live rain,
+fire, stars and fog. The quote is Playfair Display italic; the rest
+is Plus Jakarta Sans. The orbs float gently (flutter_animate).
 
 **Dynamic mood theming (v3.1):** switching moods animates the
 ENTIRE screen over 600 ms — the mesh gradient morphs to the mood's
 own colours, the hero swaps to that mood's tinted 3D liquid
-variation (`assets/images/hero_<mood>.png`), and a real Lottie
-animation (Meteocons, MIT) fades in behind the glass cards. Nothing
-is drawn flat: no CustomPainter suns, moons, rainbows or leaves, no
-flat Material icons for the weather — the sun, rain, storm, moon,
-fog and pollen are real animations. The glass cards, progress-bar
-gradients, today borders and bottom nav all adopt the active mood's
-accent colour. Each mood keeps its own soft particle field (warm
-glow + sparkles, rain streaks, embers, stars, fog, pollen dots) —
-see `lib/theme/mood_theme.dart`:
+variation (`assets/images/hero_<mood>.png`), the video cross-fades,
+and a real Lottie animation fades in behind the glass cards where
+it complements the video (Thaka Hua moon, Pareshan fog, Pur-Sukoon
+pollen). The glass cards, progress-bar gradients, today borders
+and bottom nav all adopt the active mood's accent colour. Udaas
+gets a periodic lightning flash (white/blue, 0 → 0.25 → 0) so the
+frosted glass cards catch the glow. Tap the open sky for a mood
+ripple; tilt the phone and the video pans gently (parallax). See
+`lib/theme/mood_theme.dart` and
+`lib/widgets/live_atmosphere_background.dart`:
 
 | Mood | Weather | Theme |
 | --- | --- | --- |
-| Khush | Sunny | Warm peach `#FDE4D2 → #F7C5A8 → #E8B4B8`, sun Lottie |
-| Udaas | Rainy | Misty blue `#DCE6F2 → #B5C7E3 → #9EA8C9`, rain Lottie |
-| Ghussa | Storm | Coral `#FAD2CC → #F29B8E → #C97B84`, storm Lottie |
-| Thaka Hua | Night | Twilight indigo `#D5D0E5 → #A39BC2 → #7A7299`, moon Lottie |
-| Pareshan | Fog | Soft violet `#E5D9F2 → #C3B1E1 → #9A86BD`, fog Lottie |
-| Pur-Sukoon | Calm | Pastel rose `#F8E1E7 → #E6BCCD → #C49BB0`, pollen Lottie |
+| Khush | Sunny | Warm peach `#FDE4D2 → #F7C5A8 → #E8B4B8`, golden sunlight video, light scene |
+| Udaas | Rainy | Misty blue `#DCE6F2 → #B5C7E3 → #9EA8C9`, rain-on-glass video + lightning flash, dark scene |
+| Ghussa | Storm | Coral `#FAD2CC → #F29B8E → #C97B84`, blazing flames video, dark scene |
+| Thaka Hua | Night | Twilight indigo `#D5D0E5 → #A39BC2 → #7A7299`, starry-sky video + moon Lottie, dark scene |
+| Pareshan | Fog | Soft violet `#E5D9F2 → #C3B1E1 → #9A86BD`, misty-mountain video + fog Lottie, dark scene |
+| Pur-Sukoon | Calm | Pastel rose `#F8E1E7 → #E6BCCD → #C49BB0`, pink-roses video + pollen Lottie, light scene |
 
 ## Features (all live)
 
 1. **Mood selector** — 6 real 3D glass orbs; the whole screen morphs
    over 600 ms when the mood changes (mesh colours, hero orb,
    ambient Lottie, card accents); the selected orb glows and scales.
-2. **Animated weather** — a real Lottie animation per mood (sun,
-   rain, storm, moon, fog, pollen) behind the glass cards, plus a
-   soft particle field (glow, rain streaks, embers, stars, fog,
-   pollen dots). Nothing is drawn flat.
+2. **Live video atmosphere** — a real looping .mp4 per mood behind
+   the frosted glass (sunlight, rain-on-glass, flames, starry sky,
+   misty mountains, pink roses), 800 ms cross-fade on mood change,
+   tilt parallax, Udaas lightning flash, and the v3.1 mesh gradient
+   as the fallback when a video file is missing. Nothing is drawn
+   flat.
 3. **Motivational quotes** — 4 short original quotes per mood; tap the
    quote for the next one. The home quote is
    "Breathe. The skies shift, so do we."
@@ -55,7 +72,7 @@ see `lib/theme/mood_theme.dart`:
    data; offline it says so honestly and never fakes numbers. City
    search covers any Pakistani city.
 5. **Interactions** — tap the open sky for a mood ripple; tilt the
-   phone to stir the weather particles.
+   phone to pan the live video (parallax).
 6. **Share card** — renders a 360×560 liquid mood card to PNG and opens
    the share sheet. The live weather line appears only when the weather
    is genuinely live.
@@ -80,6 +97,7 @@ see `lib/theme/mood_theme.dart`:
 | 2.0.0 | Liquid-mockup redesign: multi-page shell, onboarding, greetings, settings, music/Tilawat, custom icon | ✅ Done |
 | 3.0.0 | Exact liquid-glass UI: real 3D PNG orbs, mesh gradient, Google Fonts, ink text | ✅ Done |
 | 3.1.0 | Dynamic mood theming: per-mood mesh morph (600 ms), per-mood 3D hero variations, Lottie ambient animations, accent-synced cards/nav | ✅ Done |
+| 4.0.0 | Live video atmosphere: full-screen looping .mp4 per mood, 800 ms cross-fade, adaptive contrast (white text + dark glass on dark scenes), Udaas lightning flash, tilt parallax, tap ripples only (drawn-weather particles removed) | ✅ Done |
 
 ## Run
 
@@ -105,13 +123,17 @@ Then place the 7 orb PNGs (`hero_liquid_orb.png`, `orb_khush.png`,
 `orb_sukoon.png`), the 6 per-mood hero variations
 (`hero_khush.png`, `hero_udaas.png`, `hero_ghussa.png`,
 `hero_thaka.png`, `hero_pareshan.png`, `hero_sukoon.png`) in
-`assets/images/`, the 7 MP3s in `assets/audio/`, and the app icon in
-`assets/icon/` — ask the maintainer for the asset ZIPs. The 6 Lottie
-animations live in `assets/lottie/` and ARE in the repo (they are
-text JSON, so they travel with the code). **The app still runs
-without the PNGs**: each orb falls back to a gradient orb and the
-hero falls back to the original `hero_liquid_orb.png`, so a fresh
-pull works before the files are placed.
+`assets/images/`, the 7 MP3s in `assets/audio/`, the 6 video loops
+(`mood_khush.mp4`, `mood_udaas.mp4`, `mood_ghussa.mp4`,
+`mood_thaka.mp4`, `mood_pareshan.mp4`, `mood_sukoon.mp4`) in
+`assets/videos/`, and the app icon in `assets/icon/` — ask the
+maintainer for the asset ZIPs. The 6 Lottie animations live in
+`assets/lottie/` and ARE in the repo (they are text JSON, so they
+travel with the code). **The app still runs without the PNGs and
+MP4s**: each orb falls back to a gradient orb, the hero falls back
+to the original `hero_liquid_orb.png`, and the background falls back
+to the v3.1 mesh gradient, so a fresh pull works before the files
+are placed.
 
 ## APK
 

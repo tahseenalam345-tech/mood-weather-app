@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 3.1.0+1
+version: 4.0.0+1
 
 environment:
   sdk: ^3.14.0
@@ -35,6 +35,9 @@ dependencies:
   mesh_gradient: ^1.3.8
   google_fonts: ^9.0.0
   lottie: ^3.8.2
+  # Live video atmosphere (v4) — full-screen looping .mp4 scenes
+  # behind the frosted glass UI.
+  video_player: ^2.9.0
 
 dev_dependencies:
   flutter_test:
@@ -75,6 +78,17 @@ flutter:
     # thunderstorms (Ghussa), clear-night (Thaka Hua moon),
     # fog (Pareshan mist), pollen-flower (Pur-Sukoon).
     - assets/lottie/
+    # Live video atmosphere (v4) — one 9:16 vertical .mp4 loop per
+    # mood, royalty-free stock (Mixkit Free License), composited
+    # with the mood's 3D hero orb PNG in the hero area. The MP4s
+    # are binary and are NOT pushed to GitHub via the API: place
+    # the delivered files in assets/videos/ and they are bundled
+    # automatically. The whole directory is declared (not each
+    # file) so the build succeeds even when the MP4s are absent —
+    # on a fresh clone the directory holds only .gitkeep, and the
+    # background falls back to the v3.1 mesh gradient + hero orb
+    # PNG instead of crashing.
+    - assets/videos/
 
 flutter_launcher_icons:
   android: true

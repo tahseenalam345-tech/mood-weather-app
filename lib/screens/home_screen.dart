@@ -104,7 +104,7 @@ class HomeScreen extends StatelessWidget {
                         snapshot!.details,
                         textAlign: TextAlign.center,
                         style: AppFonts.jakarta(
-                          color: MoodTheme.inkFaint,
+                          color: theme.textFaint,
                           fontSize: 12,
                         ),
                       ),
@@ -135,7 +135,7 @@ class HomeScreen extends StatelessWidget {
                   key: ValueKey<String>(quote),
                   textAlign: TextAlign.center,
                   style: AppFonts.playfairItalic(
-                    color: MoodTheme.ink,
+                    color: theme.textPrimary,
                     fontSize: 18,
                     height: 1.4,
                   ),
@@ -147,7 +147,7 @@ class HomeScreen extends StatelessWidget {
               'Tap the quote for another one',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.inkFaint,
+                color: theme.textFaint,
                 fontSize: 12,
               ),
             ),
@@ -156,7 +156,7 @@ class HomeScreen extends StatelessWidget {
               'HOW ARE YOU FEELING TODAY?',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.inkSoft,
+                color: theme.textSecondary,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1.5,
@@ -198,6 +198,7 @@ class HomeScreen extends StatelessWidget {
             _ShareButton(
               onTap: onShare,
               accent: theme.accent,
+              theme: theme,
             ),
             const SizedBox(height: 24),
           ],
@@ -212,6 +213,7 @@ class HomeScreen extends StatelessWidget {
   Widget _feelingCard() {
     return GlassCard(
       accent: theme.accent,
+      theme: theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -219,7 +221,7 @@ class HomeScreen extends StatelessWidget {
             'Feeling: ${selected.labelRoman} — ${selected.feeling}',
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
-              color: MoodTheme.ink,
+              color: theme.textPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w700,
             ),
@@ -232,7 +234,7 @@ class HomeScreen extends StatelessWidget {
               'The 7-day forecast could not be loaded.',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.inkSoft,
+                color: theme.textSecondary,
                 fontSize: 13,
               ),
             ),
@@ -248,21 +250,24 @@ class HomeScreen extends StatelessWidget {
       return WeeklyReportCard(
         report: WeeklyReport(logDays!),
         accent: theme.accent,
+        theme: theme,
       );
     }
     if (logUnavailable) {
-      return const PlaceholderCard(
+      return PlaceholderCard(
         icon: Icons.bar_chart_outlined,
         title: 'WEEKLY REPORT',
         message:
             'The weekly report needs the mood log, which could not be '
             'opened on this device.',
+        theme: theme,
       );
     }
-    return const PlaceholderCard(
+    return PlaceholderCard(
       icon: Icons.bar_chart_outlined,
       title: 'WEEKLY REPORT',
       message: 'Opening your mood log…',
+      theme: theme,
     );
   }
 
@@ -270,13 +275,13 @@ class HomeScreen extends StatelessWidget {
   /// snapshot, or the honest unavailable state.
   Widget _weatherChip() {
     if (snapshot != null) {
-      return WeatherChip(snapshot: snapshot!);
+      return WeatherChip(snapshot: snapshot!, theme: theme);
     }
     if (weatherError) {
-      return WeatherUnavailableChip(onRetry: onReloadWeather);
+      return WeatherUnavailableChip(onRetry: onReloadWeather, theme: theme);
     }
     // Loading: an hourglass — never a made-up temperature or city.
-    return const WeatherLoadingChip();
+    return WeatherLoadingChip(theme: theme);
   }
 
   Widget _iconButton({
@@ -285,7 +290,7 @@ class HomeScreen extends StatelessWidget {
     required VoidCallback? onPressed,
   }) {
     return IconButton(
-      icon: Icon(icon, color: MoodTheme.ink, size: 20),
+      icon: Icon(icon, color: theme.textPrimary, size: 20),
       tooltip: tooltip,
       onPressed: onPressed,
     );
@@ -296,12 +301,19 @@ class HomeScreen extends StatelessWidget {
 /// icon, "Share Mood & Weather Card", right chevron). Tapping it
 /// renders the mood card to PNG and opens the platform share sheet.
 class _ShareButton extends StatelessWidget {
-  const _ShareButton({required this.onTap, required this.accent});
+  const _ShareButton({
+    required this.onTap,
+    required this.accent,
+    required this.theme,
+  });
 
   final VoidCallback onTap;
 
   /// Active mood's accent colour (v3.1) — share pill border tint.
   final Color accent;
+
+  /// Active mood's theme (v4) — adaptive text + glass.
+  final MoodTheme theme;
 
   @override
   Widget build(BuildContext context) {
@@ -310,24 +322,25 @@ class _ShareButton extends StatelessWidget {
       child: GlassCard(
         borderRadius: 40,
         accent: accent,
+        theme: theme,
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.share_outlined,
-                color: MoodTheme.ink, size: 20),
+            Icon(Icons.share_outlined,
+                color: theme.textPrimary, size: 20),
             const SizedBox(width: 10),
             Text(
               'Share Mood & Weather Card',
               style: AppFonts.jakarta(
-                color: MoodTheme.ink,
+                color: theme.textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(width: 4),
-            const Icon(Icons.chevron_right,
-                color: MoodTheme.ink, size: 20),
+            Icon(Icons.chevron_right,
+                color: theme.textPrimary, size: 20),
           ],
         ),
       ),

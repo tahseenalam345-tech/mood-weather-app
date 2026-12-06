@@ -26,6 +26,12 @@ import '../theme/mood_theme.dart';
 /// on the same beat as the mesh gradient. When a Lottie asset is
 /// missing (a fresh pull), [Lottie]'s errorBuilder leaves just the
 /// soft glow, so the app still runs.
+///
+/// v4: the live video atmosphere only layers this where the
+/// animation complements the video — Thaka Hua (the starry video
+/// has no moon), Pareshan (fog over mist), Pur-Sukoon (pollen over
+/// roses). Khush, Udaas and Ghussa hide it: their videos already
+/// carry the sunlight, rain and fire.
 class AmbientLayer extends StatelessWidget {
   const AmbientLayer({
     super.key,

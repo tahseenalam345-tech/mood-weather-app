@@ -37,7 +37,7 @@ Future<void> flushAnimateTimers(WidgetTester tester) async {
 /// sensor stream opens but never emits — tilt stays zero in tests.
 ///
 /// Call in `setUpAll` of any test file that pumps the home screen
-/// (which starts the tilt subscription in WeatherCanvas).
+/// (which starts the tilt subscription in LiveAtmosphereBackground).
 void mockSensorsMethodChannel() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final TestDefaultBinaryMessengerBinding binding =

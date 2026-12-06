@@ -106,6 +106,30 @@ enum Mood {
     }
   }
 
+  /// Asset path for this mood's live video loop (v4).
+  /// One 9:16 vertical .mp4 per mood in `assets/videos/`
+  /// (royalty-free stock, composited with the mood's 3D hero orb
+  /// PNG in the hero area). The MP4s are binary and are NOT pushed
+  /// to GitHub via the API — on a fresh pull before the delivered
+  /// files are placed, the background falls back to the v3.1 mesh
+  /// gradient + hero orb PNG instead of crashing.
+  String get videoAsset {
+    switch (this) {
+      case Mood.khush:
+        return 'assets/videos/mood_khush.mp4';
+      case Mood.udaas:
+        return 'assets/videos/mood_udaas.mp4';
+      case Mood.ghussa:
+        return 'assets/videos/mood_ghussa.mp4';
+      case Mood.thakaHua:
+        return 'assets/videos/mood_thaka.mp4';
+      case Mood.pareshan:
+        return 'assets/videos/mood_pareshan.mp4';
+      case Mood.purSukoon:
+        return 'assets/videos/mood_sukoon.mp4';
+    }
+  }
+
   /// Icon drawn inside the liquid orb.
   IconData get icon {
     switch (this) {

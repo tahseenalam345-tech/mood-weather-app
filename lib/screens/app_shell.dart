@@ -9,7 +9,7 @@ import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/city_search_sheet.dart';
-import '../widgets/liquid_background.dart';
+import '../widgets/live_atmosphere_background.dart';
 import '../widgets/share_card.dart';
 import 'home_screen.dart';
 import 'log_screen.dart';
@@ -332,7 +332,7 @@ class _AppShellState extends State<AppShell> {
     final String greeting =
         widget.profileService?.greeting() ?? 'Good day';
 
-    return LiquidBackground(
+    return LiveAtmosphereBackground(
       mood: _selected,
       theme: theme,
       child: Scaffold(
@@ -342,19 +342,20 @@ class _AppShellState extends State<AppShell> {
           backgroundColor: Colors.transparent,
           elevation: 0,
           centerTitle: true,
-          leading: _MusicButton(audioService: _audioService),
+          leading: _MusicButton(
+              audioService: _audioService, theme: theme),
           title: Text(
             'Mood Weather',
             style: AppFonts.jakarta(
-              color: MoodTheme.ink,
+              color: theme.textPrimary,
               fontSize: 20,
               fontWeight: FontWeight.w700,
             ),
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.settings_outlined,
-                  color: MoodTheme.ink),
+              icon: Icon(Icons.settings_outlined,
+                  color: theme.textPrimary),
               tooltip: 'Settings',
               onPressed: () => setState(() => _tab = 3),
             ),
@@ -385,12 +386,14 @@ class _AppShellState extends State<AppShell> {
               logDays: _logDays,
               logUnavailable: _logUnavailable,
               accent: theme.accent,
+              theme: theme,
             ),
             ReportScreen(
               logService: _logService,
               logDays: _logDays,
               logUnavailable: _logUnavailable,
               accent: theme.accent,
+              theme: theme,
             ),
             SettingsScreen(
               profileService: widget.profileService,
@@ -401,6 +404,7 @@ class _AppShellState extends State<AppShell> {
               onUseDefault: _loadDefaultCity,
               onResetOnboarding: widget.onResetOnboarding,
               weatherService: _weatherService,
+              theme: theme,
             ),
           ],
         ),
@@ -408,6 +412,7 @@ class _AppShellState extends State<AppShell> {
           currentIndex: _tab,
           onTap: (index) => setState(() => _tab = index),
           accent: theme.accent,
+          theme: theme,
         ),
       ),
     );
@@ -417,9 +422,12 @@ class _AppShellState extends State<AppShell> {
 /// Music play/pause button in the app bar. Starts the current mood's
 /// track (or Tilawat) on first tap; toggles after that.
 class _MusicButton extends StatelessWidget {
-  const _MusicButton({required this.audioService});
+  const _MusicButton({required this.audioService, required this.theme});
 
   final AudioService audioService;
+
+  /// Active mood's theme (v4) — the icon follows the adaptive text.
+  final MoodTheme theme;
 
   @override
   Widget build(BuildContext context) {
@@ -429,7 +437,7 @@ class _MusicButton extends StatelessWidget {
         return IconButton(
           icon: Icon(
             playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
-            color: MoodTheme.ink,
+            color: theme.textPrimary,
             size: 26,
           ),
           tooltip: playing ? 'Pause music' : 'Play music',
@@ -444,11 +452,16 @@ class _MusicButton extends StatelessWidget {
 ///
 /// v3.1: the selected item is tinted with the active mood's accent
 /// colour, so the navigation visibly belongs to the current mood.
+///
+/// v4: the bar's glass and the unselected labels follow the
+/// theme — dark-tinted glass + white labels on the dark video
+/// scenes, light glass + dark ink on the light ones.
 class _BottomNav extends StatelessWidget {
   const _BottomNav({
     required this.currentIndex,
     required this.onTap,
     required this.accent,
+    required this.theme,
   });
 
   final int currentIndex;
@@ -457,14 +470,17 @@ class _BottomNav extends StatelessWidget {
   /// Active mood's accent colour (v3.1) — selected item tint.
   final Color accent;
 
+  /// Active mood's theme (v4) — bar glass + unselected labels.
+  final MoodTheme theme;
+
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.30),
+        color: theme.cardFill,
         border: Border(
           top: BorderSide(
-            color: Colors.white.withValues(alpha: 0.5),
+            color: theme.cardBorder,
             width: 1,
           ),
         ),
@@ -476,7 +492,7 @@ class _BottomNav extends StatelessWidget {
         backgroundColor: Colors.transparent,
         elevation: 0,
         selectedItemColor: accent,
-        unselectedItemColor: MoodTheme.ink.withValues(alpha: 0.55),
+        unselectedItemColor: theme.textPrimary.withValues(alpha: 0.55),
         selectedLabelStyle: AppFonts.jakarta(
             fontSize: 11, fontWeight: FontWeight.w700),
         unselectedLabelStyle: AppFonts.jakarta(fontSize: 11),

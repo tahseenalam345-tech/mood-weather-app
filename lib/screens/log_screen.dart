@@ -20,6 +20,7 @@ class LogScreen extends StatelessWidget {
     required this.logDays,
     required this.logUnavailable,
     required this.accent,
+    this.theme,
   });
 
   final MoodLogService? logService;
@@ -29,8 +30,14 @@ class LogScreen extends StatelessWidget {
   /// Active mood's accent colour (v3.1) — card borders, today ring.
   final Color accent;
 
+  /// Active mood's theme (v4) — drives the adaptive text + glass.
+  /// Without it the text stays the v3 dark ink.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -42,7 +49,7 @@ class LogScreen extends StatelessWidget {
               'Your Mood Log',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.ink,
+                color: ink,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
@@ -52,7 +59,7 @@ class LogScreen extends StatelessWidget {
               'One mood per day — tap a mood on Home and it lands here.',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.inkSoft,
+                color: inkSoft,
                 fontSize: 13,
               ),
             ),
@@ -69,58 +76,65 @@ class LogScreen extends StatelessWidget {
 
   Widget _weekCard() {
     if (logDays != null) {
-      return MoodLogCard(days: logDays!, accent: accent);
+      return MoodLogCard(days: logDays!, accent: accent, theme: theme);
     }
     if (logUnavailable) {
-      return const PlaceholderCard(
+      return PlaceholderCard(
         icon: Icons.calendar_month_outlined,
         title: 'MOOD LOG — THIS WEEK',
         message:
             'The mood log could not be opened on this device, so days '
             'cannot be saved yet.',
+        theme: theme,
       );
     }
-    return const PlaceholderCard(
+    return PlaceholderCard(
       icon: Icons.calendar_month_outlined,
       title: 'MOOD LOG — THIS WEEK',
       message: 'Opening your mood log…',
+      theme: theme,
     );
   }
 
   Widget _allEntriesCard() {
     final List<MoodLogDay> entries = logService?.allEntries() ?? <MoodLogDay>[];
     if (logService == null || logUnavailable) {
-      return const PlaceholderCard(
+      return PlaceholderCard(
         icon: Icons.history_outlined,
         title: 'ALL ENTRIES',
         message: 'The mood log could not be opened on this device.',
+        theme: theme,
       );
     }
     if (entries.isEmpty) {
-      return const PlaceholderCard(
+      return PlaceholderCard(
         icon: Icons.history_outlined,
         title: 'ALL ENTRIES',
         message:
             'No moods logged yet. Pick a mood on Home each day and '
             'your history will build up here.',
+        theme: theme,
       );
     }
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
     return GlassCard(
       accent: accent,
+      theme: theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'ALL ENTRIES',
             style: TextStyle(
-              color: MoodTheme.ink,
+              color: ink,
               fontSize: 13,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.2,
             ),
           ),
           const SizedBox(height: 12),
-          for (final entry in entries) _EntryRow(entry: entry),
+          for (final entry in entries)
+            _EntryRow(entry: entry, theme: theme),
         ],
       ),
     );
@@ -128,9 +142,12 @@ class LogScreen extends StatelessWidget {
 }
 
 class _EntryRow extends StatelessWidget {
-  const _EntryRow({required this.entry});
+  const _EntryRow({required this.entry, this.theme});
 
   final MoodLogDay entry;
+
+  /// Active mood's theme (v4) — drives the adaptive text.
+  final MoodTheme? theme;
 
   static const List<String> _months = [
     'Jan',
@@ -153,6 +170,8 @@ class _EntryRow extends StatelessWidget {
     final MoodTheme theme = MoodTheme.byMood[mood]!;
     final String date =
         '${entry.date.day} ${_months[entry.date.month - 1]} ${entry.date.year}';
+    final Color ink = this.theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkSoft = this.theme?.textSecondary ?? MoodTheme.inkSoft;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -178,7 +197,7 @@ class _EntryRow extends StatelessWidget {
                 Text(
                   mood.labelRoman,
                   style: AppFonts.jakarta(
-                    color: MoodTheme.ink,
+                    color: ink,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
@@ -186,7 +205,7 @@ class _EntryRow extends StatelessWidget {
                 Text(
                   mood.weather,
                   style: AppFonts.jakarta(
-                    color: MoodTheme.inkSoft,
+                    color: inkSoft,
                     fontSize: 12,
                   ),
                 ),
@@ -196,7 +215,7 @@ class _EntryRow extends StatelessWidget {
           Text(
             date,
             style: AppFonts.jakarta(
-              color: MoodTheme.inkSoft,
+              color: inkSoft,
               fontSize: 13,
             ),
           ),

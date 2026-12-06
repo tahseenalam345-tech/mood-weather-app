@@ -20,12 +20,18 @@ import 'glass_card.dart';
 /// from it (ending in the row mood's own orb colour, so each bar
 /// keeps its identity while the card visibly belongs to the
 /// current mood).
+///
+/// v4: pass [theme] (the active mood's [MoodTheme]) and the card's
+/// text adapts to the video scene — white on the dark scenes,
+/// dark charcoal ink on the light ones. Without a theme the text
+/// stays the v3 dark ink (used by standalone tests).
 class WeeklyReportCard extends StatelessWidget {
   const WeeklyReportCard({
     super.key,
     required this.report,
     required this.accent,
     this.title = 'WEEKLY REPORT',
+    this.theme,
   });
 
   final WeeklyReport report;
@@ -37,10 +43,17 @@ class WeeklyReportCard extends StatelessWidget {
   /// Report page's second card.
   final String title;
 
+  /// Active mood's theme (v4) — drives the adaptive text + glass.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkFaint = theme?.textFaint ?? MoodTheme.inkFaint;
+    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
     return GlassCard(
       accent: accent,
+      theme: theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -48,7 +61,7 @@ class WeeklyReportCard extends StatelessWidget {
             title,
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
-              color: MoodTheme.ink,
+              color: ink,
               fontSize: 13,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.2,
@@ -59,7 +72,7 @@ class WeeklyReportCard extends StatelessWidget {
             '${report.loggedDays} of ${report.days.length} days logged',
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
-              color: MoodTheme.inkFaint,
+              color: inkFaint,
               fontSize: 12,
             ),
           ),
@@ -71,7 +84,7 @@ class WeeklyReportCard extends StatelessWidget {
               '40% rainy.',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.inkSoft,
+                color: inkSoft,
                 fontSize: 14,
                 height: 1.4,
               ),
@@ -81,7 +94,7 @@ class WeeklyReportCard extends StatelessWidget {
               report.summary,
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.ink,
+                color: ink,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
                 height: 1.4,
@@ -94,6 +107,7 @@ class WeeklyReportCard extends StatelessWidget {
                 count: entry.count,
                 share: entry.share,
                 accent: accent,
+                theme: theme,
               ),
           ],
         ],
@@ -110,6 +124,7 @@ class _MoodShareRow extends StatelessWidget {
     required this.count,
     required this.share,
     required this.accent,
+    this.theme,
   });
 
   final Mood mood;
@@ -120,10 +135,14 @@ class _MoodShareRow extends StatelessWidget {
   /// from it and ends in this row's own orb colour.
   final Color accent;
 
+  /// Active mood's theme (v4) — drives the adaptive label text.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
     final theme = MoodTheme.byMood[mood]!;
     final pct = (share * 100).round();
+    final Color ink = this.theme?.textPrimary ?? MoodTheme.ink;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -136,7 +155,7 @@ class _MoodShareRow extends StatelessWidget {
             child: Text(
               '${mood.weather} $pct%',
               style: AppFonts.jakarta(
-                color: MoodTheme.ink,
+                color: ink,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -149,6 +168,7 @@ class _MoodShareRow extends StatelessWidget {
               share: share,
               gradientColors: [accent, theme.orbBase],
               percentText: '$pct%',
+              theme: this.theme,
             ),
           ),
         ],
@@ -165,11 +185,16 @@ class _CapsuleBar extends StatelessWidget {
     required this.share,
     required this.gradientColors,
     required this.percentText,
+    this.theme,
   });
 
   final double share;
   final List<Color> gradientColors;
   final String percentText;
+
+  /// Active mood's theme (v4) — the percentage outside a tiny
+  /// fill uses the adaptive text colour.
+  final MoodTheme? theme;
 
   @override
   Widget build(BuildContext context) {
@@ -239,7 +264,7 @@ class _CapsuleBar extends StatelessWidget {
         Text(
           percentText,
           style: AppFonts.jakarta(
-            color: MoodTheme.ink,
+            color: theme?.textPrimary ?? MoodTheme.ink,
             fontSize: 12,
             fontWeight: FontWeight.w800,
           ),

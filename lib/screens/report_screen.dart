@@ -19,6 +19,7 @@ class ReportScreen extends StatelessWidget {
     required this.logDays,
     required this.logUnavailable,
     required this.accent,
+    this.theme,
   });
 
   final MoodLogService? logService;
@@ -28,9 +29,15 @@ class ReportScreen extends StatelessWidget {
   /// Active mood's accent colour (v3.1) — card borders, bar tint.
   final Color accent;
 
+  /// Active mood's theme (v4) — drives the adaptive text + glass.
+  /// Without it the text stays the v3 dark ink.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
     final List<MoodLogDay>? last30 = logService?.lastDays(30);
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
 
     return SafeArea(
       top: false,
@@ -43,7 +50,7 @@ class ReportScreen extends StatelessWidget {
               'Weekly Report',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.ink,
+                color: ink,
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
               ),
@@ -53,7 +60,7 @@ class ReportScreen extends StatelessWidget {
               'How your week felt — as shares of the days you logged.',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
-                color: MoodTheme.inkSoft,
+                color: inkSoft,
                 fontSize: 13,
               ),
             ),
@@ -65,6 +72,7 @@ class ReportScreen extends StatelessWidget {
                 report: WeeklyReport(last30),
                 title: 'LAST 30 DAYS',
                 accent: accent,
+                theme: theme,
               ),
             const SizedBox(height: 24),
           ],
@@ -78,21 +86,24 @@ class ReportScreen extends StatelessWidget {
       return WeeklyReportCard(
         report: WeeklyReport(logDays!),
         accent: accent,
+        theme: theme,
       );
     }
     if (logUnavailable) {
-      return const PlaceholderCard(
+      return PlaceholderCard(
         icon: Icons.bar_chart_outlined,
         title: 'WEEKLY REPORT',
         message:
             'The weekly report needs the mood log, which could not be '
             'opened on this device.',
+        theme: theme,
       );
     }
-    return const PlaceholderCard(
+    return PlaceholderCard(
       icon: Icons.bar_chart_outlined,
       title: 'WEEKLY REPORT',
       message: 'Opening your mood log…',
+      theme: theme,
     );
   }
 }
