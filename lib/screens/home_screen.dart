@@ -17,16 +17,12 @@ import '../widgets/weekly_report_card.dart';
 
 /// Home screen (v3) — the reference image, rebuilt with real assets.
 ///
-/// The light mesh background, the big 3D liquid orb PNG with the
-/// frosted live-weather chip, the Playfair italic quote, the 6 real
-/// 3D mood orb PNGs, the "Feeling" card with the 7-day forecast
-/// strip, the weekly report capsule bars, and the glass share pill.
-/// All state lives in [AppShell]; this widget only renders it and
-/// reports taps back. Selecting a mood morphs the whole screen
-/// over 600 ms (mesh colours, hero orb, ambient 3D overlays, card
-/// accents). The chip shows a LIVE badge only for real API data;
-/// when the API cannot be reached it says so instead of faking
-/// numbers.
+/// v4.5 — compact first screen: the hero orb is 24% of the screen
+/// height, the greeting / stats / quote paddings are tightened, and
+/// the mood orbs are 70 px, so ALL 6 mood orbs sit above the bottom
+/// navigation bar with zero scrolling on standard mobile screens.
+/// The feeling card, weekly report and share button below still
+/// scroll, exactly as before.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -84,9 +80,11 @@ class HomeScreen extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ).animate().fadeIn(duration: 500.ms),
-            const SizedBox(height: 6),
+            // v4.5 — tightened: 4 px (was 6 px).
+            const SizedBox(height: 4),
             // Big 3D liquid orb hero, live-weather chip overlapping
-            // its bottom-right corner.
+            // its bottom-right corner. v4.5 — the hero is 24% of
+            // the screen height (~203 px on a 390x844 phone).
             Center(
               child: LiquidOrbHero(
                 mood: selected,
@@ -124,7 +122,8 @@ class HomeScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 10),
+            // v4.5 — tightened: 6 px (was 10 px).
+            const SizedBox(height: 6),
             // Quote — tap for the next one.
             GestureDetector(
               onTap: onNextQuote,
@@ -144,7 +143,8 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            // v4.5 — tightened: 2 px (was 4 px).
+            const SizedBox(height: 2),
             Text(
               'Tap the quote for another one',
               textAlign: TextAlign.center,
@@ -153,7 +153,8 @@ class HomeScreen extends StatelessWidget {
                 fontSize: 12,
               ),
             ),
-            const SizedBox(height: 20),
+            // v4.5 — tightened: 12 px (was 20 px).
+            const SizedBox(height: 12),
             Text(
               'HOW ARE YOU FEELING TODAY?',
               textAlign: TextAlign.center,
@@ -164,8 +165,11 @@ class HomeScreen extends StatelessWidget {
                 letterSpacing: 1.5,
               ),
             ),
-            const SizedBox(height: 16),
-            // Mood selector — 6 real 3D orb PNGs, 3 x 2.
+            // v4.5 — tightened: 10 px (was 16 px).
+            const SizedBox(height: 10),
+            // Mood selector — 6 real 3D orb PNGs, 3 x 2. v4.5 —
+            // childAspectRatio 0.92 (was 0.82) with 70 px orbs,
+            // so both rows + labels fit above the bottom nav.
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -173,7 +177,7 @@ class HomeScreen extends StatelessWidget {
                 crossAxisCount: 3,
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 8,
-                childAspectRatio: 0.82,
+                childAspectRatio: 0.92,
               ),
               itemCount: Mood.values.length,
               itemBuilder: (context, index) {
@@ -292,10 +296,15 @@ class HomeScreen extends StatelessWidget {
     required String tooltip,
     required VoidCallback? onPressed,
   }) {
+    // v4.5 — compact 32 px buttons (was the 48 px default), so
+    // the weather stats row stays slim and the orbs fit above
+    // the bottom nav.
     return IconButton(
       icon: Icon(icon, color: theme.textPrimary, size: 20),
       tooltip: tooltip,
       onPressed: onPressed,
+      padding: const EdgeInsets.all(4),
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
     );
   }
 }
@@ -333,12 +342,19 @@ class _ShareButton extends StatelessWidget {
             Icon(Icons.share_outlined,
                 color: theme.textPrimary, size: 20),
             const SizedBox(width: 10),
-            Text(
-              'Share Mood & Weather Card',
-              style: AppFonts.jakarta(
-                color: theme.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+            // Flexible + ellipsis (v4.5): on a narrow screen
+            // (or with a large system font) the label must
+            // shrink instead of overflowing the pill.
+            Flexible(
+              child: Text(
+                'Share Mood & Weather Card',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.jakarta(
+                  color: theme.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             const SizedBox(width: 4),

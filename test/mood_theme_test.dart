@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mood_weather_app/models/mood.dart';
 import 'package:mood_weather_app/theme/mood_theme.dart';
 import 'package:mood_weather_app/widgets/ambient_layer.dart';
+import 'package:mood_weather_app/widgets/ghussa_storm.dart';
 import 'package:mood_weather_app/widgets/liquid_orb_hero.dart';
 
 import 'test_helpers.dart';
@@ -35,10 +36,10 @@ void main() {
       expect(
         MoodTheme.byMood[Mood.ghussa]!.meshColors,
         const <Color>[
-          Color(0xFFFAD2CC),
-          Color(0xFFF29B8E),
-          Color(0xFFD97982),
-          Color(0xFFE8A49B),
+          Color(0xFF140709),
+          Color(0xFF2B0C10),
+          Color(0xFF591618),
+          Color(0xFF1E0A0C),
         ],
       );
       expect(
@@ -76,8 +77,10 @@ void main() {
       for (final Mood mood in Mood.values) {
         final MoodTheme theme = MoodTheme.byMood[mood]!;
         // Khush has no overlay PNG (v4.3 — the sun is a pure
-        // gradient glow + rotating rays); the rest do.
-        if (mood == Mood.khush) {
+        // gradient glow + rotating rays) and Ghussa has none
+        // either (v4.5 — the fire is procedural inside the storm
+        // shader); the rest do.
+        if (mood == Mood.khush || mood == Mood.ghussa) {
           expect(theme.ambientOverlay, isNull);
           continue;
         }
@@ -89,28 +92,28 @@ void main() {
         // never a near-white.
         expect(theme.accent.computeLuminance(), lessThan(0.55));
       }
-      // The exact v4.3 overlay filenames (one per mood that has
-      // one; Khush is a pure-gradient sun, no PNG).
+      // The exact overlay filenames (one per mood that has one;
+      // Khush is a pure-gradient sun, no PNG; Ghussa is a GPU
+      // storm, no PNG).
       expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay,
           'assets/overlays/storm_clouds.png');
-      expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay,
-          'assets/overlays/flames.png');
+      expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
           'assets/overlays/moon_crescent_3d.png');
       expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay,
           'assets/overlays/fog_bank.png');
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
           'assets/overlays/sakura_branch.png');
-      // The animated sprites: embers (Ghussa), petals
-      // (Pur-Sukoon). Khush has none (sun glow + bokeh are pure
-      // gradients), Udaas has none (v4.3 — the rain is a
-      // CustomPainter field), Pareshan has none (the fog itself
-      // drifts), and Thaka Hua has none (v4.4 — the stars are
-      // procedural inside the cosmos shader).
+      // The animated sprites: petals (Pur-Sukoon) only. Khush
+      // has none (sun glow + bokeh are pure gradients), Udaas
+      // has none (v4.3 — the rain is a CustomPainter field),
+      // Ghussa has none (v4.5 — the embers are procedural
+      // inside the storm shader), Pareshan has none (the fog
+      // itself drifts), and Thaka Hua has none (v4.4 — the
+      // stars are procedural inside the cosmos shader).
       expect(MoodTheme.byMood[Mood.udaas]!.ambientSprite, isNull);
-      expect(MoodTheme.byMood[Mood.ghussa]!.ambientSprite,
-          'assets/overlays/sprite_ember.png');
+      expect(MoodTheme.byMood[Mood.ghussa]!.ambientSprite, isNull);
       // v4.4 — no cartoon star sprite: the stars are
       // procedural inside the cosmos shader.
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientSprite, isNull);
@@ -136,12 +139,11 @@ void main() {
     });
   });
 
-  group('Adaptive contrast (v4.1 — only Thaka Hua is dark)', () {
+  group('Adaptive contrast (v4.1 — only the two dark scenes are dark)', () {
     test('light scenes keep dark charcoal text on light glass', () {
       for (final Mood mood in <Mood>[
         Mood.khush,
         Mood.udaas,
-        Mood.ghussa,
         Mood.pareshan,
         Mood.purSukoon,
       ]) {
@@ -155,19 +157,32 @@ void main() {
       }
     });
 
-    test('the dark scene switches to white text on dark-tinted glass',
+    test('the dark scenes switch to white text on dark-tinted glass',
         () {
-      final MoodTheme theme = MoodTheme.byMood[Mood.thakaHua]!;
-      expect(theme.isDarkScene, isTrue);
-      expect(theme.textPrimary, MoodTheme.paper);
-      expect(theme.textSecondary, MoodTheme.paperSoft);
-      expect(theme.textFaint, MoodTheme.paperFaint);
-      // Dark-tinted frosted glass: black fill.
-      expect(theme.cardFill, const Color(0x40000000));
-      // The accent is a brighter cut of the palette on the dark
-      // scene, so the nav, rings and bars stay visible on the
-      // deep obsidian cosmos.
-      expect(theme.accent.computeLuminance(), greaterThan(0.3));
+      for (final Mood mood in <Mood>[
+        Mood.thakaHua,
+        // v4.5 — Ghussa is the second dark scene: a volcanic
+        // storm, so its text is crisp white too.
+        Mood.ghussa,
+      ]) {
+        final MoodTheme theme = MoodTheme.byMood[mood]!;
+        expect(theme.isDarkScene, isTrue);
+        expect(theme.textPrimary, MoodTheme.paper);
+        expect(theme.textFaint, MoodTheme.paperFaint);
+        // Dark-tinted frosted glass: black fill.
+        expect(theme.cardFill, const Color(0x40000000));
+        // The accent is a brighter cut of the palette on the
+        // dark scenes, so the nav, rings and bars stay visible
+        // on the deep background.
+        expect(theme.accent.computeLuminance(), greaterThan(0.3));
+      }
+      // Thaka Hua keeps the paperSoft secondary; Ghussa uses
+      // the spec's pale rose-white (#F5E6E8) so the labels read
+      // warm against the crimson storm.
+      expect(MoodTheme.byMood[Mood.thakaHua]!.textSecondary,
+          MoodTheme.paperSoft);
+      expect(MoodTheme.byMood[Mood.ghussa]!.textSecondary,
+          const Color(0xFFF5E6E8));
     });
 
     test('lerp blends the text colours and flips the scene flag', () {
@@ -182,24 +197,25 @@ void main() {
       expect(MoodTheme.lerp(a, b, 0.75).isDarkScene, isTrue);
       // The sprite flips with the same rule — and since
       // v4.4 neither Khush nor Thaka Hua has one, both sides of
-      // the lerp are null.
+      // the lerp are null. Ghussa's sprite is null too since
+      // v4.5 (the embers are procedural inside the storm
+      // shader), so a lerp from Ghussa is null on both sides.
       expect(MoodTheme.lerp(a, b, 0.25).ambientSprite, isNull);
       expect(MoodTheme.lerp(a, b, 0.75).ambientSprite, isNull);
       final MoodTheme g = MoodTheme.byMood[Mood.ghussa]!;
-      expect(MoodTheme.lerp(g, a, 0.25).ambientSprite,
-          'assets/overlays/sprite_ember.png');
+      expect(MoodTheme.lerp(g, a, 0.25).ambientSprite, isNull);
     });
   });
 
   group('Ambient overlay assets (v4.3 — 3D PNGs, no flat vectors)', () {
     test('each mood maps to its realistic 3D overlay file', () {
       // Khush has no overlay PNG — the sun is a pure radial
-      // glow + rotating sunbeam rays (v4.3).
+      // glow + rotating sunbeam rays (v4.3). Ghussa has none
+      // either — the fire is a GPU storm shader (v4.5).
       expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay,
           'assets/overlays/storm_clouds.png');
-      expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay,
-          'assets/overlays/flames.png');
+      expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
           'assets/overlays/moon_crescent_3d.png');
       expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay,
@@ -208,21 +224,21 @@ void main() {
           'assets/overlays/sakura_branch.png');
     });
 
-    test('header text is crisp white over the Udaas storm clouds',
-        () {
-      // The storm clouds cover the top of the screen, so the
-      // header ("Mood Weather", greeting, app-bar icons) is
-      // white on Udaas while the rest of the screen keeps dark
-      // ink on the light misty blue. Thaka Hua is already a dark
-      // scene, so its header is white too; every other mood
-      // keeps the dark charcoal header.
+    test('header text is crisp white over the dark scenes', () {
+      // The storm clouds cover the top of the screen on Udaas,
+      // so the header ("Mood Weather", greeting, app-bar icons)
+      // is white there while the rest of the screen keeps dark
+      // ink on the light misty blue. Thaka Hua and Ghussa are
+      // dark scenes, so their headers are white too; every
+      // other mood keeps the dark charcoal header.
       expect(MoodTheme.byMood[Mood.udaas]!.headerTextColor,
           MoodTheme.paper);
       expect(MoodTheme.byMood[Mood.thakaHua]!.headerTextColor,
           MoodTheme.paper);
+      expect(MoodTheme.byMood[Mood.ghussa]!.headerTextColor,
+          MoodTheme.paper);
       for (final Mood mood in <Mood>[
         Mood.khush,
-        Mood.ghussa,
         Mood.pareshan,
         Mood.purSukoon,
       ]) {
@@ -232,19 +248,21 @@ void main() {
 
     test('the bottom nav is solid frosted glass on every mood', () {
       // White 0.60 on light scenes, black 0.60 on the dark
-      // scene — with the BackdropFilter blur, the Ghussa flames
-      // read as a glow behind the bar, never a wash over the
-      // icons.
+      // scenes — with the BackdropFilter blur, the Ghussa fire
+      // glow reads as a warm haze behind the bar, never a wash
+      // over the icons. Thaka Hua is the exception: black 0.35,
+      // so the deep space background shines through cleanly.
       for (final Mood mood in <Mood>[
         Mood.khush,
         Mood.udaas,
-        Mood.ghussa,
         Mood.pareshan,
         Mood.purSukoon,
       ]) {
         expect(MoodTheme.byMood[mood]!.navFill,
             const Color(0x99FFFFFF));
       }
+      expect(MoodTheme.byMood[Mood.ghussa]!.navFill,
+          const Color(0x99000000));
       expect(MoodTheme.byMood[Mood.thakaHua]!.navFill,
           const Color(0x59000000));
     });
@@ -345,6 +363,15 @@ void main() {
               findsOneWidget);
           expect(
               find.byKey(const ValueKey<String>('khush_sun_rays')),
+              findsOneWidget);
+        } else if (mood == Mood.ghussa) {
+          // v4.5 — Ghussa has no overlay PNG at all either:
+          // the storm is a real-time GPU shader (dark sky, wind,
+          // fire glow, procedural embers) — no Image widgets.
+          expect(find.byType(Image), findsNothing);
+          expect(find.byType(GhussaStorm), findsOneWidget);
+          expect(
+              find.byKey(const ValueKey<String>('ghussa_storm')),
               findsOneWidget);
         } else {
           // The mood's 3D overlay PNG (and its sprite, where the
@@ -475,16 +502,25 @@ void main() {
       }
     });
 
-    test('the pill + nav use dark-obsidian glass on Thaka Hua only', () {
+    test('the pill + nav use dark-obsidian glass on the dark scenes', () {
       final MoodTheme thaka = MoodTheme.byMood[Mood.thakaHua]!;
       expect(thaka.chipFill, const Color(0x59000000));
       expect(thaka.chipBorder, const Color(0x38FFFFFF));
       expect(thaka.navFill, const Color(0x59000000));
       expect(thaka.navBorder, const Color(0x38FFFFFF));
+      // v4.5 — Ghussa uses the same dark-obsidian pill glass
+      // (black 0.35 + 1px white 0.22) and nav border, but its
+      // nav fill stays SOLID black 0.60 so the rising fire glow
+      // reads as a warm haze behind the bar, never a wash over
+      // the icons.
+      final MoodTheme ghussa = MoodTheme.byMood[Mood.ghussa]!;
+      expect(ghussa.chipFill, const Color(0x59000000));
+      expect(ghussa.chipBorder, const Color(0x38FFFFFF));
+      expect(ghussa.navFill, const Color(0x99000000));
+      expect(ghussa.navBorder, const Color(0x38FFFFFF));
       for (final Mood mood in <Mood>[
         Mood.khush,
         Mood.udaas,
-        Mood.ghussa,
         Mood.pareshan,
         Mood.purSukoon,
       ]) {
@@ -504,6 +540,36 @@ void main() {
       expect(mid.navBorder, Color.lerp(a.navBorder, b.navBorder, 0.5));
       expect(mid.ambientPlanet, b.ambientPlanet);
       expect(MoodTheme.lerp(a, b, 0.25).ambientPlanet, isNull);
+    });
+  });
+
+  group('Dramatic Dark Storm — Ghussa (v4.5)', () {
+    test('Ghussa is the dark crimson storm, not the old pastel pink', () {
+      final MoodTheme theme = MoodTheme.byMood[Mood.ghussa]!;
+      expect(theme.gradientTop, const Color(0xFF140709));
+      expect(theme.gradientMiddle, const Color(0xFF2B0C10));
+      expect(theme.gradientBottom, const Color(0xFF591618));
+      // The mesh gradient is the shader's static twin, so the
+      // fallback (shader unavailable) is the same dark storm.
+      expect(theme.meshColors.first, const Color(0xFF140709));
+      expect(theme.isDarkScene, isTrue);
+    });
+
+    test('Ghussa has no static flame PNG and no ember sprite', () {
+      final MoodTheme theme = MoodTheme.byMood[Mood.ghussa]!;
+      // The fire glow and the embers are procedural inside the
+      // storm shader — nothing static to wash out.
+      expect(theme.ambientOverlay, isNull);
+      expect(theme.ambientSprite, isNull);
+    });
+
+    test('Ghussa text is crisp white on dark glass', () {
+      final MoodTheme theme = MoodTheme.byMood[Mood.ghussa]!;
+      expect(theme.textPrimary, const Color(0xFFFFFFFF));
+      expect(theme.textSecondary, const Color(0xFFF5E6E8));
+      expect(theme.headerTextColor, MoodTheme.paper);
+      expect(theme.cardFill, const Color(0x40000000));
+      expect(theme.cardBorder, const Color(0xE6FFFFFF));
     });
   });
 }

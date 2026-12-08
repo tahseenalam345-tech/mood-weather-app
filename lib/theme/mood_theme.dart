@@ -39,6 +39,15 @@ import '../models/mood.dart';
 /// weather pill and bottom nav use dark-obsidian frosted glass
 /// (black 0.35 + 1px white 0.22 specular border, [chipFill] /
 /// [chipBorder] / [navBorder]) on the Thaka scene only.
+///
+/// v4.5 — Ghussa is a real-time GPU volcanic storm
+/// (`shaders/ghussa_storm.frag`): dark crimson-charcoal sky
+/// (#140709 / #2B0C10 / #591618), fast diagonal wind and smoke,
+/// a molten fire glow rising from the bottom edge, and
+/// procedural golden-orange embers — no static flame PNG, no
+/// ember sprite. The second dark scene: white text on
+/// dark-obsidian glass, with a SOLID (black 0.60) bottom nav so
+/// the fire glow stays behind the bar.
 class MoodTheme {
   /// Ink colours for text on the light pastel backgrounds — dark
   /// charcoal, as in the reference image. These are the light
@@ -171,8 +180,9 @@ class MoodTheme {
   /// 1px crisp white 0.22 specular border over the obsidian sky.
   final Color navBorder;
 
-  /// True only for Thaka Hua's deep twilight scene — white text
-  /// + dark glass apply. False for the five bright pastel scenes.
+  /// True for the two dark scenes (Thaka Hua's deep twilight
+  /// and Ghussa's volcanic storm) — white text + dark glass
+  /// apply. False for the four bright pastel scenes.
   final bool isDarkScene;
 
   /// Interpolates between two themes. Used by the 600 ms screen
@@ -284,38 +294,56 @@ class MoodTheme {
       navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,
     ),
-    // Ghussa — soft coral-red, warm terracotta, sunset rose.
-    // Light scene: dark charcoal text on light frosted glass.
+    // Ghussa — dramatic dark volcanic storm (v4.5). The sky is a
+    // real-time GPU fragment shader (`shaders/ghussa_storm.frag`):
+    // deep crimson-charcoal (#140709 at the top/edges ->
+    // #2B0C10 -> #591618 behind the orb), fast diagonal wind and
+    // smoke, a molten fire glow rising from the bottom edge, and
+    // procedural golden-orange embers whipping upward — no static
+    // flame PNG, no ember sprite. THE second dark scene: crisp
+    // white text (#FFFFFF / #F5E6E8) on dark-obsidian glass, so
+    // the glowing fire and the center red liquid orb pop with
+    // intense contrast. The mesh gradient below is the shader's
+    // static twin, so the fallback (shader unavailable) is the
+    // same dark storm, never the old bright pastel pink.
     Mood.ghussa: MoodTheme(
       meshColors: <Color>[
-        Color(0xFFFAD2CC),
-        Color(0xFFF29B8E),
-        Color(0xFFD97982),
-        Color(0xFFE8A49B),
+        Color(0xFF140709),
+        Color(0xFF2B0C10),
+        Color(0xFF591618),
+        Color(0xFF1E0A0C),
       ],
-      gradientTop: Color(0xFFFAD2CC),
-      gradientMiddle: Color(0xFFF29B8E),
-      gradientBottom: Color(0xFFD97982),
-      blobOne: Color(0xFFF2A08E),
-      blobTwo: Color(0xFFC97B84),
+      gradientTop: Color(0xFF140709),
+      gradientMiddle: Color(0xFF2B0C10),
+      gradientBottom: Color(0xFF591618),
+      blobOne: Color(0xFF8A2A22),
+      blobTwo: Color(0xFF4A2A26),
       orbBase: Color(0xFFE5484D),
       orbGlow: Color(0xFFFF6B5E),
-      accent: Color(0xFFC95A4E),
-      ambientOverlay: 'assets/overlays/flames.png',
-      // Rising glowing embers + warm smoke wisps along the
-      // bottom and side edges — the storm, not just the fire.
-      ambientSprite: 'assets/overlays/sprite_ember.png',
-      cardFill: Color(0x47FFFFFF),
-      cardBorder: Color(0xBFFFFFFF),
-      chipFill: Color(0x47FFFFFF),
-      chipBorder: Color(0xBFFFFFFF),
-      textPrimary: MoodTheme.ink,
-      textSecondary: MoodTheme.inkSoft,
-      textFaint: MoodTheme.inkFaint,
-      headerTextColor: MoodTheme.ink,
-      navFill: Color(0x99FFFFFF),
-      navBorder: Color(0xBFFFFFFF),
-      isDarkScene: false,
+      accent: Color(0xFFFF6B5E),
+      // v4.5 — no flame PNG: the fire is procedural inside the
+      // storm shader (volumetric glow + embers).
+      ambientOverlay: null,
+      // v4.5 — no ember sprite: the embers are procedural
+      // inside the storm shader.
+      ambientSprite: null,
+      cardFill: Color(0x40000000),
+      cardBorder: Color(0xE6FFFFFF),
+      // v4.5 — dark-obsidian frosted glass for the weather pill:
+      // black 0.35 fill + 1px crisp white 0.22 specular border.
+      chipFill: Color(0x59000000),
+      chipBorder: Color(0x38FFFFFF),
+      textPrimary: MoodTheme.paper,
+      textSecondary: Color(0xFFF5E6E8),
+      textFaint: MoodTheme.paperFaint,
+      headerTextColor: MoodTheme.paper,
+      // v4.5 — the bottom nav stays SOLID frosted glass (black
+      // 0.60) so the rising fire glow reads as a warm haze
+      // *behind* the bar, never a wash over the icons and
+      // labels.
+      navFill: Color(0x99000000),
+      navBorder: Color(0x38FFFFFF),
+      isDarkScene: true,
     ),
     // Thaka Hua — deep obsidian cosmos (v4.4). The sky is a
     // real-time GPU fragment shader (`shaders/cosmos_night.frag`):
