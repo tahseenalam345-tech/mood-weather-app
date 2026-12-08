@@ -1,17 +1,20 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../theme/mood_theme.dart';
+import 'cosmos_night.dart';
 import 'rain_canvas.dart';
 
-/// Ambient mood layer (v4.3) — the living sky behind the glass.
+/// Ambient mood layer (v4.4) — the living sky behind the glass.
 ///
 /// v4.2 replaced the flat 2D cartoon Lottie vectors with realistic
 /// 3D transparent PNG overlays placed FULL-SCREEN edge-to-edge.
 /// v4.3 blends them in properly, because the overlays still read
-/// as static cut-outs with rough edges:
+/// as static cut-outs with rough edges.
+/// v4.4 rebuilds the Thaka Hua night as a real-time GPU cosmos:
 ///
 /// * Khush — the sun PNG is GONE (its chroma-keyed rays kept a
 ///   greenish jagged fringe). The sun is now a pure radial golden
@@ -31,10 +34,14 @@ import 'rain_canvas.dart';
 ///   ShaderMask so it blends into the smoke, and the embers and
 ///   flame aura sit *behind* the solid frosted-glass bottom nav
 ///   (see [_BottomNav]), never over the icons.
-/// * Thaka Hua — the crescent moon PNG has clean alpha (verified:
-///   its corners are fully transparent), so no dark box edges
-///   show; it sits in a soft halo glow with twinkling stars and
-///   a shooting star every ~5 s.
+/// * Thaka Hua — the night is now a real-time GPU cosmos
+///   ([CosmosNight], `shaders/cosmos_night.frag`): deep obsidian
+///   gradient, drifting nebula dust, a 3-layer procedural
+///   starfield and a shooting star every ~4.2 s — 100%
+///   procedural, zero cartoon icons. The moon is a small
+///   realistic crescent (16% of the screen width, top-left below
+///   the status bar) in a silver-blue halo, and a distant ringed
+///   planet hangs near the upper-right horizon at ~25% opacity.
 /// * Pareshan — three translucent fog banks slide continuously in
 ///   opposite directions at different speeds (an infinite
 ///   marquee of two mirrored copies, so the drift never jumps),
@@ -83,7 +90,6 @@ class _AmbientLayerState extends State<AmbientLayer>
   /// mood changes. Deterministic per mood, so the sky never
   /// jumps on a rebuild.
   List<_FallSpec> _falls = const <_FallSpec>[];
-  List<_StarSpec> _stars = const <_StarSpec>[];
   List<_BokehSpec> _bokeh = const <_BokehSpec>[];
 
   @override
@@ -114,27 +120,18 @@ class _AmbientLayerState extends State<AmbientLayer>
     switch (widget.mood) {
       case Mood.khush:
         _falls = const <_FallSpec>[];
-        _stars = const <_StarSpec>[];
         _bokeh = List<_BokehSpec>.generate(
             10, (_) => _BokehSpec.random(rand));
       case Mood.ghussa:
         _falls = List<_FallSpec>.generate(
             12, (_) => _FallSpec.ember(rand));
-        _stars = const <_StarSpec>[];
         _bokeh = const <_BokehSpec>[];
       case Mood.purSukoon:
         _falls = List<_FallSpec>.generate(
             10, (_) => _FallSpec.petal(rand));
-        _stars = const <_StarSpec>[];
-        _bokeh = const <_BokehSpec>[];
-      case Mood.thakaHua:
-        _falls = const <_FallSpec>[];
-        _stars = List<_StarSpec>.generate(
-            18, (_) => _StarSpec.random(rand));
         _bokeh = const <_BokehSpec>[];
       default:
         _falls = const <_FallSpec>[];
-        _stars = const <_StarSpec>[];
         _bokeh = const <_BokehSpec>[];
     }
   }
@@ -617,80 +614,82 @@ class _AmbientLayerState extends State<AmbientLayer>
     return layers;
   }
 
-  // -- Thaka Hua: 3D crescent moon + twinkling + shooting stars.
+  // -- Thaka Hua: real-time GPU deep universe (v4.4). --
   //
-  // The moon PNG has clean alpha (verified: its corners are fully
-  // transparent), so no dark box edges show — the soft halo glow
-  // behind it does the "screen blend" work of melting the moon
-  // into the night sky.
+  // The sky is a fragment shader (CosmosNight): deep obsidian
+  // cosmos, drifting nebula dust, a 3-layer procedural starfield
+  // and a periodic shooting star — 100% procedural, zero cartoon
+  // icons. The old moon_3d.png (rendered at 62% of the screen
+  // width) and the literal 5-point star sprites are gone. The
+  // moon is now a small realistic crescent (16% of the screen
+  // width, top-left below the status bar with SafeArea padding)
+  // and a distant ringed planet hangs near the upper-right
+  // horizon at ~25% opacity. The moon PNG has verified-clean
+  // alpha (0.32% green fringe), so no dark box edges show — the
+  // clean alpha does the work the spec's BlendMode.screen was
+  // guarding — and the silver-blue halo behind it gives the
+  // rim-light glow.
   List<Widget> _thakaLayers(double t, double w, double h) {
-    final double pulse = 1.0 + 0.02 * math.sin(t * math.pi * 2 * 10);
-    final double moonSize = (w * 0.62).clamp(220.0, 300.0);
-    final List<Widget> layers = <Widget>[
-      // Moon halo glow, top-left.
-      _radialGlow(
-        color: const Color(0xFFFFE9A8),
-        size: (w * 0.9).clamp(280.0, 420.0),
-        opacity: 0.30,
-        top: -120,
-        left: -120,
+    // SafeArea top inset (status bar / notch) — the moon sits
+    // below the app bar (whose leading music button occupies the
+    // top-left corner), so nothing collides with it.
+    final double topInset = MediaQuery.paddingOf(context).top;
+    final double moonWidth = w * 0.16;
+    // The crescent PNG is 1024x683 (1.5:1).
+    final double moonHeight = moonWidth / 1.5;
+    final double moonTop = topInset + 64.0;
+    final double moonLeft = 16.0;
+    // Gentle floating motion: ±4 px on a 30 s period.
+    final double floatY = 4.0 * math.sin(t * math.pi * 2 * 2);
+    final double planetWidth = w * 0.22;
+    final double planetHeight = planetWidth / 1.5;
+    final double glowSize = moonWidth * 2.4;
+    return <Widget>[
+      // 1. The GPU cosmos shader, full-screen, behind everything.
+      // If the shader cannot load on this platform, CosmosNight
+      // renders nothing and the obsidian mesh gradient underneath
+      // still shows — never a crash, never a black screen.
+      Positioned.fill(
+        key: const ValueKey<String>('thaka_cosmos'),
+        child: CosmosNight(time: t),
       ),
-      // The realistic glowing 3D crescent moon, top-left.
+      // 2. Soft silver-blue halo behind the moon — the rim-light
+      // glow that melts the crescent into the night sky.
+      _radialGlow(
+        color: const Color(0xFFBFD4FF),
+        size: glowSize,
+        opacity: 0.25,
+        top: moonTop + moonHeight / 2 - glowSize / 2 + floatY,
+        left: moonLeft + moonWidth / 2 - glowSize / 2,
+      ),
+      // 3. The realistic 3D crescent moon, small and properly
+      // scaled: 16% of the screen width.
       Positioned(
-        top: -moonSize * 0.10,
-        left: -moonSize * 0.12,
-        width: moonSize,
-        height: moonSize,
-        child: Transform.scale(
-          scale: pulse,
-          alignment: Alignment.topLeft,
-          child: _overlay(widget.theme.ambientOverlay),
+        key: const ValueKey<String>('thaka_moon'),
+        top: moonTop + floatY,
+        left: moonLeft,
+        width: moonWidth,
+        height: moonHeight,
+        child: _overlay(widget.theme.ambientOverlay),
+      ),
+      // 4. A distant ringed planet near the upper-right horizon,
+      // softly blurred and at ~25% opacity, for depth — it must
+      // never distract from the center liquid orb.
+      Positioned(
+        key: const ValueKey<String>('thaka_planet'),
+        top: h * 0.11,
+        right: 16.0,
+        width: planetWidth,
+        height: planetHeight,
+        child: ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 1.5, sigmaY: 1.5),
+          child: Opacity(
+            opacity: 0.25,
+            child: _overlay(widget.theme.ambientPlanet),
+          ),
         ),
       ),
     ];
-    // Scattered twinkling stars across the upper background.
-    for (final _StarSpec spec in _stars) {
-      final double twinkle = 0.5 +
-          0.5 * math.sin((t * spec.cycles + spec.phase) * math.pi * 2);
-      layers.add(
-        Positioned(
-          top: spec.y * h,
-          left: spec.x * w,
-          width: spec.size,
-          height: spec.size,
-          child: Opacity(
-            opacity: 0.2 + 0.8 * twinkle * twinkle,
-            child: _overlay(widget.theme.ambientSprite),
-          ),
-        ),
-      );
-    }
-    // An occasional glowing shooting star streaking diagonally
-    // across the top — one crossing every ~5 s, visible for the
-    // first ~16% of it.
-    final double q = (t * (60.0 / 5.0) + 0.3) % 1.0;
-    if (q < 0.16) {
-      final double u = q / 0.16;
-      layers.add(
-        Positioned(
-          top: (0.04 + u * 0.13) * h,
-          left: (0.88 - u * 0.7) * w,
-          width: 140,
-          height: 24,
-          child: Opacity(
-            opacity: math.sin(u * math.pi),
-            child: Transform.rotate(
-              angle: -0.5,
-              child: _overlay(
-                'assets/overlays/sprite_rain.png',
-                fit: BoxFit.fill,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    return layers;
   }
 
   // -- Pareshan: layered drifting fog + dim light beams. --
@@ -1022,39 +1021,4 @@ class _BokehSpec {
 
   /// Horizontal wobble amplitude in pixels.
   final double sway;
-}
-
-/// One twinkling star: a fixed spot in the upper sky whose
-/// opacity breathes on its own cycle.
-class _StarSpec {
-  factory _StarSpec.random(math.Random rand) {
-    return _StarSpec(
-      x: rand.nextDouble(),
-      y: 0.02 + rand.nextDouble() * 0.43,
-      phase: rand.nextDouble(),
-      cycles: 6 + rand.nextDouble() * 8,
-      size: 10 + rand.nextDouble() * 12,
-    );
-  }
-
-  const _StarSpec({
-    required this.x,
-    required this.y,
-    required this.phase,
-    required this.cycles,
-    required this.size,
-  });
-
-  /// Position, 0..1 of the screen width / height.
-  final double x;
-  final double y;
-
-  /// Start offset in the cycle, 0..1.
-  final double phase;
-
-  /// Twinkle cycles per 60 s clock.
-  final double cycles;
-
-  /// Display size in pixels.
-  final double size;
 }

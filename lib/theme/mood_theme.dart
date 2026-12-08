@@ -29,14 +29,16 @@ import '../models/mood.dart';
 /// nav is solid frosted glass (blur + 0.60 fill) so the Ghussa
 /// flames read as a glow behind it, never a wash over the icons.
 ///
-/// v4.1 — adaptive contrast: five moods are bright pastels, so
-/// they keep dark charcoal ink on light frosted glass (white
-/// 0.28). Only Thaka Hua is a deep twilight indigo scene, so it
-/// alone switches to crisp white text (#FFFFFF / #F5F3F7) on
-/// dark-tinted frosted glass (black 0.25 + 1.2px white specular
-/// border). The accent is a brighter cut of the palette on the
-/// dark scene, so the bottom nav, today rings and bars stay
-/// visible.
+/// v4.4 — Thaka Hua is a real-time GPU cosmos: a fragment shader
+/// (`shaders/cosmos_night.frag`) paints the deep obsidian sky, so
+/// the mesh gradient is now its static obsidian twin (#04040A /
+/// #120E24 / #1E173B) and the moon is a small realistic crescent
+/// (`moon_crescent_3d.png`) plus a distant ringed planet
+/// (`planet_rings.png`, [ambientPlanet]). The cartoon star sprites
+/// are gone — the stars are procedural inside the shader. The
+/// weather pill and bottom nav use dark-obsidian frosted glass
+/// (black 0.35 + 1px white 0.22 specular border, [chipFill] /
+/// [chipBorder] / [navBorder]) on the Thaka scene only.
 class MoodTheme {
   /// Ink colours for text on the light pastel backgrounds — dark
   /// charcoal, as in the reference image. These are the light
@@ -62,13 +64,17 @@ class MoodTheme {
     required this.accent,
     this.ambientOverlay,
     this.ambientSprite,
+    this.ambientPlanet,
     required this.cardFill,
     required this.cardBorder,
+    required this.chipFill,
+    required this.chipBorder,
     required this.textPrimary,
     required this.textSecondary,
     required this.textFaint,
     required this.headerTextColor,
     required this.navFill,
+    required this.navBorder,
     required this.isDarkScene,
   });
 
@@ -107,18 +113,33 @@ class MoodTheme {
 
   /// Animated sprite for this mood (v4.2 — a small transparent
   /// PNG driven across the full screen by AnimatedBuilder):
-  /// rising embers (Ghussa), twinkling stars (Thaka Hua),
-  /// drifting petals (Pur-Sukoon). Null for Khush (the sun glow
-  /// and golden bokeh are pure gradients), Udaas (v4.3 — the rain
-  /// is a CustomPainter field, the old sprite was too faint to
-  /// see), and Pareshan (the fog itself drifts).
+  /// rising embers (Ghussa), drifting petals (Pur-Sukoon). Null
+  /// for Khush (the sun glow and golden bokeh are pure gradients),
+  /// Udaas (v4.3 — the rain is a CustomPainter field, the old
+  /// sprite was too faint to see), Pareshan (the fog itself
+  /// drifts), and Thaka Hua (v4.4 — the stars are procedural
+  /// inside the cosmos shader, zero icons).
   final String? ambientSprite;
+
+  /// Distant ringed planet for Thaka Hua (v4.4 — a realistic 3D
+  /// transparent PNG, `planet_rings.png`, rendered near the
+  /// upper-right horizon at ~25% opacity for depth). Null for
+  /// every other mood.
+  final String? ambientPlanet;
 
   /// Frosted-glass card fill and border. Light scenes: white
   /// 0.28 fill, white 0.75 border. Dark scene: black 0.25 fill,
   /// white 0.90 specular border.
   final Color cardFill;
   final Color cardBorder;
+
+  /// Frosted-glass fill and border of the live-weather pill
+  /// (v4.4). Light scenes match the cards (white 0.28 fill,
+  /// white 0.75 border). Thaka Hua uses dark-obsidian glass:
+  /// black 0.35 fill + 1px crisp white 0.22 specular border, so
+  /// the deep space background shines through cleanly.
+  final Color chipFill;
+  final Color chipBorder;
 
   /// Text colours on the mood's background. Light scenes use the
   /// dark charcoal ink; the dark scene uses crisp white.
@@ -141,7 +162,14 @@ class MoodTheme {
   /// enough that the Ghussa flames and embers read as a warm glow
   /// *behind* the bar, never a wash over the icons and labels:
   /// white 0.60 on light scenes, black 0.60 on the dark scene.
+  /// v4.4 — Thaka Hua uses black 0.35 instead, so the deep space
+  /// background shines through cleanly.
   final Color navFill;
+
+  /// Top border of the bottom navigation bar (v4.4). Light
+  /// scenes match the card border (white 0.75); Thaka Hua uses a
+  /// 1px crisp white 0.22 specular border over the obsidian sky.
+  final Color navBorder;
 
   /// True only for Thaka Hua's deep twilight scene — white text
   /// + dark glass apply. False for the five bright pastel scenes.
@@ -171,14 +199,18 @@ class MoodTheme {
       accent: Color.lerp(a.accent, b.accent, t)!,
       ambientOverlay: t < 0.5 ? a.ambientOverlay : b.ambientOverlay,
       ambientSprite: t < 0.5 ? a.ambientSprite : b.ambientSprite,
+      ambientPlanet: t < 0.5 ? a.ambientPlanet : b.ambientPlanet,
       cardFill: Color.lerp(a.cardFill, b.cardFill, t)!,
       cardBorder: Color.lerp(a.cardBorder, b.cardBorder, t)!,
+      chipFill: Color.lerp(a.chipFill, b.chipFill, t)!,
+      chipBorder: Color.lerp(a.chipBorder, b.chipBorder, t)!,
       textPrimary: Color.lerp(a.textPrimary, b.textPrimary, t)!,
       textSecondary: Color.lerp(a.textSecondary, b.textSecondary, t)!,
       textFaint: Color.lerp(a.textFaint, b.textFaint, t)!,
       headerTextColor:
           Color.lerp(a.headerTextColor, b.headerTextColor, t)!,
       navFill: Color.lerp(a.navFill, b.navFill, t)!,
+      navBorder: Color.lerp(a.navBorder, b.navBorder, t)!,
       isDarkScene: t < 0.5 ? a.isDarkScene : b.isDarkScene,
     );
   }
@@ -206,11 +238,14 @@ class MoodTheme {
       ambientOverlay: null,
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
+      chipFill: Color(0x47FFFFFF),
+      chipBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
       headerTextColor: MoodTheme.ink,
       navFill: Color(0x99FFFFFF),
+      navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,
     ),
     // Udaas — soft misty sky-blue, periwinkle, pastel lavender.
@@ -236,6 +271,8 @@ class MoodTheme {
       ambientSprite: null,
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
+      chipFill: Color(0x47FFFFFF),
+      chipBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
@@ -244,6 +281,7 @@ class MoodTheme {
       // keeps dark ink on the light misty blue.
       headerTextColor: MoodTheme.paper,
       navFill: Color(0x99FFFFFF),
+      navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,
     ),
     // Ghussa — soft coral-red, warm terracotta, sunset rose.
@@ -269,40 +307,62 @@ class MoodTheme {
       ambientSprite: 'assets/overlays/sprite_ember.png',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
+      chipFill: Color(0x47FFFFFF),
+      chipBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
       headerTextColor: MoodTheme.ink,
       navFill: Color(0x99FFFFFF),
+      navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,
     ),
-    // Thaka Hua — deep twilight indigo, dusty violet, calm night
-    // blue. THE dark scene: white text on dark-tinted glass, so
-    // the moon and stars read against the night.
+    // Thaka Hua — deep obsidian cosmos (v4.4). The sky is a
+    // real-time GPU fragment shader (`shaders/cosmos_night.frag`):
+    // pitch obsidian black (#04040A) at the top/edges, deep
+    // midnight indigo-violet (#120E24, #1E173B) behind the orb.
+    // The mesh gradient below is the shader's static twin, so the
+    // fallback (shader unavailable) is the same night, never the
+    // old flat purple. THE dark scene: white text on
+    // dark-obsidian glass, so the moon, planet and stars read
+    // against the night.
     Mood.thakaHua: MoodTheme(
       meshColors: <Color>[
-        Color(0xFF2E294E),
-        Color(0xFF4A4273),
-        Color(0xFF6C6399),
-        Color(0xFF3A3460),
+        Color(0xFF04040A),
+        Color(0xFF120E24),
+        Color(0xFF1E173B),
+        Color(0xFF0B0818),
       ],
-      gradientTop: Color(0xFF2E294E),
-      gradientMiddle: Color(0xFF4A4273),
-      gradientBottom: Color(0xFF6C6399),
+      gradientTop: Color(0xFF04040A),
+      gradientMiddle: Color(0xFF120E24),
+      gradientBottom: Color(0xFF1E173B),
       blobOne: Color(0xFF6E6590),
       blobTwo: Color(0xFF4A4273),
       orbBase: Color(0xFF6E6390),
       orbGlow: Color(0xFFA99BD6),
       accent: Color(0xFFB3A5E0),
-      ambientOverlay: 'assets/overlays/moon_3d.png',
-      ambientSprite: 'assets/overlays/sprite_star.png',
+      // v4.4 — a small realistic crescent moon (16% of screen
+      // width, top-left below the status bar); the cartoon star
+      // sprites are gone — the stars are procedural inside the
+      // cosmos shader.
+      ambientOverlay: 'assets/overlays/moon_crescent_3d.png',
+      ambientSprite: null,
+      // v4.4 — a distant ringed planet near the upper-right
+      // horizon at ~25% opacity, for depth.
+      ambientPlanet: 'assets/overlays/planet_rings.png',
       cardFill: Color(0x40000000),
       cardBorder: Color(0xE6FFFFFF),
+      // v4.4 — dark-obsidian frosted glass for the weather pill
+      // and bottom nav: black 0.35 fill + 1px crisp white 0.22
+      // specular border.
+      chipFill: Color(0x59000000),
+      chipBorder: Color(0x38FFFFFF),
       textPrimary: MoodTheme.paper,
       textSecondary: MoodTheme.paperSoft,
       textFaint: MoodTheme.paperFaint,
       headerTextColor: MoodTheme.paper,
-      navFill: Color(0x99000000),
+      navFill: Color(0x59000000),
+      navBorder: Color(0x38FFFFFF),
       isDarkScene: true,
     ),
     // Pareshan — soft lavender, muted orchid, misty lilac.
@@ -325,11 +385,14 @@ class MoodTheme {
       ambientOverlay: 'assets/overlays/fog_bank.png',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
+      chipFill: Color(0x47FFFFFF),
+      chipBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
       headerTextColor: MoodTheme.ink,
       navFill: Color(0x99FFFFFF),
+      navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,
     ),
     // Pur-Sukoon — soft blush pink, pastel rose, creamy peach.
@@ -353,11 +416,14 @@ class MoodTheme {
       ambientSprite: 'assets/overlays/sprite_petal.png',
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
+      chipFill: Color(0x47FFFFFF),
+      chipBorder: Color(0xBFFFFFFF),
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
       headerTextColor: MoodTheme.ink,
       navFill: Color(0x99FFFFFF),
+      navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,
     ),
   };
