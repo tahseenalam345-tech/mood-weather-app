@@ -57,7 +57,7 @@ class HomeScreen extends StatelessWidget {
   final List<ForecastDay>? forecast;
   final List<MoodLogDay>? logDays;
   final bool logUnavailable;
-  final ValueChanged<Mood> onSelectMood;
+  final void Function(Mood mood, [Offset? origin]) onSelectMood;
   final VoidCallback onNextQuote;
   final VoidCallback onReloadWeather;
   final VoidCallback onOpenCitySearch;
@@ -183,6 +183,7 @@ class HomeScreen extends StatelessWidget {
                   screenTheme: theme,
                   selected: mood == selected,
                   onTap: () => onSelectMood(mood),
+                  onTapWithOrigin: (origin) => onSelectMood(mood, origin),
                   floatDelay: Duration(milliseconds: index * 200),
                 );
               },

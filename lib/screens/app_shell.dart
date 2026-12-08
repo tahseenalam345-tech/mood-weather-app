@@ -1,5 +1,7 @@
-import 'dart:ui';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/quotes.dart';
@@ -13,6 +15,7 @@ import '../theme/mood_theme.dart';
 import '../widgets/city_search_sheet.dart';
 import '../widgets/live_atmosphere_background.dart';
 import '../widgets/share_card.dart';
+import '../widgets/venom_transition_overlay.dart';
 import 'home_screen.dart';
 import 'log_screen.dart';
 import 'report_screen.dart';
@@ -65,7 +68,8 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell>
+    with SingleTickerProviderStateMixin {
   Mood _selected = Mood.khush;
   int _quoteIndex = 0;
   int _tab = 0;
@@ -91,9 +95,30 @@ class _AppShellState extends State<AppShell> {
 
   late final AudioService _audioService;
 
+  /// Venom liquid takeover transition state (v5).
+  final GlobalKey _sceneCaptureKey = GlobalKey();
+  late final AnimationController _venomController;
+  late final CurvedAnimation _venomAnimation;
+  ui.FragmentProgram? _venomProgram;
+  ui.Image? _previousScene;
+  Offset _venomOrigin = const Offset(0.5, 0.6);
+  bool _venomActive = false;
+  int _captureToken = 0;
+
   @override
   void initState() {
     super.initState();
+    _venomController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _venomAnimation = CurvedAnimation(
+      parent: _venomController,
+      curve: Curves.easeInOutCubic,
+    );
+    _venomController.addStatusListener(_handleVenomStatus);
+    _initVenomShader();
+
     _weatherService = widget.weatherService ?? WeatherService();
     _audioService = widget.audioService ?? AudioService();
     _audioService.setChoice(
@@ -116,8 +141,49 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  Future<void> _initVenomShader() async {
+    final ui.FragmentProgram? program =
+        await VenomTransitionOverlay.loadProgram();
+    if (!mounted) return;
+    setState(() => _venomProgram = program);
+  }
+
+  void _handleVenomStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      if (!mounted) return;
+      final ui.Image? doneImage = _previousScene;
+      setState(() {
+        _venomActive = false;
+        _previousScene = null;
+      });
+      doneImage?.dispose();
+    }
+  }
+
+  Offset _normalizeOrigin(Offset? globalTap) {
+    if (globalTap == null) return const Offset(0.5, 0.6);
+    final RenderObject? ro = _sceneCaptureKey.currentContext?.findRenderObject();
+    if (ro is RenderBox &&
+        ro.hasSize &&
+        ro.size.width > 0 &&
+        ro.size.height > 0) {
+      final Offset local = ro.globalToLocal(globalTap);
+      return Offset(
+        (local.dx / ro.size.width).clamp(0.0, 1.0),
+        (local.dy / ro.size.height).clamp(0.0, 1.0),
+      );
+    }
+    return const Offset(0.5, 0.6);
+  }
+
   @override
   void dispose() {
+    _venomController.removeStatusListener(_handleVenomStatus);
+    _venomAnimation.dispose();
+    _venomController.dispose();
+    _previousScene?.dispose();
+    _previousScene = null;
     _audioService.dispose();
     super.dispose();
   }
@@ -129,12 +195,67 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
-  Future<void> _selectMood(Mood mood) async {
+  Future<ui.Image?> _captureOldScreen(int token) async {
+    final RenderObject? ro = _sceneCaptureKey.currentContext?.findRenderObject();
+    if (ro is! RenderRepaintBoundary || !ro.hasSize || ro.size.isEmpty) {
+      return null;
+    }
+    final double dpr =
+        (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0).clamp(1.0, 2.0);
+    final bool isTestBinding = WidgetsBinding.instance.runtimeType
+        .toString()
+        .contains('TestWidgetsFlutterBinding');
+    if (isTestBinding) {
+      if (!ro.debugNeedsPaint) {
+        try {
+          return ro.toImageSync(pixelRatio: dpr);
+        } catch (_) {
+          return null;
+        }
+      }
+      return null;
+    }
+
+    try {
+      if (ro.debugNeedsPaint) {
+        await SchedulerBinding.instance.endOfFrame;
+        if (!mounted || token != _captureToken) return null;
+      }
+      if (!ro.debugNeedsPaint) {
+        final ui.Image snapshot = await ro.toImage(pixelRatio: dpr);
+        if (!mounted || token != _captureToken) {
+          snapshot.dispose();
+          return null;
+        }
+        return snapshot;
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  Future<void> _selectMood(Mood mood, [Offset? globalTap]) async {
     if (mood == _selected) return;
+
+    final int token = ++_captureToken;
+    final Offset origin = _normalizeOrigin(globalTap);
+    final ui.Image? captured = await _captureOldScreen(token);
+    if (!mounted || token != _captureToken) return;
+
+    final ui.Image? staleSnapshot = _previousScene;
+
+    _venomController.stop();
     setState(() {
       _selected = mood;
       _quoteIndex = 0;
+      _venomOrigin = origin;
+      _previousScene = captured;
+      _venomActive = true;
     });
+    staleSnapshot?.dispose();
+    _venomController.forward(from: 0.0);
+
     // Follow the mood with music (only switches the track when
     // audio is already playing; otherwise it loads for next play).
     await _audioService.setMood(mood);
@@ -334,89 +455,108 @@ class _AppShellState extends State<AppShell> {
     final String greeting =
         widget.profileService?.greeting() ?? 'Good day';
 
-    return LiveAtmosphereBackground(
-      mood: _selected,
-      theme: theme,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        extendBody: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          centerTitle: true,
-          leading: _MusicButton(
-              audioService: _audioService, theme: theme),
-          title: Text(
-            'Mood Weather',
-            style: AppFonts.jakarta(
-              color: theme.headerTextColor,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
+    return Stack(
+      children: [
+        RepaintBoundary(
+          key: _sceneCaptureKey,
+          child: LiveAtmosphereBackground(
+            mood: _selected,
+            theme: theme,
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              extendBody: true,
+              appBar: AppBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                centerTitle: true,
+                leading: _MusicButton(
+                    audioService: _audioService, theme: theme),
+                title: Text(
+                  'Mood Weather',
+                  style: AppFonts.jakarta(
+                    color: theme.headerTextColor,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                actions: [
+                  IconButton(
+                    icon: Icon(Icons.settings_outlined,
+                        color: theme.headerTextColor),
+                    tooltip: 'Settings',
+                    onPressed: () => setState(() => _tab = 3),
+                  ),
+                ],
+              ),
+              body: IndexedStack(
+                index: _tab,
+                children: [
+                  HomeScreen(
+                    selected: _selected,
+                    theme: theme,
+                    greeting: greeting,
+                    quote: quote,
+                    snapshot: _snapshot,
+                    loadingWeather: _loadingWeather,
+                    weatherError: _weatherError,
+                    forecast: _forecast,
+                    logDays: _logDays,
+                    logUnavailable: _logUnavailable,
+                    onSelectMood: _selectMood,
+                    onNextQuote: _nextQuote,
+                    onReloadWeather: _reloadWeather,
+                    onOpenCitySearch: _openCitySearch,
+                    onShare: _shareMoodCard,
+                  ),
+                  LogScreen(
+                    logService: _logService,
+                    logDays: _logDays,
+                    logUnavailable: _logUnavailable,
+                    accent: theme.accent,
+                    theme: theme,
+                  ),
+                  ReportScreen(
+                    logService: _logService,
+                    logDays: _logDays,
+                    logUnavailable: _logUnavailable,
+                    accent: theme.accent,
+                    theme: theme,
+                  ),
+                  SettingsScreen(
+                    profileService: widget.profileService,
+                    audioChoice: _audioService.choice,
+                    onAudioChoice: _setAudioChoice,
+                    onCitySelected: _loadWeatherForCity,
+                    onUseMyLocation: _loadWeather,
+                    onUseDefault: _loadDefaultCity,
+                    onResetOnboarding: widget.onResetOnboarding,
+                    weatherService: _weatherService,
+                    theme: theme,
+                  ),
+                ],
+              ),
+              bottomNavigationBar: _BottomNav(
+                currentIndex: _tab,
+                onTap: (index) => setState(() => _tab = index),
+                accent: theme.accent,
+                theme: theme,
+              ),
             ),
           ),
-          actions: [
-            IconButton(
-              icon: Icon(Icons.settings_outlined,
-                  color: theme.headerTextColor),
-              tooltip: 'Settings',
-              onPressed: () => setState(() => _tab = 3),
-            ),
-          ],
         ),
-        body: IndexedStack(
-          index: _tab,
-          children: [
-            HomeScreen(
-              selected: _selected,
-              theme: theme,
-              greeting: greeting,
-              quote: quote,
-              snapshot: _snapshot,
-              loadingWeather: _loadingWeather,
-              weatherError: _weatherError,
-              forecast: _forecast,
-              logDays: _logDays,
-              logUnavailable: _logUnavailable,
-              onSelectMood: _selectMood,
-              onNextQuote: _nextQuote,
-              onReloadWeather: _reloadWeather,
-              onOpenCitySearch: _openCitySearch,
-              onShare: _shareMoodCard,
+        if (_venomActive)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: VenomTransitionOverlay(
+                progress: _venomAnimation,
+                origin: _venomOrigin,
+                moodColor: theme.orbBase,
+                oldScreen: _previousScene,
+                program: _venomProgram,
+              ),
             ),
-            LogScreen(
-              logService: _logService,
-              logDays: _logDays,
-              logUnavailable: _logUnavailable,
-              accent: theme.accent,
-              theme: theme,
-            ),
-            ReportScreen(
-              logService: _logService,
-              logDays: _logDays,
-              logUnavailable: _logUnavailable,
-              accent: theme.accent,
-              theme: theme,
-            ),
-            SettingsScreen(
-              profileService: widget.profileService,
-              audioChoice: _audioService.choice,
-              onAudioChoice: _setAudioChoice,
-              onCitySelected: _loadWeatherForCity,
-              onUseMyLocation: _loadWeather,
-              onUseDefault: _loadDefaultCity,
-              onResetOnboarding: widget.onResetOnboarding,
-              weatherService: _weatherService,
-              theme: theme,
-            ),
-          ],
-        ),
-        bottomNavigationBar: _BottomNav(
-          currentIndex: _tab,
-          onTap: (index) => setState(() => _tab = index),
-          accent: theme.accent,
-          theme: theme,
-        ),
-      ),
+          ),
+      ],
     );
   }
 }
@@ -488,7 +628,7 @@ class _BottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
           decoration: BoxDecoration(
             color: theme.navFill,

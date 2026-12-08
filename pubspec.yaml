@@ -49,6 +49,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/liquid_orb.frag
+    - shaders/venom_transition.frag
   assets:
     # Per-mood music + Tilawat (v2). The whole directory is declared
     # (not each file), so the build succeeds even when the MP3s are

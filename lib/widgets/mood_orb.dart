@@ -16,13 +16,14 @@ import '../theme/mood_theme.dart';
 /// fresh pull before the delivered files are placed), [errorBuilder]
 /// shows a gradient orb with the mood icon instead, so the app
 /// still runs.
-class MoodOrb extends StatelessWidget {
+class MoodOrb extends StatefulWidget {
   const MoodOrb({
     super.key,
     required this.mood,
     required this.screenTheme,
     required this.selected,
     required this.onTap,
+    this.onTapWithOrigin,
     this.floatDelay = Duration.zero,
   });
 
@@ -30,6 +31,11 @@ class MoodOrb extends StatelessWidget {
   final MoodTheme screenTheme;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Optional tap callback supplying the global screen coordinates of
+  /// the tap (or the orb center if triggered programmatically), used to
+  /// anchor the Venom liquid takeover wave.
+  final ValueChanged<Offset>? onTapWithOrigin;
 
   /// Stagger for the floating animation (set by the grid position).
   final Duration floatDelay;
@@ -53,16 +59,45 @@ class MoodOrb extends StatelessWidget {
   }
 
   @override
+  State<MoodOrb> createState() => _MoodOrbState();
+}
+
+class _MoodOrbState extends State<MoodOrb> {
+  Offset? _lastTapGlobalPosition;
+
+  void _handleTap() {
+    Offset? origin = _lastTapGlobalPosition;
+    _lastTapGlobalPosition = null;
+    if (origin == null) {
+      final RenderObject? ro = context.findRenderObject();
+      if (ro is RenderBox && ro.hasSize) {
+        origin = ro.localToGlobal(ro.size.center(Offset.zero));
+      }
+    }
+    if (widget.onTapWithOrigin != null && origin != null) {
+      widget.onTapWithOrigin!(origin);
+    } else {
+      widget.onTap();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final MoodTheme orbTheme = MoodTheme.byMood[mood]!;
+    final MoodTheme orbTheme = MoodTheme.byMood[widget.mood]!;
 
     return GestureDetector(
-      onTap: onTap,
+      onTapDown: (TapDownDetails details) {
+        _lastTapGlobalPosition = details.globalPosition;
+      },
+      onTapCancel: () {
+        _lastTapGlobalPosition = null;
+      },
+      onTap: _handleTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedScale(
-            scale: selected ? 1.12 : 1.0,
+            scale: widget.selected ? 1.12 : 1.0,
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOutBack,
             child: Container(
@@ -71,7 +106,7 @@ class MoodOrb extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 boxShadow: [
-                  if (selected)
+                  if (widget.selected)
                     BoxShadow(
                       color: orbTheme.orbGlow.withValues(alpha: 0.9),
                       blurRadius: 28,
@@ -88,12 +123,12 @@ class MoodOrb extends StatelessWidget {
                 ],
               ),
               child: Image.asset(
-                assetFor(mood),
+                MoodOrb.assetFor(widget.mood),
                 width: 84,
                 height: 84,
                 fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) =>
-                    _FallbackOrb(mood: mood, orbTheme: orbTheme),
+                    _FallbackOrb(mood: widget.mood, orbTheme: orbTheme),
               ),
             ),
           )
@@ -102,16 +137,16 @@ class MoodOrb extends StatelessWidget {
                 begin: 0,
                 end: -5,
                 duration: 2600.ms,
-                delay: floatDelay,
+                delay: widget.floatDelay,
                 curve: Curves.easeInOut,
               ),
           const SizedBox(height: 8),
           Text(
-            mood.labelRoman,
+            widget.mood.labelRoman,
             style: AppFonts.jakarta(
-              color: screenTheme.textPrimary,
+              color: widget.screenTheme.textPrimary,
               fontSize: 13,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
         ],
