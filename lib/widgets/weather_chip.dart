@@ -165,8 +165,12 @@ class WeatherLoadingChip extends StatelessWidget {
 
 /// The frosted glass pill shared by the three chip states: blur
 /// (sigma 15), a frosted fill, 1.2px white gradient border. The
-/// fill follows the mood theme — white 0.25 on light scenes,
-/// black 0.25 on dark scenes (v4).
+/// fill follows the mood theme — white 0.28 on light scenes,
+/// black 0.25 on dark scenes (v4). v4.4: the pill has its own
+/// glass ([MoodTheme.chipFill] / [MoodTheme.chipBorder]) — on
+/// Thaka Hua it is dark-obsidian (black 0.35 + 1px crisp white
+/// 0.22 specular border) so the deep space background shines
+/// through cleanly.
 class _FrostedPill extends StatelessWidget {
   const _FrostedPill({required this.child, this.theme});
 
@@ -180,13 +184,13 @@ class _FrostedPill extends StatelessWidget {
     final MoodTheme? theme = this.theme;
     final Color fill = theme == null
         ? Colors.white.withValues(alpha: 0.25)
-        : theme.cardFill;
+        : theme.chipFill;
     final Color borderTop = theme == null
         ? Colors.white.withValues(alpha: 0.75)
-        : theme.cardBorder;
+        : theme.chipBorder;
     final Color borderBottom = theme == null
         ? Colors.white.withValues(alpha: 0.15)
-        : theme.cardBorder.withValues(alpha: theme.cardBorder.a * 0.35);
+        : theme.chipBorder.withValues(alpha: theme.chipBorder.a * 0.35);
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: BackdropFilter(

@@ -634,7 +634,11 @@ class _BottomNav extends StatelessWidget {
             color: theme.navFill,
             border: Border(
               top: BorderSide(
-                color: theme.cardBorder,
+                // v4.4 — the nav's own border: Thaka Hua gets the
+                // 1px crisp white 0.22 specular border over the
+                // obsidian sky; the light scenes match the card
+                // border (white 0.75), so nothing changes there.
+                color: theme.navBorder,
                 width: 1,
               ),
             ),

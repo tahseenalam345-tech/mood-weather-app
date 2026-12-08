@@ -44,10 +44,10 @@ void main() {
       expect(
         MoodTheme.byMood[Mood.thakaHua]!.meshColors,
         const <Color>[
-          Color(0xFF2E294E),
-          Color(0xFF4A4273),
-          Color(0xFF6C6399),
-          Color(0xFF3A3460),
+          Color(0xFF04040A),
+          Color(0xFF120E24),
+          Color(0xFF1E173B),
+          Color(0xFF0B0818),
         ],
       );
       expect(
@@ -97,21 +97,23 @@ void main() {
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay,
           'assets/overlays/flames.png');
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
-          'assets/overlays/moon_3d.png');
+          'assets/overlays/moon_crescent_3d.png');
       expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay,
           'assets/overlays/fog_bank.png');
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
           'assets/overlays/sakura_branch.png');
-      // The animated sprites: embers (Ghussa), stars (Thaka
-      // Hua), petals (Pur-Sukoon). Khush has none (sun glow +
-      // bokeh are pure gradients), Udaas has none (v4.3 — the
-      // rain is a CustomPainter field), Pareshan has none (the
-      // fog itself drifts).
+      // The animated sprites: embers (Ghussa), petals
+      // (Pur-Sukoon). Khush has none (sun glow + bokeh are pure
+      // gradients), Udaas has none (v4.3 — the rain is a
+      // CustomPainter field), Pareshan has none (the fog itself
+      // drifts), and Thaka Hua has none (v4.4 — the stars are
+      // procedural inside the cosmos shader).
       expect(MoodTheme.byMood[Mood.udaas]!.ambientSprite, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientSprite,
           'assets/overlays/sprite_ember.png');
-      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientSprite,
-          'assets/overlays/sprite_star.png');
+      // v4.4 — no cartoon star sprite: the stars are
+      // procedural inside the cosmos shader.
+      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientSprite, isNull);
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientSprite,
           'assets/overlays/sprite_petal.png');
       expect(MoodTheme.byMood[Mood.khush]!.ambientSprite, isNull);
@@ -164,7 +166,7 @@ void main() {
       expect(theme.cardFill, const Color(0x40000000));
       // The accent is a brighter cut of the palette on the dark
       // scene, so the nav, rings and bars stay visible on the
-      // deep twilight mesh.
+      // deep obsidian cosmos.
       expect(theme.accent.computeLuminance(), greaterThan(0.3));
     });
 
@@ -178,11 +180,11 @@ void main() {
       // The scene flag flips at the midpoint, like the overlay.
       expect(MoodTheme.lerp(a, b, 0.25).isDarkScene, isFalse);
       expect(MoodTheme.lerp(a, b, 0.75).isDarkScene, isTrue);
-      // The sprite flips with the same rule: Khush has none,
-      // Thaka Hua has the star sprite.
+      // The sprite flips with the same rule — and since
+      // v4.4 neither Khush nor Thaka Hua has one, both sides of
+      // the lerp are null.
       expect(MoodTheme.lerp(a, b, 0.25).ambientSprite, isNull);
-      expect(MoodTheme.lerp(a, b, 0.75).ambientSprite,
-          'assets/overlays/sprite_star.png');
+      expect(MoodTheme.lerp(a, b, 0.75).ambientSprite, isNull);
       final MoodTheme g = MoodTheme.byMood[Mood.ghussa]!;
       expect(MoodTheme.lerp(g, a, 0.25).ambientSprite,
           'assets/overlays/sprite_ember.png');
@@ -199,7 +201,7 @@ void main() {
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay,
           'assets/overlays/flames.png');
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
-          'assets/overlays/moon_3d.png');
+          'assets/overlays/moon_crescent_3d.png');
       expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay,
           'assets/overlays/fog_bank.png');
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
@@ -244,7 +246,7 @@ void main() {
             const Color(0x99FFFFFF));
       }
       expect(MoodTheme.byMood[Mood.thakaHua]!.navFill,
-          const Color(0x99000000));
+          const Color(0x59000000));
     });
 
     test('lerp blends the header colour and the nav fill', () {
@@ -445,6 +447,63 @@ void main() {
       }
       await flushAnimateTimers(tester);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Deep Universe — Thaka Hua (v4.4)', () {
+    test('Thaka Hua is the obsidian cosmos, not the old flat purple', () {
+      final MoodTheme theme = MoodTheme.byMood[Mood.thakaHua]!;
+      expect(theme.gradientTop, const Color(0xFF04040A));
+      expect(theme.gradientMiddle, const Color(0xFF120E24));
+      expect(theme.gradientBottom, const Color(0xFF1E173B));
+      // The mesh gradient is the shader's static twin, so the
+      // fallback (shader unavailable) is the same night.
+      expect(theme.meshColors.first, const Color(0xFF04040A));
+    });
+
+    test('the moon is a small realistic crescent + a distant planet', () {
+      final MoodTheme theme = MoodTheme.byMood[Mood.thakaHua]!;
+      expect(theme.ambientOverlay,
+          'assets/overlays/moon_crescent_3d.png');
+      expect(theme.ambientPlanet, 'assets/overlays/planet_rings.png');
+      // No cartoon star sprite — the stars are procedural inside
+      // the cosmos shader.
+      expect(theme.ambientSprite, isNull);
+      for (final Mood mood in Mood.values) {
+        if (mood == Mood.thakaHua) continue;
+        expect(MoodTheme.byMood[mood]!.ambientPlanet, isNull);
+      }
+    });
+
+    test('the pill + nav use dark-obsidian glass on Thaka Hua only', () {
+      final MoodTheme thaka = MoodTheme.byMood[Mood.thakaHua]!;
+      expect(thaka.chipFill, const Color(0x59000000));
+      expect(thaka.chipBorder, const Color(0x38FFFFFF));
+      expect(thaka.navFill, const Color(0x59000000));
+      expect(thaka.navBorder, const Color(0x38FFFFFF));
+      for (final Mood mood in <Mood>[
+        Mood.khush,
+        Mood.udaas,
+        Mood.ghussa,
+        Mood.pareshan,
+        Mood.purSukoon,
+      ]) {
+        final MoodTheme theme = MoodTheme.byMood[mood]!;
+        expect(theme.chipFill, const Color(0x47FFFFFF));
+        expect(theme.chipBorder, const Color(0xBFFFFFFF));
+        expect(theme.navBorder, const Color(0xBFFFFFFF));
+      }
+    });
+
+    test('lerp blends the new glass fields', () {
+      final MoodTheme a = MoodTheme.byMood[Mood.khush]!;
+      final MoodTheme b = MoodTheme.byMood[Mood.thakaHua]!;
+      final MoodTheme mid = MoodTheme.lerp(a, b, 0.5);
+      expect(mid.chipFill, Color.lerp(a.chipFill, b.chipFill, 0.5));
+      expect(mid.chipBorder, Color.lerp(a.chipBorder, b.chipBorder, 0.5));
+      expect(mid.navBorder, Color.lerp(a.navBorder, b.navBorder, 0.5));
+      expect(mid.ambientPlanet, b.ambientPlanet);
+      expect(MoodTheme.lerp(a, b, 0.25).ambientPlanet, isNull);
     });
   });
 }

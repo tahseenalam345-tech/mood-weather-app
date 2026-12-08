@@ -140,11 +140,14 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
       for (final String asset in <String>{
         'assets/overlays/storm_clouds.png',
         'assets/overlays/flames.png',
-        'assets/overlays/moon_3d.png',
+        // v4.4 — the small realistic crescent moon + the distant
+        // ringed planet (the old moon_3d.png and the cartoon star
+        // sprite are no longer used).
+        'assets/overlays/moon_crescent_3d.png',
+        'assets/overlays/planet_rings.png',
         'assets/overlays/fog_bank.png',
         'assets/overlays/sakura_branch.png',
         'assets/overlays/sprite_ember.png',
-        'assets/overlays/sprite_star.png',
         'assets/overlays/sprite_petal.png',
       }) {
         precacheImage(AssetImage(asset), context).catchError((_) {});
