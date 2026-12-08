@@ -11,23 +11,24 @@ import '../theme/mood_theme.dart';
 import 'ambient_layer.dart';
 import 'tap_ripple_layer.dart';
 
-/// Clean, dreamy illustrated atmosphere (v4.3).
+/// Clean, dreamy illustrated atmosphere (v4.5).
 ///
 /// The atmosphere is fully illustrated — a soft pastel mesh
 /// gradient, realistic 3D transparent PNG overlays animated
 /// full-screen edge-to-edge per mood, a pure-gradient golden sun
-/// for Khush, a painted rain field for Udaas, and the 3D liquid
-/// orb PNG in the hero area (that PNG lives in [LiquidOrbHero],
-/// on top of this layer).
+/// for Khush, a painted rain field for Udaas, a real-time GPU
+/// cosmos for Thaka Hua, a real-time GPU volcanic storm for
+/// Ghussa, and the 3D liquid orb PNG in the hero area (that PNG
+/// lives in [LiquidOrbHero], on top of this layer).
 ///
 /// Layer order, bottom to top:
 /// 1. the animated pastel mesh gradient — the base, morphing over
 ///    600 ms when the mood changes;
 /// 2. [AmbientLayer] — the mood's 3D overlay atmosphere (sun
-///    glow + rotating rays, storm clouds + rain, flames + embers,
-///    moon + stars, drifting fog, sakura + petals) in a
-///    non-interactive [IgnorePointer] layer, with a gentle tilt
-///    parallax so the sky has depth;
+///    glow + rotating rays, storm clouds + rain, GPU storm +
+///    fire glow + embers, moon + stars, drifting fog, sakura +
+///    petals) in a non-interactive [IgnorePointer] layer, with
+///    a gentle tilt parallax so the sky has depth;
 /// 3. the Udaas lightning flash — a subtle periodic white/blue
 ///    screen-wide flash (0.0 → 0.25 → 0.0, double-blink) every
 ///    4–6 s, synced with the lightning glow *inside* the clouds
@@ -139,7 +140,6 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
       if (!mounted) return;
       for (final String asset in <String>{
         'assets/overlays/storm_clouds.png',
-        'assets/overlays/flames.png',
         // v4.4 — the small realistic crescent moon + the distant
         // ringed planet (the old moon_3d.png and the cartoon star
         // sprite are no longer used).
@@ -147,7 +147,9 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
         'assets/overlays/planet_rings.png',
         'assets/overlays/fog_bank.png',
         'assets/overlays/sakura_branch.png',
-        'assets/overlays/sprite_ember.png',
+        // v4.5 — no flames.png, no sprite_ember.png: Ghussa's
+        // fire and embers are procedural inside the storm
+        // shader now.
         'assets/overlays/sprite_petal.png',
       }) {
         precacheImage(AssetImage(asset), context).catchError((_) {});

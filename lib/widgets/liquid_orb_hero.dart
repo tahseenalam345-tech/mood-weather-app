@@ -90,9 +90,17 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero> {
 
   @override
   Widget build(BuildContext context) {
+    // v4.5 — the hero scales with the screen: 24% of the screen
+    // height (~203 px on a 390x844 phone, ~195-210 px on
+    // standard mobile screens), so the greeting, weather stats,
+    // quote and BOTH rows of mood orbs fit above the bottom nav
+    // with zero scrolling. The old fixed 300 px box pushed the
+    // second orb row below the fold.
+    final double heroH = MediaQuery.of(context).size.height * 0.24;
+    final double glowSize = heroH;
     return SizedBox(
       width: 320,
-      height: 300,
+      height: heroH,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -100,8 +108,8 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero> {
           AnimatedContainer(
             duration: const Duration(milliseconds: 600),
             curve: Curves.easeInOut,
-            width: 260,
-            height: 260,
+            width: glowSize,
+            height: glowSize,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(
@@ -134,6 +142,7 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero> {
               mood: widget.mood,
               theme: widget.theme,
               program: _shaderFailed ? null : _program,
+              targetHeight: heroH,
             ),
           )
               .animate(onPlay: (controller) => controller.repeat(reverse: true))
@@ -159,7 +168,7 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero> {
           if (widget.chip != null)
             Positioned(
               right: 8,
-              bottom: 18,
+              bottom: 8,
               child: widget.chip!,
             ),
         ],
@@ -177,11 +186,16 @@ class _ShaderOrbView extends StatefulWidget {
     required this.mood,
     required this.theme,
     required this.program,
+    required this.targetHeight,
   });
 
   final Mood mood;
   final MoodTheme theme;
   final ui.FragmentProgram? program;
+
+  /// Render height of the orb (v4.5 — 24% of the screen height,
+  /// so the whole home screen fits above the bottom nav).
+  final double targetHeight;
 
   @override
   State<_ShaderOrbView> createState() => _ShaderOrbViewState();
@@ -302,7 +316,7 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
       final double imgW = image.width.toDouble();
       final double imgH = image.height.toDouble();
       final double aspect = imgH > 0 ? imgW / imgH : 1.0;
-      const double targetH = 260.0;
+      final double targetH = widget.targetHeight;
       final double targetW = (targetH * aspect).clamp(120.0, 300.0);
 
       return RepaintBoundary(
@@ -326,14 +340,14 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
     // the PNG asset is missing.
     return Image.asset(
       widget.mood.heroAsset,
-      height: 260,
+      height: widget.targetHeight,
       fit: BoxFit.contain,
       errorBuilder: (context, error, stackTrace) => Image.asset(
         'assets/images/hero_liquid_orb.png',
-        height: 260,
+        height: widget.targetHeight,
         fit: BoxFit.contain,
         errorBuilder: (context, error, stackTrace) =>
-            _FallbackOrb(theme: widget.theme),
+            _FallbackOrb(theme: widget.theme, size: widget.targetHeight * 0.83),
       ),
     );
   }
@@ -378,15 +392,18 @@ class _LiquidOrbShaderPainter extends CustomPainter {
 /// fresh pull before the delivered asset files are placed). Keeps the
 /// home screen usable instead of a broken image.
 class _FallbackOrb extends StatelessWidget {
-  const _FallbackOrb({required this.theme});
+  const _FallbackOrb({required this.theme, required this.size});
 
   final MoodTheme theme;
+
+  /// Diameter of the orb (v4.5 — 83% of the hero height).
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 216,
-      height: 216,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
@@ -416,16 +433,16 @@ class _FallbackOrb extends StatelessWidget {
       child: Stack(
         children: [
           Positioned(
-            top: 30,
-            left: 40,
+            top: size * 0.14,
+            left: size * 0.185,
             child: Transform.rotate(
               angle: -0.5,
               child: Container(
-                width: 74,
-                height: 34,
+                width: size * 0.34,
+                height: size * 0.16,
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(17),
+                  borderRadius: BorderRadius.circular(size * 0.08),
                 ),
               ),
             ),

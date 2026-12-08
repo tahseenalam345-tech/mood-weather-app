@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/mood.dart';
 import '../theme/mood_theme.dart';
 import 'cosmos_night.dart';
+import 'ghussa_storm.dart';
 import 'rain_canvas.dart';
 
 /// Ambient mood layer (v4.4) — the living sky behind the glass.
@@ -30,10 +31,15 @@ import 'rain_canvas.dart';
 ///   and the lightning now glows *inside* the clouds (a
 ///   white-blue radial flash behind the cloud layer, synced with
 ///   the screen-wide flash).
-/// * Ghussa — the flame band's top is faded with a vertical
-///   ShaderMask so it blends into the smoke, and the embers and
-///   flame aura sit *behind* the solid frosted-glass bottom nav
-///   (see [_BottomNav]), never over the icons.
+/// * Ghussa — the sky is now a real-time GPU volcanic storm
+///   ([GhussaStorm], `shaders/ghussa_storm.frag`): dark
+///   crimson-charcoal sky, fast diagonal wind and smoke, a
+///   molten fire glow rising from the bottom edge, and
+///   procedural golden-orange embers whipping upward. The
+///   static flame PNG and the ember sprites are GONE — the
+///   fire is 100% procedural. The glow rises *behind* the
+///   solid frosted-glass bottom nav (see [_BottomNav]), never
+///   over the icons.
 /// * Thaka Hua — the night is now a real-time GPU cosmos
 ///   ([CosmosNight], `shaders/cosmos_night.frag`): deep obsidian
 ///   gradient, drifting nebula dust, a 3-layer procedural
@@ -122,10 +128,6 @@ class _AmbientLayerState extends State<AmbientLayer>
         _falls = const <_FallSpec>[];
         _bokeh = List<_BokehSpec>.generate(
             10, (_) => _BokehSpec.random(rand));
-      case Mood.ghussa:
-        _falls = List<_FallSpec>.generate(
-            12, (_) => _FallSpec.ember(rand));
-        _bokeh = const <_BokehSpec>[];
       case Mood.purSukoon:
         _falls = List<_FallSpec>.generate(
             10, (_) => _FallSpec.petal(rand));
@@ -249,13 +251,11 @@ class _AmbientLayerState extends State<AmbientLayer>
 
   Widget _orbGlow(double w, double h) {
     final double glowSize = (w * 0.86).clamp(240.0, 360.0);
-    final double glowTop =
-        widget.mood == Mood.ghussa ? h - glowSize - 40 : 24.0;
     return _radialGlow(
       color: widget.theme.orbGlow,
       size: glowSize,
       opacity: 0.38,
-      top: glowTop,
+      top: 24.0,
       left: (w - glowSize) / 2,
     );
   }
@@ -508,110 +508,29 @@ class _AmbientLayerState extends State<AmbientLayer>
     return layers;
   }
 
-  // -- Ghussa: fire band + rising embers + warm smoke. --
+  // -- Ghussa: real-time GPU volcanic storm (v4.5). --
+  //
+  // The sky is a fragment shader (GhussaStorm): dark
+  // crimson-charcoal storm sky, fast diagonal wind and smoke,
+  // a volumetric molten fire glow rising from the bottom edge,
+  // and procedural golden-orange embers whipping upward —
+  // 100% procedural, zero static PNGs. The old flames.png
+  // band (rendered at 30% of the screen height with a
+  // ShaderMask-faded top) and the 12 ember sprites are gone.
+  // The fire glow rises *behind* the solid frosted-glass
+  // bottom nav bar, never over the icons.
   List<Widget> _ghussaLayers(double t, double w, double h) {
-    final double flicker =
-        0.92 + 0.08 * math.sin(t * math.pi * 2 * 30);
-    final List<Widget> layers = <Widget>[
-      // Warm flame glow rising from the bottom edge.
-      Positioned(
-        bottom: -h * 0.08,
-        left: -w * 0.2,
-        right: -w * 0.2,
-        height: h * 0.5,
-        child: Container(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment.bottomCenter,
-              radius: 0.85,
-              colors: <Color>[
-                Color(0x80FF6B5E),
-                Color(0x26FF6B5E),
-                Color(0x00FF6B5E),
-              ],
-              stops: <double>[0.0, 0.55, 1.0],
-            ),
-          ),
-        ),
-      ),
-      // Warm smoke wisps drifting low, tinted by the fire.
-      // Their top edge is faded softly so the smoke melts into
-      // the sky instead of ending in a hard horizontal line.
-      Positioned(
-        bottom: h * 0.10,
-        left: -w * 0.25,
-        width: w * 1.5,
-        height: h * 0.26,
-        child: Opacity(
-          opacity: 0.30,
-          child: ColorFiltered(
-            colorFilter: const ColorFilter.mode(
-              Color(0xFFE8A49B),
-              BlendMode.multiply,
-            ),
-            child: _verticalFade(
-              opaqueEdge: Alignment.bottomCenter,
-              clearEdge: Alignment.topCenter,
-              holdUntil: 0.2,
-              child: _overlay(
-                'assets/overlays/fog_bank.png',
-                fit: BoxFit.cover,
-              ),
-            ),
-          ),
-        ),
-      ),
-      // The realistic glowing fire band along the bottom edge,
-      // flickering gently — its top faded softly with a vertical
-      // ShaderMask so it blends into the smoke and wind instead
-      // of ending in a hard strip, and it stays *behind* the
-      // solid frosted-glass bottom nav bar. Tall enough that its
-      // fade zone overlaps the smoke's bottom edge, so no white
-      // gap opens between smoke and flames.
-      Positioned(
-        bottom: -6,
-        left: -24,
-        right: -24,
-        height: h * 0.30,
-        child: Opacity(
-          opacity: flicker,
-          child: _verticalFade(
-            opaqueEdge: Alignment.bottomCenter,
-            clearEdge: Alignment.topCenter,
-            holdUntil: 0.5,
-            child: _overlay(
-              widget.theme.ambientOverlay,
-              fit: BoxFit.cover,
-            ),
-          ),
-        ),
+    return <Widget>[
+      // 1. The GPU storm shader, full-screen, behind everything.
+      // If the shader cannot load on this platform, GhussaStorm
+      // renders nothing and the dark crimson mesh gradient
+      // underneath still shows — never a crash, never a black
+      // screen.
+      Positioned.fill(
+        key: const ValueKey<String>('ghussa_storm'),
+        child: GhussaStorm(time: t),
       ),
     ];
-    // Glowing ember sprites rising along the bottom and side
-    // edges, fading in and out as they climb.
-    for (final _FallSpec spec in _falls) {
-      final double p = (t * spec.speed + spec.phase) % 1.0;
-      final double top = h - p * h * 0.8 + 40;
-      final double left = spec.x * w +
-          math.sin((t * 1.5 + spec.phase) * math.pi * 2) * spec.sway;
-      final double fade = p < 0.15
-          ? p / 0.15
-          : (p > 0.7 ? (1.0 - p) / 0.3 : 1.0);
-      final double size = spec.size * (0.7 + 0.6 * p);
-      layers.add(
-        Positioned(
-          top: top,
-          left: left,
-          width: size,
-          height: size,
-          child: Opacity(
-            opacity: (fade * spec.opacity).clamp(0.0, 1.0),
-            child: _overlay(widget.theme.ambientSprite),
-          ),
-        ),
-      );
-    }
-    return layers;
   }
 
   // -- Thaka Hua: real-time GPU deep universe (v4.4). --
@@ -913,10 +832,12 @@ class _AmbientLayerState extends State<AmbientLayer>
   }
 }
 
-/// One falling / rising particle: a petal or an ember. [speed] is
-/// cycles per 60 s clock (an ember ~8 = a 7 s climb; a petal ~5 =
-/// a 12 s drift). [sway] is the horizontal wobble in pixels;
-/// [rotSpeed] is rotations per clock.
+/// One falling particle: a petal. [speed] is cycles per 60 s
+/// clock (a petal ~5 = a 12 s drift). [sway] is the horizontal
+/// wobble in pixels; [rotSpeed] is rotations per clock.
+///
+/// (v4.5 — the ember factory is gone: Ghussa's embers are
+/// procedural inside the storm shader now.)
 class _FallSpec {
   const _FallSpec({
     required this.x,
@@ -928,19 +849,6 @@ class _FallSpec {
     required this.rotSpeed,
     required this.driftX,
   });
-
-  factory _FallSpec.ember(math.Random rand) {
-    return _FallSpec(
-      x: rand.nextDouble(),
-      phase: rand.nextDouble(),
-      speed: 6 + rand.nextDouble() * 4,
-      size: 14 + rand.nextDouble() * 10,
-      opacity: 0.75 + rand.nextDouble() * 0.25,
-      sway: 14 + rand.nextDouble() * 12,
-      rotSpeed: 0,
-      driftX: 0,
-    );
-  }
 
   factory _FallSpec.petal(math.Random rand) {
     return _FallSpec(
