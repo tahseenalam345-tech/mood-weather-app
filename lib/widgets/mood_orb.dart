@@ -101,8 +101,10 @@ class _MoodOrbState extends State<MoodOrb> {
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOutBack,
             child: Container(
-              width: 84,
-              height: 84,
+              // v4.5 — 70 px (was 84 px), so both rows of 3 orbs
+              // fit above the bottom nav with zero scrolling.
+              width: 70,
+              height: 70,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 boxShadow: [
@@ -124,8 +126,8 @@ class _MoodOrbState extends State<MoodOrb> {
               ),
               child: Image.asset(
                 MoodOrb.assetFor(widget.mood),
-                width: 84,
-                height: 84,
+                width: 70,
+                height: 70,
                 fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) =>
                     _FallbackOrb(mood: widget.mood, orbTheme: orbTheme),
@@ -140,9 +142,17 @@ class _MoodOrbState extends State<MoodOrb> {
                 delay: widget.floatDelay,
                 curve: Curves.easeInOut,
               ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
+          // Single-line label (v4.5): the orb grid cells are
+          // 101–111 px wide, and a two-line label would push
+          // the column past the cell height. Ellipsis is only
+          // a safety net — at 13 px every label fits on one
+          // line in the real font.
           Text(
             widget.mood.labelRoman,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: AppFonts.jakarta(
               color: widget.screenTheme.textPrimary,
               fontSize: 13,
@@ -167,8 +177,9 @@ class _FallbackOrb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 84,
-      height: 84,
+      // v4.5 — 70 px to match the real orb.
+      width: 70,
+      height: 70,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
@@ -190,19 +201,19 @@ class _FallbackOrb extends StatelessWidget {
       child: Stack(
         children: [
           Positioned(
-            top: 11,
-            left: 15,
+            top: 9,
+            left: 12,
             child: Container(
-              width: 30,
-              height: 16,
+              width: 25,
+              height: 13,
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.75),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(7),
               ),
             ),
           ),
           Center(
-            child: Icon(mood.icon, color: Colors.white, size: 34),
+            child: Icon(mood.icon, color: Colors.white, size: 28),
           ),
         ],
       ),
