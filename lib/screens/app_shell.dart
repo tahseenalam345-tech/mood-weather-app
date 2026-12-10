@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/quotes.dart';
 import '../models/mood.dart';
+import '../services/ambient_sound_service.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/cloud_mood_log_service.dart';
@@ -45,6 +46,7 @@ class AppShell extends StatefulWidget {
     this.moodLogService,
     this.profileService,
     this.audioService,
+    this.ambientSoundService,
     this.authService,
     this.cloudLogService,
     this.onResetOnboarding,
@@ -66,6 +68,10 @@ class AppShell extends StatefulWidget {
   /// Injectable for tests — production creates a real [AudioService].
   final AudioService? audioService;
 
+  /// Injectable for tests — production creates a real
+  /// [AmbientSoundService].
+  final AmbientSoundService? ambientSoundService;
+
   /// Injectable for tests — production passes the [AuthService]
   /// built in [main]. Null in older tests: the shell runs in guest
   /// mode and the Settings account card reports sign-in as
@@ -85,7 +91,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   Mood _selected = Mood.khush;
   int _quoteIndex = 0;
   int _tab = 0;
@@ -110,6 +116,11 @@ class _AppShellState extends State<AppShell>
   bool _logUnavailable = false;
 
   late final AudioService _audioService;
+
+  /// Ambient nature soundscapes (v4.10) — a second player,
+  /// separate from the music, following the mood with a 600 ms
+  /// cross-fade and its own persisted mute state.
+  late final AmbientSoundService _ambientService;
 
   /// Venom liquid takeover transition state (v5).
   final GlobalKey _sceneCaptureKey = GlobalKey();
@@ -153,6 +164,18 @@ class _AppShellState extends State<AppShell>
     _audioService = widget.audioService ?? AudioService();
     _audioService.setChoice(
         widget.profileService?.audioChoice ?? AudioChoice.music);
+    // Ambient soundscapes (v4.10): a second player, separate from
+    // the music. It follows the mood from the first frame and
+    // auto-starts once the app is open (unless muted — the mute
+    // state persists in the user profile).
+    _ambientService = widget.ambientSoundService ??
+        AmbientSoundService(
+            muted: widget.profileService?.ambientMuted ?? false);
+    unawaited(_ambientService.setMood(_selected));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_ambientService.start());
+    });
+    WidgetsBinding.instance.addObserver(this);
     // Onboarding city wins when one was saved; otherwise the
     // device-location flow (which itself falls back to Kharian).
     final String profileCity = widget.profileService?.cityName ?? '';
@@ -210,13 +233,31 @@ class _AppShellState extends State<AppShell>
   @override
   void dispose() {
     _authSubscription?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _venomController.removeStatusListener(_handleVenomStatus);
     _venomAnimation.dispose();
     _venomController.dispose();
     _previousScene?.dispose();
     _previousScene = null;
     _audioService.dispose();
+    _ambientService.dispose();
     super.dispose();
+  }
+
+  /// Pauses the ambient bed when the app goes to the background
+  /// and resumes it on return (v4.10). The music player is
+  /// untouched — the user controls it with the play button.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+        unawaited(_ambientService.pauseForBackground());
+      case AppLifecycleState.resumed:
+        unawaited(_ambientService.resumeFromBackground());
+    }
   }
 
   /// Reacts to auth state changes (v4.6).
@@ -342,6 +383,9 @@ class _AppShellState extends State<AppShell>
     // Follow the mood with music (only switches the track when
     // audio is already playing; otherwise it loads for next play).
     await _audioService.setMood(mood);
+    // Follow the mood with the ambient soundscape too (v4.10):
+    // a 600 ms cross-fade to the new loop; a no-op when muted.
+    await _ambientService.setMood(mood);
     // Log the pick for today — one entry per calendar day, replaced
     // if the mood is changed again later today. A storage failure
     // never blocks the mood change itself.
@@ -534,6 +578,15 @@ class _AppShellState extends State<AppShell>
     if (mounted) setState(() {});
   }
 
+  /// Flips the ambient-soundscape mute (v4.10) and persists it.
+  /// The AppBar button rebuilds itself from the service's
+  /// [ValueNotifier], so no setState is needed here.
+  Future<void> _toggleAmbientMuted() async {
+    final bool muted = !_ambientService.isMuted;
+    await widget.profileService?.setAmbientMuted(muted);
+    await _ambientService.setMuted(muted);
+  }
+
   @override
   Widget build(BuildContext context) {
     final MoodTheme theme = MoodTheme.byMood[_selected]!;
@@ -578,6 +631,11 @@ class _AppShellState extends State<AppShell>
                   ),
                 ),
                 actions: [
+                  _AmbientMuteButton(
+                    ambientService: _ambientService,
+                    theme: theme,
+                    onToggle: _toggleAmbientMuted,
+                  ),
                   IconButton(
                     icon: Icon(Icons.settings_outlined,
                         color: theme.headerTextColor),
@@ -669,6 +727,41 @@ class _AppShellState extends State<AppShell>
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Ambient-sound mute/unmute toggle in the app bar (v4.10).
+/// Sits next to the settings icon; the icon follows the ambient
+/// service's persisted mute state.
+class _AmbientMuteButton extends StatelessWidget {
+  const _AmbientMuteButton({
+    required this.ambientService,
+    required this.theme,
+    required this.onToggle,
+  });
+
+  final AmbientSoundService ambientService;
+
+  /// Active mood's theme (v4) — the icon follows the adaptive text.
+  final MoodTheme theme;
+
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ambientService.mutedNotifier,
+      builder: (context, muted, _) {
+        return IconButton(
+          icon: Icon(
+            muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+            color: theme.headerTextColor,
+          ),
+          tooltip: muted ? 'Unmute ambient sounds' : 'Mute ambient sounds',
+          onPressed: onToggle,
+        );
+      },
     );
   }
 }

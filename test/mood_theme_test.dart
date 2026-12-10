@@ -27,10 +27,11 @@ void main() {
       expect(
         MoodTheme.byMood[Mood.udaas]!.meshColors,
         const <Color>[
-          Color(0xFFDCE6F2),
-          Color(0xFFB8CCE6),
-          Color(0xFF9BAED4),
-          Color(0xFFC3D2EA),
+          // v4.10 — deep rainy twilight, not the old pale blue.
+          Color(0xFF141B29),
+          Color(0xFF243147),
+          Color(0xFF384863),
+          Color(0xFF4E5D78),
         ],
       );
       expect(
@@ -139,11 +140,12 @@ void main() {
     });
   });
 
-  group('Adaptive contrast (v4.1 — only the two dark scenes are dark)', () {
+  group('Adaptive contrast (v4.1 — the three dark scenes are dark)', () {
     test('light scenes keep dark charcoal text on light glass', () {
       for (final Mood mood in <Mood>[
         Mood.khush,
-        Mood.udaas,
+        // v4.10 — Udaas is a dark scene now (deep rainy twilight),
+        // so it left this group.
         Mood.pareshan,
         Mood.purSukoon,
       ]) {
@@ -183,6 +185,15 @@ void main() {
           MoodTheme.paperSoft);
       expect(MoodTheme.byMood[Mood.ghussa]!.textSecondary,
           const Color(0xFFF5E6E8));
+      // v4.10 — Udaas is the third dark scene: crisp soft-white
+      // (#F0F4F8) text on frosted dark-slate glass.
+      final MoodTheme udaas = MoodTheme.byMood[Mood.udaas]!;
+      expect(udaas.isDarkScene, isTrue);
+      expect(udaas.textPrimary, const Color(0xFFF0F4F8));
+      expect(udaas.textSecondary, const Color(0xC2F0F4F8));
+      expect(udaas.textFaint, const Color(0x8CF0F4F8));
+      expect(udaas.cardFill, const Color(0x40000000));
+      expect(udaas.accent.computeLuminance(), greaterThan(0.3));
     });
 
     test('lerp blends the text colours and flips the scene flag', () {
@@ -227,12 +238,13 @@ void main() {
     test('header text is crisp white over the dark scenes', () {
       // The storm clouds cover the top of the screen on Udaas,
       // so the header ("Mood Weather", greeting, app-bar icons)
-      // is white there while the rest of the screen keeps dark
-      // ink on the light misty blue. Thaka Hua and Ghussa are
-      // dark scenes, so their headers are white too; every
-      // other mood keeps the dark charcoal header.
+      // is soft-white there (#F0F4F8, v4.10) while the rest of
+      // the screen keeps soft-white on the deep rainy twilight.
+      // Thaka Hua and Ghussa are dark scenes, so their headers
+      // are white too; every other mood keeps the dark charcoal
+      // header.
       expect(MoodTheme.byMood[Mood.udaas]!.headerTextColor,
-          MoodTheme.paper);
+          const Color(0xFFF0F4F8));
       expect(MoodTheme.byMood[Mood.thakaHua]!.headerTextColor,
           MoodTheme.paper);
       expect(MoodTheme.byMood[Mood.ghussa]!.headerTextColor,
@@ -252,9 +264,9 @@ void main() {
       // glow reads as a warm haze behind the bar, never a wash
       // over the icons. Thaka Hua is the exception: black 0.35,
       // so the deep space background shines through cleanly.
+      // Udaas (v4.10) uses the same black 0.35 as Thaka Hua.
       for (final Mood mood in <Mood>[
         Mood.khush,
-        Mood.udaas,
         Mood.pareshan,
         Mood.purSukoon,
       ]) {
@@ -263,6 +275,8 @@ void main() {
       }
       expect(MoodTheme.byMood[Mood.ghussa]!.navFill,
           const Color(0x99000000));
+      expect(MoodTheme.byMood[Mood.udaas]!.navFill,
+          const Color(0x59000000));
       expect(MoodTheme.byMood[Mood.thakaHua]!.navFill,
           const Color(0x59000000));
     });
