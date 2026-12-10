@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/auth_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/city_search_sheet.dart';
 import '../widgets/glass_card.dart';
+import 'auth_screen.dart';
 
 /// Settings page (v2).
 ///
@@ -28,6 +30,8 @@ class SettingsScreen extends StatefulWidget {
     required this.onResetOnboarding,
     required this.weatherService,
     this.theme,
+    this.authService,
+    this.onOpenAuth,
   });
 
   final UserProfileService? profileService;
@@ -41,6 +45,13 @@ class SettingsScreen extends StatefulWidget {
 
   /// Active mood's theme (v4) — drives the adaptive text + glass.
   final MoodTheme? theme;
+
+  /// Auth service (v4.6). Null in older tests: the account card
+  /// reports sign-in as unavailable.
+  final AuthService? authService;
+
+  /// Opens the auth screen overlay (v4.6) in the given mode.
+  final ValueChanged<AuthMode>? onOpenAuth;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -72,6 +83,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ? 'Name cleared.'
             : 'Saved — hello, $name.'),
       ),
+    );
+    setState(() {});
+  }
+
+  Future<void> _signOut() async {
+    await widget.authService?.signOut();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Signed out.')),
     );
     setState(() {});
   }
@@ -189,6 +209,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: 'Change city',
                       onTap: _openCitySearch,
                       theme: theme,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            // Account (v4.6 — Supabase Auth).
+            GlassCard(
+              theme: theme,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _SectionTitle('ACCOUNT', theme: theme),
+                  const SizedBox(height: 6),
+                  Builder(
+                    builder: (context) {
+                      final AuthService? auth = widget.authService;
+                      final AppUser? user = auth?.currentUser;
+                      if (auth == null || !auth.isAvailable) {
+                        return Text(
+                          'Sign-in is unavailable right now. Check '
+                          'your connection and restart the app — '
+                          'your moods stay saved on this device.',
+                          style: AppFonts.jakarta(
+                            color: inkSoft,
+                            fontSize: 14,
+                            height: 1.4,
+                          ),
+                        );
+                      }
+                      if (user != null) {
+                        return Text(
+                          'Signed in as ${user.displayLabel}\n${user.email}',
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            height: 1.5,
+                          ),
+                        );
+                      }
+                      return Text(
+                        'You are browsing as a guest — your moods '
+                        'are saved on this device only. Sign in to '
+                        'save them in the cloud and see them on any '
+                        'device.',
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 14,
+                          height: 1.4,
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Builder(
+                      builder: (context) {
+                        final AuthService? auth = widget.authService;
+                        final bool signedIn = auth?.isSignedIn ?? false;
+                        if (signedIn) {
+                          return _GlassButton(
+                            label: 'Sign out',
+                            onTap: _signOut,
+                            theme: theme,
+                          );
+                        }
+                        return _GlassButton(
+                          label: 'Sign in / Create account',
+                          onTap: () => widget.onOpenAuth
+                              ?.call(AuthMode.signIn),
+                          theme: theme,
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -316,7 +411,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Mood Weather v4.2.0 — live weather by Open-Meteo.',
+              'Mood Weather v4.6.0 — live weather by Open-Meteo.',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
                 color: inkFaint,

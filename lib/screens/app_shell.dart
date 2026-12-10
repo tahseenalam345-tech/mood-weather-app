@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -7,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import '../data/quotes.dart';
 import '../models/mood.dart';
 import '../services/audio_service.dart';
+import '../services/auth_service.dart';
+import '../services/cloud_mood_log_service.dart';
 import '../services/mood_log_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
@@ -16,6 +19,7 @@ import '../widgets/city_search_sheet.dart';
 import '../widgets/live_atmosphere_background.dart';
 import '../widgets/share_card.dart';
 import '../widgets/venom_transition_overlay.dart';
+import 'auth_screen.dart';
 import 'home_screen.dart';
 import 'log_screen.dart';
 import 'report_screen.dart';
@@ -41,6 +45,8 @@ class AppShell extends StatefulWidget {
     this.moodLogService,
     this.profileService,
     this.audioService,
+    this.authService,
+    this.cloudLogService,
     this.onResetOnboarding,
   });
 
@@ -59,6 +65,16 @@ class AppShell extends StatefulWidget {
 
   /// Injectable for tests — production creates a real [AudioService].
   final AudioService? audioService;
+
+  /// Injectable for tests — production passes the [AuthService]
+  /// built in [main]. Null in older tests: the shell runs in guest
+  /// mode and the Settings account card reports sign-in as
+  /// unavailable.
+  final AuthService? authService;
+
+  /// Injectable for tests — production passes the cloud log service
+  /// built in [main]. Null means mood logs stay local only.
+  final CloudMoodLogService? cloudLogService;
 
   /// Called when the user resets onboarding from Settings; the root
   /// shows the onboarding flow again.
@@ -105,6 +121,17 @@ class _AppShellState extends State<AppShell>
   bool _venomActive = false;
   int _captureToken = 0;
 
+  /// Auth state subscription (v4.6). Rebuilds the shell (and the
+  /// Settings account card) on sign-in / sign-out, pulls the cloud
+  /// log down on sign-in, and opens the "set a new password" screen
+  /// when a password-reset link is opened.
+  StreamSubscription<AuthStateEvent>? _authSubscription;
+
+  /// Which auth form is shown as a full-screen overlay, or null
+  /// when none is open. Set from Settings ("Sign in / Create
+  /// account") or by a password-recovery deep link.
+  AuthMode? _authOverlayMode;
+
   @override
   void initState() {
     super.initState();
@@ -118,6 +145,9 @@ class _AppShellState extends State<AppShell>
     );
     _venomController.addStatusListener(_handleVenomStatus);
     _initVenomShader();
+
+    _authSubscription =
+        widget.authService?.authStateChanges.listen(_handleAuthEvent);
 
     _weatherService = widget.weatherService ?? WeatherService();
     _audioService = widget.audioService ?? AudioService();
@@ -179,6 +209,7 @@ class _AppShellState extends State<AppShell>
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     _venomController.removeStatusListener(_handleVenomStatus);
     _venomAnimation.dispose();
     _venomController.dispose();
@@ -186,6 +217,58 @@ class _AppShellState extends State<AppShell>
     _previousScene = null;
     _audioService.dispose();
     super.dispose();
+  }
+
+  /// Reacts to auth state changes (v4.6).
+  void _handleAuthEvent(AuthStateEvent event) {
+    if (!mounted) return;
+    switch (event) {
+      case AuthStateEvent.signedIn:
+        // Pull the user's cloud mood history into the local log
+        // (only fills days with no local entry), then refresh.
+        _syncCloudLogDown();
+        setState(() {});
+      case AuthStateEvent.signedOut:
+        setState(() {});
+      case AuthStateEvent.passwordRecovery:
+        // A reset link was opened: a recovery session is active.
+        // Show the "set a new password" screen over everything.
+        setState(() => _authOverlayMode = AuthMode.setNewPassword);
+    }
+  }
+
+  /// Fire-and-forget cloud pull after sign-in. A failure is
+  /// silent — the local log is the source of truth and the next
+  /// sign-in retries it.
+  Future<void> _syncCloudLogDown() async {
+    final AuthService? auth = widget.authService;
+    final CloudMoodLogService? cloud = widget.cloudLogService;
+    final MoodLogService? local = _logService;
+    final String? userId = auth?.currentUser?.id;
+    if (auth == null || cloud == null || local == null || userId == null) {
+      return;
+    }
+    try {
+      await cloud.syncDown(local, userId);
+    } catch (_) {
+      // Local log stays as it is.
+    }
+    if (!mounted) return;
+    _refreshLog();
+  }
+
+  /// Fire-and-forget cloud save after a mood pick. A failure never
+  /// blocks the mood change or the local log.
+  Future<void> _saveMoodToCloud(Mood mood) async {
+    final AuthService? auth = widget.authService;
+    final CloudMoodLogService? cloud = widget.cloudLogService;
+    final String? userId = auth?.currentUser?.id;
+    if (auth == null || cloud == null || userId == null) return;
+    try {
+      await cloud.saveMood(userId: userId, mood: mood);
+    } catch (_) {
+      // The local log already has it; the next pick retries.
+    }
   }
 
   void _refreshLog() {
@@ -267,6 +350,9 @@ class _AppShellState extends State<AppShell>
     } catch (_) {
       // The log and report simply keep showing the last loaded days.
     }
+    // Signed in: the same pick also goes to the cloud (v4.6).
+    // Fire-and-forget — a cloud failure never blocks anything.
+    unawaited(_saveMoodToCloud(mood));
     if (!mounted) return;
     _refreshLog();
   }
@@ -532,6 +618,9 @@ class _AppShellState extends State<AppShell>
                     onResetOnboarding: widget.onResetOnboarding,
                     weatherService: _weatherService,
                     theme: theme,
+                    authService: widget.authService,
+                    onOpenAuth: (AuthMode mode) =>
+                        setState(() => _authOverlayMode = mode),
                   ),
                 ],
               ),
@@ -554,6 +643,17 @@ class _AppShellState extends State<AppShell>
                 oldScreen: _previousScene,
                 program: _venomProgram,
               ),
+            ),
+          ),
+        // Auth overlay (v4.6): sign in / sign up / forgot password,
+        // or "set a new password" after a reset link is opened.
+        // Covers the whole screen, including the app bar and nav.
+        if (_authOverlayMode != null && widget.authService != null)
+          Positioned.fill(
+            child: AuthScreen(
+              authService: widget.authService!,
+              initialMode: _authOverlayMode!,
+              onClose: () => setState(() => _authOverlayMode = null),
             ),
           ),
       ],

@@ -24,6 +24,18 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- v4.6 — Supabase Auth deep link: password-reset emails
+                 redirect to moodweather://reset-password, and the
+                 supabase_flutter SDK exchanges the code in that link
+                 for a session automatically. The same URL must be
+                 listed in the Supabase dashboard (Authentication →
+                 URL Configuration → Redirect URLs). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="moodweather"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
