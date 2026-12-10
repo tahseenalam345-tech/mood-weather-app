@@ -107,7 +107,7 @@ void main() {
   group('SupabaseConfig', () {
     test('points at the real project with a publishable key', () {
       expect(SupabaseConfig.url,
-          'https://gsofwewxouehasermuno.supabase.co');
+          'https://ckgxjzgkiqzqrbmlwfsg.supabase.co');
       expect(Uri.tryParse(SupabaseConfig.url)?.hasScheme, isTrue);
       // Publishable keys are public by design — but the service_role
       // key must never appear in the app.

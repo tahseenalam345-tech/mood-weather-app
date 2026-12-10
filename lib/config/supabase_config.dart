@@ -14,15 +14,15 @@
 /// immediately in the Supabase dashboard (Settings → API).
 abstract final class SupabaseConfig {
   /// Project URL, from the Supabase dashboard (Settings → API →
-  /// Project URL). Project created 10 Dec 2026.
+  /// Project URL). Project switched 10 Dec 2026.
   static const String url =
-      'https://gsofwewxouehasermuno.supabase.co';
+      'https://ckgxjzgkiqzqrbmlwfsg.supabase.co';
 
   /// Publishable (anon) key, from the Supabase dashboard
   /// (Settings → API → Publishable key). Public by design — see
   /// the note above. RLS does the protecting, not this key.
   static const String anonKey =
-      'sb_publishable_diu9uAaTegFSKfIXDKchYw_ZtFSO5yc';
+      'sb_publishable_g_rKPFZ5L5LmQ7_E4dYabQ_OYMXJRKb';
 
   /// Custom URL scheme the app listens on for auth callbacks
   /// (password-reset links). Registered in

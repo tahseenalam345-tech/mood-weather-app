@@ -2,7 +2,7 @@
 -- =====================================================
 -- HOW TO RUN THIS (one time, in the Supabase dashboard):
 --   1. Open https://supabase.com/dashboard → your project
---      (gsofwewxouehasermuno) → SQL Editor → New query.
+--      (ckgxjzgkiqzqrbmlwfsg) → SQL Editor → New query.
 --   2. Paste this whole file and press Run. It is safe to run
 --      twice — every statement is idempotent (IF NOT EXISTS /
 --      DROP TRIGGER IF EXISTS / CREATE POLICY only when missing
