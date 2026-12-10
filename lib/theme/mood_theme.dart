@@ -226,25 +226,38 @@ class MoodTheme {
   }
 
   static const Map<Mood, MoodTheme> byMood = {
-    // Khush — warm golden peach, soft apricot, creamy sunlight.
-    // Light scene: dark charcoal text on light frosted glass.
+    // Khush — cinematic morning sunrise (v4.9). The sky is a
+    // real-time GPU fragment shader (`shaders/khush_sunrise.frag`):
+    // deep twilight-lavender (#2B2440) at the top -> dusty rose
+    // (#6E476B) -> apricot-amber (#D97B54) -> glowing golden
+    // horizon light (#FAD09E) -> warm creamy bronze-peach
+    // (#E6B896) at the bottom, with two mist-shrouded mountain
+    // ranges, a rising sun between the peaks, god rays, dust
+    // motes and distant birds. The mesh gradient below is the
+    // shader's static twin, so the fallback (shader
+    // unavailable) is the same dawn, never the old flat pale
+    // peach. The top of the scene is dark, so the header text
+    // is soft warm ivory (#FFF8F0) with a subtle drop shadow;
+    // the rest of the screen keeps dark ink on the light
+    // creamy bronze below.
     Mood.khush: MoodTheme(
       meshColors: <Color>[
-        Color(0xFFFDE4D2),
-        Color(0xFFF7C5A8),
-        Color(0xFFF3B59B),
-        Color(0xFFF9D9B8),
+        Color(0xFF2B2440),
+        Color(0xFF6E476B),
+        Color(0xFFD97B54),
+        Color(0xFFE6B896),
       ],
-      gradientTop: Color(0xFFFDE4D2),
-      gradientMiddle: Color(0xFFF7C5A8),
-      gradientBottom: Color(0xFFF3B59B),
+      gradientTop: Color(0xFF2B2440),
+      gradientMiddle: Color(0xFFD97B54),
+      gradientBottom: Color(0xFFE6B896),
       blobOne: Color(0xFFFFC98A),
-      blobTwo: Color(0xFFF2A0B5),
+      blobTwo: Color(0xFFD98A7A),
       orbBase: Color(0xFFF28C3C),
       orbGlow: Color(0xFFFFC46B),
       accent: Color(0xFFC96A1B),
-      // v4.3 — no sun PNG: the sun is a pure radial golden glow
-      // + rotating sunbeam rays, so there are zero hard edges.
+      // v4.9 — no sun PNG and no gradient sun: the sunrise is
+      // procedural inside the shader (mountains + sun + rays +
+      // motes + birds).
       ambientOverlay: null,
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
@@ -253,7 +266,10 @@ class MoodTheme {
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
-      headerTextColor: MoodTheme.ink,
+      // v4.9 — the dawn sky is dark at the top, so the header
+      // text is soft warm ivory; the rest of the screen keeps
+      // dark ink on the light creamy bronze below.
+      headerTextColor: Color(0xFFFFF8F0),
       navFill: Color(0x99FFFFFF),
       navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,

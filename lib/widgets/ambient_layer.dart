@@ -7,6 +7,7 @@ import '../models/mood.dart';
 import '../theme/mood_theme.dart';
 import 'cosmos_night.dart';
 import 'ghussa_storm.dart';
+import 'khush_sunrise.dart';
 import 'rain_canvas.dart';
 
 /// Ambient mood layer (v4.4) — the living sky behind the glass.
@@ -17,12 +18,16 @@ import 'rain_canvas.dart';
 /// as static cut-outs with rough edges.
 /// v4.4 rebuilds the Thaka Hua night as a real-time GPU cosmos:
 ///
-/// * Khush — the sun PNG is GONE (its chroma-keyed rays kept a
-///   greenish jagged fringe). The sun is now a pure radial golden
-///   glow + slowly rotating volumetric sunbeam rays
-///   (SweepGradient wedges, faded out by a radial ShaderMask, so
-///   there are zero hard edges) + gently floating golden bokeh
-///   dust. No PNG at all, nothing to fringe.
+/// * Khush — a cinematic morning sunrise, a real-time GPU
+///   scene ([KhushSunrise], `shaders/khush_sunrise.frag`): a
+///   multi-stop dawn sky, two mist-shrouded mountain ranges
+///   with a valley notch where the sun rises, volumetric god
+///   rays, golden dust motes and a small flock of distant
+///   birds. The mountains sit in the upper-mid horizon behind
+///   the center liquid orb and never cover the mood buttons,
+///   the weather pill, or the bottom nav; the lower half stays
+///   calm creamy bronze-peach so cards and dark text stay
+///   readable.
 /// * Udaas — the storm clouds are wrapped in a vertical
 ///   ShaderMask (opaque at the top, dissolving to transparent at
 ///   the bottom) so they melt into the misty blue sky instead of
@@ -96,7 +101,6 @@ class _AmbientLayerState extends State<AmbientLayer>
   /// mood changes. Deterministic per mood, so the sky never
   /// jumps on a rebuild.
   List<_FallSpec> _falls = const <_FallSpec>[];
-  List<_BokehSpec> _bokeh = const <_BokehSpec>[];
 
   @override
   void initState() {
@@ -124,17 +128,11 @@ class _AmbientLayerState extends State<AmbientLayer>
     final math.Random rand =
         math.Random(widget.mood.index * 7919 + 13);
     switch (widget.mood) {
-      case Mood.khush:
-        _falls = const <_FallSpec>[];
-        _bokeh = List<_BokehSpec>.generate(
-            10, (_) => _BokehSpec.random(rand));
       case Mood.purSukoon:
         _falls = List<_FallSpec>.generate(
             10, (_) => _FallSpec.petal(rand));
-        _bokeh = const <_BokehSpec>[];
       default:
         _falls = const <_FallSpec>[];
-        _bokeh = const <_BokehSpec>[];
     }
   }
 
@@ -277,161 +275,30 @@ class _AmbientLayerState extends State<AmbientLayer>
     }
   }
 
-  // -- Khush: pure-gradient golden sun + rotating sunbeams + bokeh.
+  // -- Khush: cinematic morning sunrise (v4.9). --
   //
-  // v4.3 — NO sun PNG. The v4.2 sun_3d.png kept a greenish
-  // jagged fringe around its rays no matter how it was keyed, so
-  // the sun is built from gradients only: a radial golden glow,
-  // a bright core, slowly rotating volumetric sunbeam rays
-  // (SweepGradient wedges faded out by a radial ShaderMask), and
-  // floating golden bokeh dust. Gradients have no edges to
-  // fringe — the sun is borderless by construction.
+  // The sky is a real-time GPU sunrise ([KhushSunrise],
+  // `shaders/khush_sunrise.frag`): a multi-stop dawn sky, two
+  // mist-shrouded mountain ranges with a valley notch where the
+  // sun rises, volumetric god rays, golden dust motes and a
+  // small flock of distant birds — 100% procedural, zero
+  // static PNGs. The old pure-gradient sun glow + rotating
+  // rays + bokeh are GONE — the user called the pale peach
+  // flat. The mountains sit in the upper-mid horizon behind
+  // the center liquid orb and never cover the mood buttons,
+  // the weather pill, or the bottom nav. If the shader cannot
+  // load on this platform, KhushSunrise renders nothing and
+  // the dawn mesh gradient underneath still shows — never a
+  // crash, never a black screen.
   List<Widget> _khushLayers(double t, double w, double h) {
-    final double glowSize = (w * 1.15).clamp(320.0, 520.0);
-    final double raysSize = (w * 1.5).clamp(420.0, 680.0);
-    // One slow rotation per 60 s clock + a gentle breathing
-    // pulse, so the beams are always visibly alive.
-    final double rayAngle = t * math.pi * 2;
-    final double rayPulse = 0.82 + 0.18 * math.sin(t * math.pi * 2 * 6);
-    final double coreSize = (w * 0.34).clamp(120.0, 170.0);
-    final double corePulse = 1.0 + 0.03 * math.sin(t * math.pi * 2 * 15);
-    final List<Widget> layers = <Widget>[
-      // Volumetric sunbeam glow radiating from the top-right
-      // corner — a pure radial gradient, never a flat circle.
-      Positioned(
-        key: const ValueKey<String>('khush_sun_glow'),
-        top: -glowSize * 0.42,
-        right: -glowSize * 0.42,
-        width: glowSize,
-        height: glowSize,
-        child: Container(
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: <Color>[
-                Color(0x8CFFC46B),
-                Color(0x33FFC46B),
-                Color(0x00FFC46B),
-              ],
-              stops: <double>[0.0, 0.5, 1.0],
-            ),
-          ),
-        ),
-      ),
-      // Rotating volumetric sunbeam rays: SweepGradient wedges
-      // with deliberately uneven brightness (so the rotation is
-      // visible — a perfectly even fan would look identical at
-      // any angle), faded out towards the edges by a radial
-      // ShaderMask so the rays dissolve into the sky.
-      Positioned(
-        key: const ValueKey<String>('khush_sun_rays'),
-        top: -raysSize * 0.42,
-        right: -raysSize * 0.42,
-        width: raysSize,
-        height: raysSize,
-        child: Opacity(
-          opacity: rayPulse,
-          child: Transform.rotate(
-            angle: rayAngle,
-            alignment: Alignment.center,
-            child: ShaderMask(
-              shaderCallback: (Rect bounds) => const RadialGradient(
-                colors: <Color>[
-                  Colors.white,
-                  Colors.white,
-                  Colors.transparent,
-                ],
-                stops: <double>[0.0, 0.45, 1.0],
-              ).createShader(bounds),
-              blendMode: BlendMode.dstIn,
-              child: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: SweepGradient(
-                    colors: _sunbeamColors(),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-      // The bright sun core itself — a white-gold radial disc
-      // with no edge at all, slowly pulsing.
-      Positioned(
-        top: -coreSize * 0.18,
-        right: -coreSize * 0.10,
-        width: coreSize,
-        height: coreSize,
-        child: Transform.scale(
-          scale: corePulse,
-          alignment: Alignment.topRight,
-          child: Container(
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: <Color>[
-                  Color(0xE6FFF6DB),
-                  Color(0xB3FFD98A),
-                  Color(0x59FFC46B),
-                  Color(0x00FFC46B),
-                ],
-                stops: <double>[0.0, 0.35, 0.7, 1.0],
-              ),
-            ),
-          ),
-        ),
+    return <Widget>[
+      // 1. The GPU sunrise shader, full-screen, behind
+      // everything.
+      Positioned.fill(
+        key: const ValueKey<String>('khush_sunrise'),
+        child: KhushSunrise(time: t),
       ),
     ];
-    // Gently floating golden bokeh dust particles.
-    for (final _BokehSpec spec in _bokeh) {
-      final double p = (t * spec.speed + spec.phase) % 1.0;
-      final double top = h - p * h * 0.75;
-      final double left = spec.x * w +
-          math.sin((t * 2.0 + spec.phase) * math.pi * 2) * spec.sway;
-      layers.add(
-        Positioned(
-          key: ValueKey<String>('khush_bokeh_${spec.phase}'),
-          top: top,
-          left: left,
-          width: spec.size,
-          height: spec.size,
-          child: Opacity(
-            opacity: (math.sin(p * math.pi) * spec.opacity)
-                .clamp(0.0, 1.0),
-            child: Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: <Color>[
-                    const Color(0xFFFFE9A8).withValues(alpha: 0.95),
-                    const Color(0xFFFFC46B).withValues(alpha: 0.45),
-                    const Color(0xFFFFC46B).withValues(alpha: 0.0),
-                  ],
-                  stops: const <double>[0.0, 0.55, 1.0],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    return layers;
-  }
-
-  /// Twelve sunbeam wedges with deliberately uneven brightness
-  /// (0.34 / 0.14 / 0.26 / 0.10 repeating), so the slow rotation
-  /// is visible — a perfectly even fan would look identical at
-  /// any angle. Transparent between the wedges.
-  List<Color> _sunbeamColors() {
-    const List<double> alphas = <double>[0.34, 0.14, 0.26, 0.10];
-    final List<Color> colors = <Color>[];
-    for (int i = 0; i < 12; i++) {
-      colors.add(
-          const Color(0xFFFFC46B).withValues(alpha: alphas[i % 4]));
-      colors.add(const Color(0x00FFC46B));
-    }
-    return colors;
   }
 
   // -- Udaas: soft-blended storm clouds + real rain + internal
@@ -886,47 +753,4 @@ class _FallSpec {
 
   /// Horizontal drift per fall, as a fraction of the width.
   final double driftX;
-}
-
-/// One golden bokeh dust mote (Khush): a tiny glowing dot that
-/// rises slowly through the sunlight with a gentle sway, fading
-/// in and out as it climbs.
-class _BokehSpec {
-  factory _BokehSpec.random(math.Random rand) {
-    return _BokehSpec(
-      x: rand.nextDouble(),
-      phase: rand.nextDouble(),
-      speed: 2 + rand.nextDouble() * 1.5,
-      size: 6 + rand.nextDouble() * 10,
-      opacity: 0.25 + rand.nextDouble() * 0.35,
-      sway: 10 + rand.nextDouble() * 14,
-    );
-  }
-
-  const _BokehSpec({
-    required this.x,
-    required this.phase,
-    required this.speed,
-    required this.size,
-    required this.opacity,
-    required this.sway,
-  });
-
-  /// Horizontal start, 0..1 of the screen width.
-  final double x;
-
-  /// Start offset in the cycle, 0..1.
-  final double phase;
-
-  /// Rise cycles per 60 s clock (2–3.5 = a 17–30 s rise).
-  final double speed;
-
-  /// Display size in pixels.
-  final double size;
-
-  /// Peak opacity, 0..1.
-  final double opacity;
-
-  /// Horizontal wobble amplitude in pixels.
-  final double sway;
 }

@@ -70,7 +70,8 @@ class HomeScreen extends StatelessWidget {
           children: [
             // Personalised greeting. Uses the header colour —
             // crisp white on Udaas, where the storm clouds cover
-            // the top of the screen.
+            // the top of the screen. v4.9 — a subtle drop shadow
+            // keeps it crisp over the richer Khush dawn sky.
             Text(
               greeting,
               textAlign: TextAlign.center,
@@ -78,6 +79,13 @@ class HomeScreen extends StatelessWidget {
                 color: theme.headerTextColor.withValues(alpha: 0.92),
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
+                shadows: const <Shadow>[
+                  Shadow(
+                    color: Color(0x40000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 1),
+                  ),
+                ],
               ),
             ).animate().fadeIn(duration: 500.ms),
             // v4.5 — tightened: 4 px (was 6 px).

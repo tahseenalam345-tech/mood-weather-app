@@ -14,6 +14,7 @@ abstract final class AppFonts {
     Color? color,
     double? letterSpacing,
     double? height,
+    List<Shadow>? shadows,
   }) {
     return GoogleFonts.plusJakartaSans(
       fontSize: fontSize,
@@ -21,6 +22,7 @@ abstract final class AppFonts {
       color: color,
       letterSpacing: letterSpacing,
       height: height,
+      shadows: shadows,
     );
   }
 

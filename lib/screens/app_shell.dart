@@ -563,6 +563,18 @@ class _AppShellState extends State<AppShell>
                     color: theme.headerTextColor,
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
+                    // v4.9 — a subtle drop shadow keeps the header
+                    // crisp over the richer Khush dawn sky (and
+                    // the dark-topped Udaas / Thaka / Ghussa
+                    // scenes); on the light scenes it is
+                    // invisible under the dark ink.
+                    shadows: const <Shadow>[
+                      Shadow(
+                        color: Color(0x40000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
                   ),
                 ),
                 actions: [
