@@ -6,6 +6,7 @@ import 'package:mood_weather_app/widgets/ambient_layer.dart';
 import 'package:mood_weather_app/widgets/ghussa_storm.dart';
 import 'package:mood_weather_app/widgets/khush_sunrise.dart';
 import 'package:mood_weather_app/widgets/liquid_orb_hero.dart';
+import 'package:mood_weather_app/widgets/udaas_storm.dart';
 
 import 'test_helpers.dart';
 
@@ -28,11 +29,11 @@ void main() {
       expect(
         MoodTheme.byMood[Mood.udaas]!.meshColors,
         const <Color>[
-          // v4.10 — deep rainy twilight, not the old pale blue.
-          Color(0xFF141B29),
-          Color(0xFF243147),
-          Color(0xFF384863),
-          Color(0xFF4E5D78),
+          // v4.12 — dark storm valley, not the old twilight.
+          Color(0xFF0B1017),
+          Color(0xFF1C2633),
+          Color(0xFF3B4B5E),
+          Color(0xFF0D1412),
         ],
       );
       expect(
@@ -79,10 +80,14 @@ void main() {
       for (final Mood mood in Mood.values) {
         final MoodTheme theme = MoodTheme.byMood[mood]!;
         // Khush has no overlay PNG (v4.3 — the sun is a pure
-        // gradient glow + rotating rays) and Ghussa has none
-        // either (v4.5 — the fire is procedural inside the storm
+        // gradient glow + rotating rays), Ghussa has none either
+        // (v4.5 — the fire is procedural inside the storm
+        // shader), and Udaas has none either (v4.12 — the
+        // clouds and rain are procedural inside the storm valley
         // shader); the rest do.
-        if (mood == Mood.khush || mood == Mood.ghussa) {
+        if (mood == Mood.khush ||
+            mood == Mood.ghussa ||
+            mood == Mood.udaas) {
           expect(theme.ambientOverlay, isNull);
           continue;
         }
@@ -96,10 +101,9 @@ void main() {
       }
       // The exact overlay filenames (one per mood that has one;
       // Khush is a pure-gradient sun, no PNG; Ghussa is a GPU
-      // storm, no PNG).
+      // storm, no PNG; Udaas is a GPU storm valley, no PNG).
       expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
-      expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay,
-          'assets/overlays/storm_clouds.png');
+      expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
           'assets/overlays/moon_crescent_3d.png');
@@ -186,14 +190,15 @@ void main() {
           MoodTheme.paperSoft);
       expect(MoodTheme.byMood[Mood.ghussa]!.textSecondary,
           const Color(0xFFF5E6E8));
-      // v4.10 — Udaas is the third dark scene: crisp soft-white
-      // (#F0F4F8) text on frosted dark-slate glass.
+      // v4.12 — Udaas is the third dark scene: crisp luminous
+      // off-white (#F2F6FA) text on dark frosted glass (black
+      // 0.45 + 1px white 0.22).
       final MoodTheme udaas = MoodTheme.byMood[Mood.udaas]!;
       expect(udaas.isDarkScene, isTrue);
-      expect(udaas.textPrimary, const Color(0xFFF0F4F8));
-      expect(udaas.textSecondary, const Color(0xC2F0F4F8));
-      expect(udaas.textFaint, const Color(0x8CF0F4F8));
-      expect(udaas.cardFill, const Color(0x40000000));
+      expect(udaas.textPrimary, const Color(0xFFF2F6FA));
+      expect(udaas.textSecondary, const Color(0xC2F2F6FA));
+      expect(udaas.textFaint, const Color(0x8CF2F6FA));
+      expect(udaas.cardFill, const Color(0x73000000));
       expect(udaas.accent.computeLuminance(), greaterThan(0.3));
     });
 
@@ -223,10 +228,11 @@ void main() {
     test('each mood maps to its realistic 3D overlay file', () {
       // Khush has no overlay PNG — the sun is a pure radial
       // glow + rotating sunbeam rays (v4.3). Ghussa has none
-      // either — the fire is a GPU storm shader (v4.5).
+      // either — the fire is a GPU storm shader (v4.5). Udaas
+      // has none either — the storm valley is a GPU shader
+      // (v4.12).
       expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
-      expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay,
-          'assets/overlays/storm_clouds.png');
+      expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
           'assets/overlays/moon_crescent_3d.png');
@@ -237,15 +243,15 @@ void main() {
     });
 
     test('header text is crisp white over the dark scenes', () {
-      // The storm clouds cover the top of the screen on Udaas,
+      // The storm valley covers the top of the screen on Udaas,
       // so the header ("Mood Weather", greeting, app-bar icons)
-      // is soft-white there (#F0F4F8, v4.10) while the rest of
-      // the screen keeps soft-white on the deep rainy twilight.
-      // Thaka Hua and Ghussa are dark scenes, so their headers
-      // are white too; every other mood keeps the dark charcoal
-      // header.
+      // is luminous off-white there (#F2F6FA, v4.12) while the
+      // rest of the screen keeps luminous off-white on the dark
+      // storm valley. Thaka Hua and Ghussa are dark scenes, so
+      // their headers are white too; every other mood keeps the
+      // dark charcoal header.
       expect(MoodTheme.byMood[Mood.udaas]!.headerTextColor,
-          const Color(0xFFF0F4F8));
+          const Color(0xFFF2F6FA));
       expect(MoodTheme.byMood[Mood.thakaHua]!.headerTextColor,
           MoodTheme.paper);
       expect(MoodTheme.byMood[Mood.ghussa]!.headerTextColor,
@@ -265,7 +271,8 @@ void main() {
       // glow reads as a warm haze behind the bar, never a wash
       // over the icons. Thaka Hua is the exception: black 0.35,
       // so the deep space background shines through cleanly.
-      // Udaas (v4.10) uses the same black 0.35 as Thaka Hua.
+      // Udaas (v4.12) uses dark frosted glass black 0.45 so the
+      // storm valley shines through cleanly.
       for (final Mood mood in <Mood>[
         Mood.khush,
         Mood.pareshan,
@@ -277,7 +284,7 @@ void main() {
       expect(MoodTheme.byMood[Mood.ghussa]!.navFill,
           const Color(0x99000000));
       expect(MoodTheme.byMood[Mood.udaas]!.navFill,
-          const Color(0x59000000));
+          const Color(0x73000000));
       expect(MoodTheme.byMood[Mood.thakaHua]!.navFill,
           const Color(0x59000000));
     });
@@ -391,16 +398,27 @@ void main() {
           expect(
               find.byKey(const ValueKey<String>('ghussa_storm')),
               findsOneWidget);
+        } else if (mood == Mood.udaas) {
+          // v4.12 — Udaas has no overlay PNG at all either:
+          // the storm valley is a real-time GPU shader
+          // (cumulonimbus, lightning bolt, rain from inside the
+          // clouds, pine valley, winding stream with splash
+          // ripples) — no Image widgets, just the UdaasStorm
+          // widget (which renders nothing if the shader cannot
+          // load, so the mesh gradient shows).
+          expect(find.byType(Image), findsNothing);
+          expect(find.byType(UdaasStorm), findsOneWidget);
+          expect(
+              find.byKey(const ValueKey<String>('udaas_storm')),
+              findsOneWidget);
+          // The shader paints through a CustomPaint, so the
+          // painter must be in the tree.
+          expect(find.byType(CustomPaint), findsWidgets);
         } else {
           // The mood's 3D overlay PNG (and its sprite, where the
           // mood has one) is actually in the tree — the sky is
           // never just the bare gradient.
           expect(find.byType(Image), findsWidgets);
-        }
-        if (mood == Mood.udaas) {
-          // v4.3 — the rain is a real CustomPainter field, not a
-          // sprite: it must be in the tree.
-          expect(find.byType(CustomPaint), findsWidgets);
         }
       }
     });
@@ -536,9 +554,16 @@ void main() {
       expect(ghussa.chipBorder, const Color(0x38FFFFFF));
       expect(ghussa.navFill, const Color(0x99000000));
       expect(ghussa.navBorder, const Color(0x38FFFFFF));
+      // v4.12 — Udaas uses dark frosted glass (black 0.45 +
+      // 1px white 0.22) for the pill and the nav, so the storm
+      // valley shines through cleanly.
+      final MoodTheme udaas = MoodTheme.byMood[Mood.udaas]!;
+      expect(udaas.chipFill, const Color(0x73000000));
+      expect(udaas.chipBorder, const Color(0x38FFFFFF));
+      expect(udaas.navFill, const Color(0x73000000));
+      expect(udaas.navBorder, const Color(0x38FFFFFF));
       for (final Mood mood in <Mood>[
         Mood.khush,
-        Mood.udaas,
         Mood.pareshan,
         Mood.purSukoon,
       ]) {

@@ -11,7 +11,6 @@ import 'package:mood_weather_app/services/mood_log_service.dart';
 import 'package:mood_weather_app/services/weather_service.dart';
 import 'package:mood_weather_app/theme/mood_theme.dart';
 import 'package:mood_weather_app/widgets/live_atmosphere_background.dart';
-import 'package:mood_weather_app/widgets/rain_canvas.dart';
 import 'package:mood_weather_app/widgets/tap_ripple_layer.dart';
 
 import 'test_helpers.dart';
@@ -102,20 +101,6 @@ void main() {
     expect(Ripple.progress(14.0, 15.0), closeTo(1.0 / 1.4, 0.001));
     // Born at 14 s, read at 16 s: expired.
     expect(Ripple.progress(14.0, 16.0), greaterThanOrEqualTo(1.0));
-  });
-
-  test('RainPainter paints the rain field without throwing', () {
-    for (final double time in <double>[0.0, 0.25, 0.5, 0.99]) {
-      final RainPainter painter = RainPainter(time: time);
-      final ui.PictureRecorder recorder = ui.PictureRecorder();
-      painter.paint(Canvas(recorder), const Size(390, 844));
-      recorder.endRecording().dispose();
-    }
-    // The painter only repaints when the clock moves.
-    expect(RainPainter(time: 0.1).shouldRepaint(RainPainter(time: 0.2)),
-        isTrue);
-    expect(RainPainter(time: 0.1).shouldRepaint(RainPainter(time: 0.1)),
-        isFalse);
   });
 
   group('LiveAtmosphereBackground (v4.2 — illustrated mesh + 3D overlays)', () {

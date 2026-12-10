@@ -601,6 +601,11 @@ class _AppShellState extends State<AppShell>
           child: LiveAtmosphereBackground(
             mood: _selected,
             theme: theme,
+            // v4.12 — the thunder clap fires at the exact moment
+            // an Udaas lightning flash starts, so the thunder
+            // lands in perfect sync with the bolt.
+            onLightningStrike: () =>
+                unawaited(_ambientService.playThunder()),
             child: Scaffold(
               backgroundColor: Colors.transparent,
               extendBody: true,
