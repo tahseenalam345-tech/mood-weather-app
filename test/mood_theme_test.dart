@@ -19,12 +19,10 @@ void main() {
       expect(
         MoodTheme.byMood[Mood.khush]!.meshColors,
         const <Color>[
-          // v4.11 — Golden Misty Meadow Sunrise: slate-blue
-          // dawn sky -> golden horizon -> olive meadow.
-          Color(0xFF2C4466),
-          Color(0xFF4E6E8E),
-          Color(0xFFE89B5A),
-          Color(0xFF3D3626),
+          Color(0xFFFDE4D2),
+          Color(0xFFF7C5A8),
+          Color(0xFFF3B59B),
+          Color(0xFFF9D9B8),
         ],
       );
       expect(
@@ -146,9 +144,9 @@ void main() {
   group('Adaptive contrast (v4.1 — the three dark scenes are dark)', () {
     test('light scenes keep dark charcoal text on light glass', () {
       for (final Mood mood in <Mood>[
-        // v4.11 — Khush is a dark scene now (Golden Misty Meadow
-        // Sunrise: the lower half is a dark olive meadow), so it
-        // left this group.
+        Mood.khush,
+        // v4.10 — Udaas is a dark scene now (deep rainy twilight),
+        // so it left this group.
         Mood.pareshan,
         Mood.purSukoon,
       ]) {
@@ -197,24 +195,10 @@ void main() {
       expect(udaas.textFaint, const Color(0x8CF0F4F8));
       expect(udaas.cardFill, const Color(0x40000000));
       expect(udaas.accent.computeLuminance(), greaterThan(0.3));
-      // v4.11 — Khush is the fourth dark scene: Golden Misty
-      // Meadow Sunrise, crisp warm-ivory (#FFF9F0) text on
-      // dark-tinted frosted glass (black 0.28).
-      final MoodTheme khush = MoodTheme.byMood[Mood.khush]!;
-      expect(khush.isDarkScene, isTrue);
-      expect(khush.textPrimary, const Color(0xFFFFF9F0));
-      expect(khush.textSecondary, const Color(0xE6FFF9F0));
-      expect(khush.textFaint, const Color(0xB3FFF9F0));
-      expect(khush.cardFill, const Color(0x47000000));
-      expect(khush.navFill, const Color(0x47000000));
-      expect(khush.navBorder, const Color(0x40FFFFFF));
-      expect(khush.accent.computeLuminance(), greaterThan(0.3));
     });
 
     test('lerp blends the text colours and flips the scene flag', () {
-      // v4.11 — Khush is dark now, so the light side of this
-      // lerp is Pareshan (the flag still flips at the midpoint).
-      final MoodTheme a = MoodTheme.byMood[Mood.pareshan]!;
+      final MoodTheme a = MoodTheme.byMood[Mood.khush]!;
       final MoodTheme b = MoodTheme.byMood[Mood.thakaHua]!;
       final MoodTheme mid = MoodTheme.lerp(a, b, 0.5);
       expect(mid.textPrimary, Color.lerp(a.textPrimary, b.textPrimary, 0.5));
@@ -224,8 +208,8 @@ void main() {
       expect(MoodTheme.lerp(a, b, 0.25).isDarkScene, isFalse);
       expect(MoodTheme.lerp(a, b, 0.75).isDarkScene, isTrue);
       // The sprite flips with the same rule — and since
-      // v4.4 neither Pareshan nor Thaka Hua has one, both sides
-      // of the lerp are null. Ghussa's sprite is null too since
+      // v4.4 neither Khush nor Thaka Hua has one, both sides of
+      // the lerp are null. Ghussa's sprite is null too since
       // v4.5 (the embers are procedural inside the storm
       // shader), so a lerp from Ghussa is null on both sides.
       expect(MoodTheme.lerp(a, b, 0.25).ambientSprite, isNull);
@@ -386,13 +370,13 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
         expect(tester.takeException(), isNull);
         if (mood == Mood.khush) {
-          // v4.11 — Khush has no overlay PNG at all: the Golden
-          // Misty Meadow Sunrise is a real-time GPU shader
-          // (slate-blue dawn sky, golden-rimmed clouds, rising
-          // sun, god rays, golden valley mist, olive meadow,
-          // swaying trees, birds) — no Image widgets, just the
-          // KhushSunrise widget (which renders nothing if the
-          // shader cannot load, so the mesh gradient shows).
+          // Khush has no overlay PNG at all: the cinematic
+          // morning sunrise is a real-time GPU shader
+          // (warm dawn sky, two rolling mountain ridges with
+          // a valley sun, upward rays, dust motes, birds) —
+          // no Image widgets, just the KhushSunrise widget
+          // (which renders nothing if the shader cannot
+          // load, so the mesh gradient shows).
           expect(find.byType(Image), findsNothing);
           expect(find.byType(KhushSunrise), findsOneWidget);
           expect(

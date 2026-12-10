@@ -3,16 +3,13 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-/// Golden Misty Meadow Sunrise for Khush (v4.11 — full scene
-/// replacement, the v4.10.1 mountain scene is gone).
+/// Cinematic morning sunrise for Khush (v4.9).
 ///
-/// Paints `shaders/khush_sunrise.frag` full-screen — a slate-blue
-/// dawn sky with drifting golden-rimmed clouds, a small luminous
-/// white-gold sun with a pulsing golden bloom and diagonal god
-/// rays, a low hazy ridge submerged in thick drifting golden
-/// valley mist, a rolling golden-olive meadow slope with 3–4
-/// swaying pine/deciduous silhouettes, and tiny distant birds —
-/// behind the center liquid orb whenever Khush is active.
+/// Paints `shaders/khush_sunrise.frag` full-screen — a multi-stop
+/// dawn sky, two mist-shrouded mountain ranges with a valley
+/// notch where the sun rises, volumetric god rays, golden dust
+/// motes and a small flock of distant birds — behind the center
+/// liquid orb whenever Khush is active.
 ///
 /// The fragment program is loaded once and cached. If it cannot
 /// load (a fresh pull before `flutter pub get`, a platform whose

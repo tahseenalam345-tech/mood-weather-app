@@ -18,17 +18,16 @@ import 'rain_canvas.dart';
 /// as static cut-outs with rough edges.
 /// v4.4 rebuilds the Thaka Hua night as a real-time GPU cosmos:
 ///
-/// * Khush — a Golden Misty Meadow Sunrise, a real-time GPU
-///   scene ([KhushSunrise], `shaders/khush_sunrise.frag`):
-///   a slate-blue dawn sky with drifting golden-rimmed clouds,
-///   a small luminous white-gold sun with a pulsing golden
-///   bloom and diagonal god rays, a low hazy ridge submerged
-///   in thick drifting golden valley mist, a rolling
-///   golden-olive meadow slope with 3–4 swaying
-///   pine/deciduous silhouettes, and tiny distant birds. The
-///   lower half is a dark meadow, so the Khush text is
-///   warm-ivory with drop shadows and the cards/nav are
-///   dark-tinted frosted glass.
+/// * Khush — a cinematic morning sunrise, a real-time GPU
+///   scene ([KhushSunrise], `shaders/khush_sunrise.frag`): a
+///   multi-stop dawn sky, two mist-shrouded mountain ranges
+///   with a valley notch where the sun rises, volumetric god
+///   rays, golden dust motes and a small flock of distant
+///   birds. The mountains sit in the upper-mid horizon behind
+///   the center liquid orb and never cover the mood buttons,
+///   the weather pill, or the bottom nav; the lower half stays
+///   calm creamy bronze-peach so cards and dark text stay
+///   readable.
 /// * Udaas — the storm clouds are wrapped in a vertical
 ///   ShaderMask (opaque at the top, dissolving to transparent at
 ///   the bottom) so they melt into the rainy twilight instead of
@@ -289,20 +288,21 @@ class _AmbientLayerState extends State<AmbientLayer>
     }
   }
 
-  // -- Khush: Golden Misty Meadow Sunrise (v4.11). --
+  // -- Khush: cinematic morning sunrise (v4.9). --
   //
   // The sky is a real-time GPU sunrise ([KhushSunrise],
-  // `shaders/khush_sunrise.frag`): a slate-blue dawn sky with
-  // drifting golden-rimmed clouds, a small luminous white-gold
-  // sun with a pulsing golden bloom and diagonal god rays, a
-  // low hazy ridge submerged in thick drifting golden valley
-  // mist, a rolling golden-olive meadow slope with 3–4 swaying
-  // pine/deciduous silhouettes, and tiny distant birds — 100%
-  // procedural, zero static PNGs. The v4.10.1 mountain scene is
-  // GONE. If the shader cannot load on this platform,
-  // KhushSunrise renders nothing and the meadow mesh gradient
-  // underneath still shows — never a crash, never a black
-  // screen.
+  // `shaders/khush_sunrise.frag`): a multi-stop dawn sky, two
+  // mist-shrouded mountain ranges with a valley notch where the
+  // sun rises, volumetric god rays, golden dust motes and a
+  // small flock of distant birds — 100% procedural, zero
+  // static PNGs. The old pure-gradient sun glow + rotating
+  // rays + bokeh are GONE — the user called the pale peach
+  // flat. The mountains sit in the upper-mid horizon behind
+  // the center liquid orb and never cover the mood buttons,
+  // the weather pill, or the bottom nav. If the shader cannot
+  // load on this platform, KhushSunrise renders nothing and
+  // the dawn mesh gradient underneath still shows — never a
+  // crash, never a black screen.
   List<Widget> _khushLayers(double t, double w, double h) {
     return <Widget>[
       // 1. The GPU sunrise shader, full-screen, behind
