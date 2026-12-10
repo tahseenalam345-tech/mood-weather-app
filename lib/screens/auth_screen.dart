@@ -1,8 +1,9 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
 import '../theme/app_fonts.dart';
-import '../widgets/glass_card.dart';
 
 /// Which form the auth screen shows.
 enum AuthMode {
@@ -17,11 +18,14 @@ enum AuthMode {
 
 /// Sign in / sign up / forgot password / set-new-password (v4.6).
 ///
-/// Full-screen LIQUID design: the orange → pink → violet gradient
-/// the app is known for, with the form in a frosted glass card —
-/// the same glass as the rest of the app, so the screen feels like
-/// it belongs here. No asset images, so it renders identically on
-/// a fresh pull.
+/// v4.8 redesign: premium 3D liquid-glass + smooth metallic —
+/// the same aesthetic as the main Mood Weather app. Deep midnight
+/// obsidian-indigo liquid-metallic mesh background with softly
+/// blurred floating orbs, the real 3D liquid orb logo with a slow
+/// float + ambient glow, "Mood Weather" in bold Plus Jakarta Sans,
+/// and the form in a frosted dark-metallic glass card with a
+/// specular 1.5px border. No behaviour change: every mode,
+/// validation, loading state and error path is exactly as before.
 ///
 /// The screen never navigates on its own: on a successful sign-in
 /// or sign-up it calls [onClose] and the shell (which listens to
@@ -60,7 +64,8 @@ class AuthScreen extends StatefulWidget {
   State<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _AuthScreenState extends State<AuthScreen> {
+class _AuthScreenState extends State<AuthScreen>
+    with SingleTickerProviderStateMixin {
   late AuthMode _mode;
   late final TextEditingController _emailController;
   late final TextEditingController _passwordController;
@@ -71,6 +76,13 @@ class _AuthScreenState extends State<AuthScreen> {
   String? _error;
   String? _info;
   bool _confirmationPending = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
+
+  /// Slow float for the logo orb (and a gentle drift on the
+  /// background orbs) — one controller, reversed loop.
+  late final AnimationController _floatController;
+  late final Animation<double> _float;
 
   @override
   void initState() {
@@ -80,6 +92,14 @@ class _AuthScreenState extends State<AuthScreen> {
     _passwordController = TextEditingController();
     _nameController = TextEditingController();
     _confirmController = TextEditingController();
+    _floatController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3600),
+    )..repeat(reverse: true);
+    _float = CurvedAnimation(
+      parent: _floatController,
+      curve: Curves.easeInOut,
+    );
   }
 
   @override
@@ -88,6 +108,7 @@ class _AuthScreenState extends State<AuthScreen> {
     _passwordController.dispose();
     _nameController.dispose();
     _confirmController.dispose();
+    _floatController.dispose();
     super.dispose();
   }
 
@@ -270,246 +291,501 @@ class _AuthScreenState extends State<AuthScreen> {
     });
   }
 
-  InputDecoration _fieldDecoration(String hint) {
+  /// Dark-frosted glass input: translucent fill, subtle metallic
+  /// inner border, glowing lavender focus border. [suffix] is the
+  /// password visibility eye; [prefix] a small silver icon.
+  InputDecoration _fieldDecoration(
+    String hint, {
+    IconData? prefix,
+    Widget? suffix,
+  }) {
+    const Color silver = Color(0xFFD4CEE3);
     return InputDecoration(
       hintText: hint,
-      hintStyle: AppFonts.jakarta(color: const Color(0x8C2D2638)),
+      hintStyle: AppFonts.jakarta(
+        color: silver.withValues(alpha: 0.55),
+        fontSize: 15,
+      ),
       filled: true,
-      fillColor: Colors.white.withValues(alpha: 0.45),
+      fillColor: Colors.white.withValues(alpha: 0.08),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 16,
+      ),
+      prefixIcon: prefix == null
+          ? null
+          : Icon(prefix, color: silver.withValues(alpha: 0.8), size: 20),
+      suffixIcon: suffix,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0x402D2638)),
+        borderSide: BorderSide(
+          color: Colors.white.withValues(alpha: 0.20),
+        ),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0x402D2638)),
+        borderSide: BorderSide(
+          color: Colors.white.withValues(alpha: 0.20),
+        ),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFF7B61FF), width: 2),
+        borderSide: const BorderSide(color: Color(0xFFC8B6FF), width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(
+          color: const Color(0xFFFF9E9E).withValues(alpha: 0.6),
+        ),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFFF9E9E), width: 1.5),
+      ),
+    );
+  }
+
+  /// Password visibility eye (v4.8): soft silver, toggles the
+  /// matching obscure flag.
+  Widget _visibilityToggle(bool obscured, VoidCallback onToggle) {
+    return IconButton(
+      icon: Icon(
+        obscured
+            ? Icons.visibility_off_outlined
+            : Icons.visibility_outlined,
+        color: const Color(0xFFD4CEE3),
+        size: 22,
+      ),
+      tooltip: obscured ? 'Show password' : 'Hide password',
+      onPressed: onToggle,
+    );
+  }
+
+  /// The real 3D liquid orb logo (assets/images/hero_liquid_orb.png
+  /// — the same orb the home screen uses). Falls back to a pure
+  /// gradient orb on a fresh pull, where the PNG is not in the
+  /// repo yet. Slow float + soft ambient glow.
+  Widget _logoOrb() {
+    return AnimatedBuilder(
+      animation: _float,
+      builder: (BuildContext context, Widget? child) {
+        return Transform.translate(
+          offset: Offset(0, -8 * _float.value),
+          child: child,
+        );
+      },
+      child: Container(
+        width: 88,
+        height: 88,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: const Color(0xFF7B61FF).withValues(alpha: 0.45),
+              blurRadius: 36,
+              spreadRadius: 6,
+            ),
+          ],
+        ),
+        child: ClipOval(
+          child: Image.asset(
+            'assets/images/hero_liquid_orb.png',
+            width: 88,
+            height: 88,
+            fit: BoxFit.cover,
+            errorBuilder:
+                (BuildContext context, Object error, StackTrace? stack) {
+              return Container(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    center: Alignment(-0.3, -0.35),
+                    colors: <Color>[
+                      Color(0xFFFFFFFF),
+                      Color(0xFFFFD9EC),
+                      Color(0xFFB79CFF),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// One softly blurred floating metallic sphere in a background
+  /// corner — gives the glass card real depth behind it.
+  Widget _backgroundOrb({
+    required double top,
+    required double left,
+    required double size,
+    required List<Color> colors,
+    required double drift,
+  }) {
+    return Positioned(
+      top: top,
+      left: left,
+      child: AnimatedBuilder(
+        animation: _float,
+        builder: (BuildContext context, Widget? child) {
+          return Transform.translate(
+            offset: Offset(0, drift * _float.value),
+            child: child,
+          );
+        },
+        child: ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 42, sigmaY: 42),
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(colors: colors),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Frosted 3D liquid-glass card (v4.8): 28px radius, backdrop
+  /// blur 25, translucent dark-metallic fill, crisp 1.5px specular
+  /// metallic border (bright top-left → faint bottom-right).
+  Widget _glassCard({required Widget child}) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.45),
+            Colors.white.withValues(alpha: 0.08),
+          ],
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 32,
+            offset: const Offset(0, 16),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(1.5),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26.5),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 25, sigmaY: 25),
+          child: Container(
+            color: Colors.white.withValues(alpha: 0.10),
+            padding: const EdgeInsets.fromLTRB(22, 26, 22, 24),
+            child: child,
+          ),
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    const Color ink = Color(0xFF2D2638);
-    const Color inkSoft = Color(0xB32D2638);
-    const Color accent = Color(0xFF7B61FF);
+    const Color white = Color(0xFFFFFFFF);
+    const Color silver = Color(0xFFD4CEE3);
+    const Color lavenderLink = Color(0xFFC8B6FF);
 
     return Material(
       color: Colors.transparent,
-      child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[
-              Color(0xFFFF9A5A),
-              Color(0xFFFF6B9D),
-              Color(0xFF7B61FF),
-            ],
+      child: Stack(
+        children: [
+          // Deep, smooth liquid-metallic 3D background (v4.8):
+          // midnight obsidian-indigo → liquid slate-violet →
+          // brushed metallic lavender-plum → warm pearlescent
+          // highlights, with a soft specular sheen from the top.
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[
+                  Color(0xFF0E0C1D),
+                  Color(0xFF1E193B),
+                  Color(0xFF362B5C),
+                  Color(0xFF6E4E7E),
+                ],
+                stops: <double>[0.0, 0.38, 0.72, 1.0],
+              ),
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 32,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Decorative liquid orb — pure gradient, no
-                      // asset, so it renders on a fresh pull too.
-                      Container(
-                        width: 76,
-                        height: 76,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const RadialGradient(
-                            center: Alignment(-0.3, -0.35),
-                            colors: <Color>[
-                              Color(0xFFFFFFFF),
-                              Color(0xFFFFD9EC),
-                              Color(0xFFB79CFF),
-                            ],
+          Container(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(0.0, -0.75),
+                radius: 1.1,
+                colors: <Color>[
+                  Colors.white.withValues(alpha: 0.10),
+                  Colors.white.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+          ),
+          _backgroundOrb(
+            top: -70,
+            left: -70,
+            size: 240,
+            colors: <Color>[
+              const Color(0xFF6C5CE7).withValues(alpha: 0.55),
+              const Color(0xFF6C5CE7).withValues(alpha: 0.0),
+            ],
+            drift: 10,
+          ),
+          _backgroundOrb(
+            top: 320,
+            left: 260,
+            size: 260,
+            colors: <Color>[
+              const Color(0xFF6E4E7E).withValues(alpha: 0.5),
+              const Color(0xFF6E4E7E).withValues(alpha: 0.0),
+            ],
+            drift: -12,
+          ),
+          _backgroundOrb(
+            top: 620,
+            left: -90,
+            size: 220,
+            colors: <Color>[
+              const Color(0xFFA29BFE).withValues(alpha: 0.35),
+              const Color(0xFFA29BFE).withValues(alpha: 0.0),
+            ],
+            drift: 8,
+          ),
+          SafeArea(
+            child: Stack(
+              children: [
+                Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 32,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Real app logo + name above the card.
+                        _logoOrb(),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Mood Weather',
+                          textAlign: TextAlign.center,
+                          style: AppFonts.jakarta(
+                            color: white,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
                           ),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.18),
-                              blurRadius: 24,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
                         ),
-                        child: const Icon(
-                          Icons.wb_sunny,
-                          color: Color(0xFF7B61FF),
-                          size: 36,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      GlassCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              _confirmationPending
-                                  ? 'Check your email'
-                                  : _title,
-                              textAlign: TextAlign.center,
-                              style: AppFonts.jakarta(
-                                color: ink,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
+                        const SizedBox(height: 22),
+                        _glassCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                _confirmationPending
+                                    ? 'Check your email'
+                                    : _title,
+                                textAlign: TextAlign.center,
+                                style: AppFonts.jakarta(
+                                  color: white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              _confirmationPending
-                                  ? 'We sent a confirmation link to ${_emailController.text.trim()}. Open it, then sign in here.'
-                                  : _subtitle,
-                              textAlign: TextAlign.center,
-                              style: AppFonts.jakarta(
-                                color: inkSoft,
-                                fontSize: 14,
-                                height: 1.45,
+                              const SizedBox(height: 6),
+                              Text(
+                                _confirmationPending
+                                    ? 'We sent a confirmation link to ${_emailController.text.trim()}. Open it, then sign in here.'
+                                    : _subtitle,
+                                textAlign: TextAlign.center,
+                                style: AppFonts.jakarta(
+                                  color: silver,
+                                  fontSize: 14,
+                                  height: 1.45,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 20),
-                            if (_confirmationPending) ...[
-                              SizedBox(
-                                width: double.infinity,
-                                child: FilledButton(
+                              const SizedBox(height: 20),
+                              if (_confirmationPending) ...[
+                                _TactileButton(
+                                  height: 52,
                                   onPressed: () =>
                                       _switchMode(AuthMode.signIn),
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor:
-                                        Colors.white.withValues(alpha: 0.9),
-                                    foregroundColor: accent,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
+                                  decoration: const BoxDecoration(
+                                    borderRadius:
+                                        BorderRadius.all(Radius.circular(16)),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: <Color>[
+                                        Color(0xFF6C5CE7),
+                                        Color(0xFFA29BFE),
+                                      ],
                                     ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
+                                    boxShadow: <BoxShadow>[
+                                      BoxShadow(
+                                        color: Color(0x736C5CE7),
+                                        blurRadius: 18,
+                                        offset: Offset(0, 8),
+                                      ),
+                                    ],
                                   ),
                                   child: Text(
                                     'Back to sign in',
                                     style: AppFonts.jakarta(
+                                      color: white,
                                       fontSize: 16,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ),
-                              ),
-                            ] else ...[
-                              if (_mode == AuthMode.signUp) ...[
-                                TextField(
-                                  controller: _nameController,
-                                  textCapitalization:
-                                      TextCapitalization.words,
-                                  textInputAction: TextInputAction.next,
-                                  style:
-                                      AppFonts.jakarta(color: ink, fontSize: 15),
-                                  decoration:
-                                      _fieldDecoration('Your name'),
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              if (_mode != AuthMode.setNewPassword) ...[
-                                TextField(
-                                  controller: _emailController,
-                                  keyboardType:
-                                      TextInputType.emailAddress,
-                                  textInputAction: TextInputAction.next,
-                                  style:
-                                      AppFonts.jakarta(color: ink, fontSize: 15),
-                                  decoration:
-                                      _fieldDecoration('Email address'),
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              if (_mode != AuthMode.forgotPassword) ...[
-                                TextField(
-                                  controller: _passwordController,
-                                  obscureText: true,
-                                  textInputAction: _mode == AuthMode.signIn
-                                      ? TextInputAction.done
-                                      : TextInputAction.next,
-                                  onSubmitted: (_) =>
-                                      _busy ? null : _submit(),
-                                  style: AppFonts.jakarta(
-                                      color: ink, fontSize: 15),
-                                  decoration: _fieldDecoration(
-                                    _mode == AuthMode.setNewPassword
-                                        ? 'New password (min 6 characters)'
-                                        : 'Password',
+                              ] else ...[
+                                if (_mode == AuthMode.signUp) ...[
+                                  TextField(
+                                    controller: _nameController,
+                                    textCapitalization:
+                                        TextCapitalization.words,
+                                    textInputAction: TextInputAction.next,
+                                    style: AppFonts.jakarta(
+                                      color: white,
+                                      fontSize: 15,
+                                    ),
+                                    cursorColor: lavenderLink,
+                                    decoration: _fieldDecoration(
+                                      'Your name',
+                                      prefix: Icons.person_outlined,
+                                    ),
                                   ),
-                                ),
-                              ],
-                              if (_mode == AuthMode.signUp ||
-                                  _mode == AuthMode.setNewPassword) ...[
-                                const SizedBox(height: 12),
-                                TextField(
-                                  controller: _confirmController,
-                                  obscureText: true,
-                                  textInputAction: TextInputAction.done,
-                                  onSubmitted: (_) =>
-                                      _busy ? null : _submit(),
-                                  style: AppFonts.jakarta(
-                                      color: ink, fontSize: 15),
-                                  decoration: _fieldDecoration(
-                                      'Confirm password'),
-                                ),
-                              ],
-                              if (_error != null) ...[
-                                const SizedBox(height: 12),
-                                Text(
-                                  _error!,
-                                  textAlign: TextAlign.center,
-                                  style: AppFonts.jakarta(
-                                    color: const Color(0xFFC62828),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.4,
+                                  const SizedBox(height: 12),
+                                ],
+                                if (_mode != AuthMode.setNewPassword) ...[
+                                  TextField(
+                                    controller: _emailController,
+                                    keyboardType:
+                                        TextInputType.emailAddress,
+                                    textInputAction: TextInputAction.next,
+                                    style: AppFonts.jakarta(
+                                      color: white,
+                                      fontSize: 15,
+                                    ),
+                                    cursorColor: lavenderLink,
+                                    decoration: _fieldDecoration(
+                                      'Email address',
+                                      prefix: Icons.email_outlined,
+                                    ),
                                   ),
-                                ),
-                              ],
-                              if (_info != null) ...[
-                                const SizedBox(height: 12),
-                                Text(
-                                  _info!,
-                                  textAlign: TextAlign.center,
-                                  style: AppFonts.jakarta(
-                                    color: const Color(0xFF2E7D32),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.4,
+                                  const SizedBox(height: 12),
+                                ],
+                                if (_mode != AuthMode.forgotPassword) ...[
+                                  TextField(
+                                    controller: _passwordController,
+                                    obscureText: _obscurePassword,
+                                    textInputAction: _mode == AuthMode.signIn
+                                        ? TextInputAction.done
+                                        : TextInputAction.next,
+                                    onSubmitted: (_) =>
+                                        _busy ? null : _submit(),
+                                    style: AppFonts.jakarta(
+                                      color: white,
+                                      fontSize: 15,
+                                    ),
+                                    cursorColor: lavenderLink,
+                                    decoration: _fieldDecoration(
+                                      _mode == AuthMode.setNewPassword
+                                          ? 'New password (min 6 characters)'
+                                          : 'Password',
+                                      prefix: Icons.lock_outlined,
+                                      suffix: _visibilityToggle(
+                                        _obscurePassword,
+                                        () => setState(() {
+                                          _obscurePassword =
+                                              !_obscurePassword;
+                                        }),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ],
-                              const SizedBox(height: 16),
-                              SizedBox(
-                                width: double.infinity,
-                                child: FilledButton(
+                                ],
+                                if (_mode == AuthMode.signUp ||
+                                    _mode == AuthMode.setNewPassword) ...[
+                                  const SizedBox(height: 12),
+                                  TextField(
+                                    controller: _confirmController,
+                                    obscureText: _obscureConfirm,
+                                    textInputAction: TextInputAction.done,
+                                    onSubmitted: (_) =>
+                                        _busy ? null : _submit(),
+                                    style: AppFonts.jakarta(
+                                      color: white,
+                                      fontSize: 15,
+                                    ),
+                                    cursorColor: lavenderLink,
+                                    decoration: _fieldDecoration(
+                                      'Confirm password',
+                                      prefix: Icons.lock_outlined,
+                                      suffix: _visibilityToggle(
+                                        _obscureConfirm,
+                                        () => setState(() {
+                                          _obscureConfirm = !_obscureConfirm;
+                                        }),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                if (_error != null) ...[
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    _error!,
+                                    textAlign: TextAlign.center,
+                                    style: AppFonts.jakarta(
+                                      color: const Color(0xFFFF9E9E),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ],
+                                if (_info != null) ...[
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    _info!,
+                                    textAlign: TextAlign.center,
+                                    style: AppFonts.jakarta(
+                                      color: const Color(0xFFA5D6A7),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 16),
+                                _TactileButton(
+                                  height: 52,
                                   onPressed: _busy ? null : _submit,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor:
-                                        Colors.white.withValues(alpha: 0.9),
-                                    foregroundColor: accent,
-                                    disabledBackgroundColor: Colors.white
-                                        .withValues(alpha: 0.5),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
+                                  decoration: const BoxDecoration(
+                                    borderRadius:
+                                        BorderRadius.all(Radius.circular(16)),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: <Color>[
+                                        Color(0xFF6C5CE7),
+                                        Color(0xFFA29BFE),
+                                      ],
                                     ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
+                                    boxShadow: <BoxShadow>[
+                                      BoxShadow(
+                                        color: Color(0x736C5CE7),
+                                        blurRadius: 18,
+                                        offset: Offset(0, 8),
+                                      ),
+                                    ],
                                   ),
                                   child: _busy
                                       ? const SizedBox(
@@ -517,137 +793,211 @@ class _AuthScreenState extends State<AuthScreen> {
                                           height: 20,
                                           child: CircularProgressIndicator(
                                             strokeWidth: 2.5,
-                                            color: Color(0xFF7B61FF),
+                                            color: Colors.white,
                                           ),
                                         )
                                       : Text(
                                           _primaryLabel,
                                           style: AppFonts.jakarta(
+                                            color: white,
                                             fontSize: 16,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                 ),
-                              ),
-                              // Launch gate (v4.7): enter without an
-                              // account. Shown in every mode, so
-                              // there is always a way forward — even
-                              // when sign-in itself is unavailable.
-                              if (widget.onGuest != null) ...[
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: OutlinedButton(
+                                // Launch gate (v4.7): enter without an
+                                // account. Shown in every mode, so
+                                // there is always a way forward — even
+                                // when sign-in itself is unavailable.
+                                if (widget.onGuest != null) ...[
+                                  const SizedBox(height: 10),
+                                  _TactileButton(
+                                    height: 50,
                                     onPressed: widget.onGuest,
-                                    style: OutlinedButton.styleFrom(
-                                      side: BorderSide(
-                                        color: ink.withValues(alpha: 0.35),
+                                    decoration: BoxDecoration(
+                                      borderRadius: const BorderRadius.all(
+                                        Radius.circular(16),
                                       ),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 14,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.06,
                                       ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                        width: 1.5,
                                       ),
                                     ),
                                     child: Text(
                                       'Continue as Guest',
                                       style: AppFonts.jakarta(
-                                        color: ink,
+                                        color: white,
                                         fontSize: 15,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                              const SizedBox(height: 14),
-                              if (_mode == AuthMode.signIn) ...[
-                                TextButton(
-                                  onPressed: () =>
-                                      _switchMode(AuthMode.forgotPassword),
-                                  child: Text(
-                                    'Forgot password?',
-                                    style: AppFonts.jakarta(
-                                      color: accent,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
+                                ],
+                                const SizedBox(height: 14),
+                                if (_mode == AuthMode.signIn) ...[
+                                  TextButton(
+                                    onPressed: () =>
+                                        _switchMode(AuthMode.forgotPassword),
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Forgot password?',
+                                      style: AppFonts.jakarta(
+                                        color: lavenderLink,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                TextButton(
-                                  onPressed: () =>
-                                      _switchMode(AuthMode.signUp),
-                                  child: Text(
-                                    'No account yet? Create one',
-                                    style: AppFonts.jakarta(
-                                      color: ink,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
+                                  TextButton(
+                                    onPressed: () =>
+                                        _switchMode(AuthMode.signUp),
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'No account yet? Create one',
+                                      style: AppFonts.jakarta(
+                                        color: lavenderLink,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                              if (_mode == AuthMode.signUp) ...[
-                                TextButton(
-                                  onPressed: () =>
-                                      _switchMode(AuthMode.signIn),
-                                  child: Text(
-                                    'Already have an account? Sign in',
-                                    style: AppFonts.jakarta(
-                                      color: ink,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
+                                ],
+                                if (_mode == AuthMode.signUp) ...[
+                                  TextButton(
+                                    onPressed: () =>
+                                        _switchMode(AuthMode.signIn),
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Already have an account? Sign in',
+                                      style: AppFonts.jakarta(
+                                        color: lavenderLink,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                              if (_mode == AuthMode.forgotPassword) ...[
-                                TextButton(
-                                  onPressed: () =>
-                                      _switchMode(AuthMode.signIn),
-                                  child: Text(
-                                    'Back to sign in',
-                                    style: AppFonts.jakarta(
-                                      color: ink,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
+                                ],
+                                if (_mode == AuthMode.forgotPassword) ...[
+                                  TextButton(
+                                    onPressed: () =>
+                                        _switchMode(AuthMode.signIn),
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Back to sign in',
+                                      style: AppFonts.jakarta(
+                                        color: lavenderLink,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Your moods stay private — only you can see them.',
-                        textAlign: TextAlign.center,
-                        style: AppFonts.jakarta(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 12,
+                        const SizedBox(height: 16),
+                        Text(
+                          'Your moods stay private — only you can see them.',
+                          textAlign: TextAlign.center,
+                          style: AppFonts.jakarta(
+                            color: Colors.white.withValues(alpha: 0.75),
+                            fontSize: 12,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              // No X at the launch gate (v4.7): "Continue as Guest"
-              // is the way out there. From Settings the X closes the
-              // overlay as before.
-              if (widget.onGuest == null)
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    tooltip: 'Close',
-                    onPressed: widget.onClose,
+                // No X at the launch gate (v4.7): "Continue as Guest"
+                // is the way out there. From Settings the X closes the
+                // overlay as before.
+                if (widget.onGuest == null)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      tooltip: 'Close',
+                      onPressed: widget.onClose,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tactile button (v4.8): press-scale feedback (0.97 while held)
+/// plus a visible InkWell ripple, so the button reads as clearly
+/// clickable. The caller supplies the decoration (metallic
+/// gradient primary, or frosted-glass outline secondary).
+class _TactileButton extends StatefulWidget {
+  const _TactileButton({
+    required this.height,
+    required this.decoration,
+    required this.child,
+    required this.onPressed,
+  });
+
+  final double height;
+  final BoxDecoration decoration;
+  final Widget child;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_TactileButton> createState() => _TactileButtonState();
+}
+
+class _TactileButtonState extends State<_TactileButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool enabled = widget.onPressed != null;
+    return AnimatedScale(
+      scale: _pressed && enabled ? 0.97 : 1.0,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          height: widget.height,
+          decoration: widget.decoration,
+          child: InkWell(
+            borderRadius: const BorderRadius.all(Radius.circular(16)),
+            onHighlightChanged:
+                (bool value) => setState(() => _pressed = value),
+            onTap: widget.onPressed,
+            child: Center(child: widget.child),
           ),
         ),
       ),
