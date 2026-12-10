@@ -287,38 +287,55 @@ class MoodTheme {
     // falls from *inside* the clouds (see AmbientLayer) and the
     // lightning glows from within them every 5–7 s.
     Mood.udaas: MoodTheme(
+      // v4.12 — the Udaas scene is a dramatic dark stormy
+      // mountain valley rendered 100% procedurally by the
+      // udaas_storm shader (turbulent dark cumulonimbus clouds
+      // with internal lightning, rain pouring strictly from
+      // inside the clouds, a misty pine valley, and a winding
+      // stream with raindrop splash ripples) — no overlay PNG
+      // at all. The mesh gradient is the shader's static twin
+      // (obsidian #0B1017 -> storm slate #1C2633 -> steel-grey
+      // #3B4B5E -> mossy dark #0D1412), so the fallback (shader
+      // unavailable) is the same dark storm valley, never the
+      // old bright pastel or the v4.10 twilight sky. Text is
+      // luminous off-white (#F2F6FA) with a subtle dark drop
+      // shadow over the whole scene, and the cards / pill / nav
+      // sit on dark frosted glass (black 0.45 + 1px white 0.22
+      // specular border).
       meshColors: <Color>[
-        Color(0xFF141B29),
-        Color(0xFF243147),
-        Color(0xFF384863),
-        Color(0xFF4E5D78),
+        Color(0xFF0B1017),
+        Color(0xFF1C2633),
+        Color(0xFF3B4B5E),
+        Color(0xFF0D1412),
       ],
-      gradientTop: Color(0xFF141B29),
-      gradientMiddle: Color(0xFF384863),
-      gradientBottom: Color(0xFF2B3548),
-      blobOne: Color(0xFF384863),
-      blobTwo: Color(0xFF4E5D78),
+      gradientTop: Color(0xFF0B1017),
+      gradientMiddle: Color(0xFF1C2633),
+      gradientBottom: Color(0xFF0D1412),
+      blobOne: Color(0xFF3B4B5E),
+      blobTwo: Color(0xFF16211E),
       orbBase: Color(0xFF6C7FD6),
       orbGlow: Color(0xFF9DB4FF),
       accent: Color(0xFF8AA5D8),
-      ambientOverlay: 'assets/overlays/storm_clouds.png',
-      // v4.3 — no rain sprite: the rain is a CustomPainter
-      // field (the old sprite was too faint to see).
+      ambientOverlay: null,
+      // v4.12 — no rain sprite and no cloud PNG: the rain and
+      // the clouds are procedural inside the storm shader.
       ambientSprite: null,
-      // v4.10 — frosted dark-slate glass: black 0.25 fill + 1px
-      // crisp white 0.22 specular border.
-      cardFill: Color(0x40000000),
+      // v4.12 — dark frosted glass: black 0.45 fill + 1px crisp
+      // white 0.22 specular border.
+      cardFill: Color(0x73000000),
       cardBorder: Color(0x38FFFFFF),
-      chipFill: Color(0x40000000),
+      chipFill: Color(0x73000000),
       chipBorder: Color(0x38FFFFFF),
-      // v4.10 — crisp soft-white text on the rainy twilight.
-      textPrimary: Color(0xFFF0F4F8),
-      textSecondary: Color(0xC2F0F4F8),
-      textFaint: Color(0x8CF0F4F8),
-      headerTextColor: Color(0xFFF0F4F8),
-      // v4.10 — dark frosted nav (black 0.35, like Thaka Hua)
-      // so the rainy twilight shines through cleanly.
-      navFill: Color(0x59000000),
+      // v4.12 — crisp luminous off-white text on the dark storm
+      // valley, with a subtle dark drop shadow (home_screen /
+      // mood_orb add the shadow).
+      textPrimary: Color(0xFFF2F6FA),
+      textSecondary: Color(0xC2F2F6FA),
+      textFaint: Color(0x8CF2F6FA),
+      headerTextColor: Color(0xFFF2F6FA),
+      // v4.12 — dark frosted nav (black 0.45) so the storm
+      // valley shines through cleanly.
+      navFill: Color(0x73000000),
       navBorder: Color(0x38FFFFFF),
       isDarkScene: true,
     ),

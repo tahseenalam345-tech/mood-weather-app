@@ -16,8 +16,8 @@ import 'tap_ripple_layer.dart';
 /// The atmosphere is fully illustrated — a soft pastel mesh
 /// gradient, realistic 3D transparent PNG overlays animated
 /// full-screen edge-to-edge per mood, a pure-gradient golden sun
-/// for Khush, a painted rain field for Udaas, a real-time GPU
-/// cosmos for Thaka Hua, a real-time GPU volcanic storm for
+/// for Khush, a real-time GPU storm valley for Udaas, a real-time
+/// GPU cosmos for Thaka Hua, a real-time GPU volcanic storm for
 /// Ghussa, and the 3D liquid orb PNG in the hero area (that PNG
 /// lives in [LiquidOrbHero], on top of this layer).
 ///
@@ -25,36 +25,45 @@ import 'tap_ripple_layer.dart';
 /// 1. the animated pastel mesh gradient — the base, morphing over
 ///    600 ms when the mood changes;
 /// 2. [AmbientLayer] — the mood's 3D overlay atmosphere (sun
-///    glow + rotating rays, storm clouds + rain, GPU storm +
+///    glow + rotating rays, GPU storm valley + rain, GPU storm +
 ///    fire glow + embers, moon + stars, drifting fog, sakura +
 ///    petals) in a non-interactive [IgnorePointer] layer, with
 ///    a gentle tilt parallax so the sky has depth;
 /// 3. the Udaas lightning flash — a soft diffused bluish-white
 ///    glow from the top sky (a radial gradient, never a harsh
-///    full-screen white box), double-blinking every 5–7 s (v4.10),
-///    synced with the lightning glow *inside* the clouds (the
-///    flash animation is passed down to [AmbientLayer]) so the
-///    frosted glass cards catch the lightning glow;
+///    full-screen white box), double-blinking every 5–8 s (v4.12),
+///    synced with the jagged bolt and the volumetric glow
+///    *inside* the clouds (the flash animation is passed down
+///    to [AmbientLayer]) so the frosted glass cards catch the
+///    lightning glow — and with the thunder clap, fired through
+///    [onLightningStrike] at the exact moment the flash starts;
 /// 4. [TapRippleLayer] — the Phase 4 tap ripples on the open sky;
 /// 5. the app content.
 ///
 /// Nothing here is a flat 2D vector, and nothing is a video: the
-/// sky is a gradient + real 3D overlays + one painted rain field.
-/// The mesh gradient is always present, so the background never
-/// shows a black screen, even before an overlay asset loads. The
-/// overlays are precached once at startup so a mood switch never
-/// pops in late.
+/// sky is a gradient + real 3D overlays + GPU shaders. The mesh
+/// gradient is always present, so the background never shows a
+/// black screen, even before an overlay asset loads. The overlays
+/// are precached once at startup so a mood switch never pops in
+/// late.
 class LiveAtmosphereBackground extends StatefulWidget {
   const LiveAtmosphereBackground({
     super.key,
     required this.mood,
     required this.theme,
     required this.child,
+    this.onLightningStrike,
   });
 
   final Mood mood;
   final MoodTheme theme;
   final Widget child;
+
+  /// Fired at the exact moment an Udaas lightning flash starts
+  /// (v4.12) — the app shell plays the thunder clap through
+  /// this, so the thunder lands in perfect sync with the bolt.
+  /// Null for every other mood.
+  final VoidCallback? onLightningStrike;
 
   @override
   State<LiveAtmosphereBackground> createState() =>
@@ -82,11 +91,17 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
   StreamSubscription<AccelerometerEvent>? _tiltSub;
 
   /// Udaas lightning flash: a 400 ms double-blink driven by a
-  /// [TweenSequence], triggered by a timer every 4–11 s.
+  /// [TweenSequence], triggered by a timer every 5–8 s (v4.12).
   late final AnimationController _flashController;
   late final Animation<double> _flashAnimation;
   Timer? _flashTimer;
   final math.Random _random = math.Random();
+
+  /// 0..1 bolt x position for the current Udaas strike, picked
+  /// fresh on every flash so each bolt tears through a different
+  /// cloud pocket. Passed down to [AmbientLayer] (and from
+  /// there to the storm shader).
+  double _boltX = 0.5;
 
   @override
   void initState() {
@@ -140,7 +155,8 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       for (final String asset in <String>{
-        'assets/overlays/storm_clouds.png',
+        // v4.12 — no storm_clouds.png: Udaas's clouds and rain
+        // are procedural inside the storm shader now.
         // v4.4 — the small realistic crescent moon + the distant
         // ringed planet (the old moon_3d.png and the cartoon star
         // sprite are no longer used).
@@ -231,17 +247,23 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
     }
   }
 
-  /// Schedules the next Udaas lightning flash (5–7 s out, v4.10),
-  /// or cancels the flash when the mood is not Udaas. The flash
-  /// itself is the 400 ms double-blink on [_flashController].
+  /// Schedules the next Udaas lightning flash (5–8 s out,
+  /// v4.12), or cancels the flash when the mood is not Udaas.
+  /// The flash itself is the 400 ms double-blink on
+  /// [_flashController]. On every strike a fresh bolt x is
+  /// picked (0.15..0.85, so the bolt never hugs the screen
+  /// edge) and [onLightningStrike] fires at the exact same
+  /// moment — the thunder clap lands in sync with the bolt.
   void _scheduleFlash() {
     _flashTimer?.cancel();
     _flashTimer = null;
     if (widget.mood != Mood.udaas) return;
     _flashTimer = Timer(
-      Duration(milliseconds: 5000 + _random.nextInt(2000)),
+      Duration(milliseconds: 5000 + _random.nextInt(3000)),
       () {
         if (!mounted || widget.mood != Mood.udaas) return;
+        setState(() => _boltX = 0.15 + _random.nextDouble() * 0.7);
+        widget.onLightningStrike?.call();
         _flashController.forward(from: 0.0);
         _scheduleFlash();
       },
@@ -288,15 +310,17 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
                       key: ValueKey<String>(widget.mood.name),
                       mood: widget.mood,
                       theme: widget.theme,
-                      // The flash animation drives the lightning
-                      // glow *inside* the Udaas clouds, in sync
-                      // with the screen-wide flash below.
+                      // The flash animation drives the bolt and
+                      // the volumetric glow *inside* the Udaas
+                      // clouds, in sync with the screen-wide
+                      // flash below and the thunder clap.
                       lightningFlash: _flashAnimation,
+                      lightningBoltX: _boltX,
                     ),
                   ),
                 ),
               ),
-              // Udaas lightning flash (v4.10) — a SOFT diffused
+              // Udaas lightning flash (v4.12) — a SOFT diffused
               // bluish-white glow from the top sky, not a harsh
               // full-screen white box: a radial gradient fading
               // to nothing, behind the glass cards so they catch
