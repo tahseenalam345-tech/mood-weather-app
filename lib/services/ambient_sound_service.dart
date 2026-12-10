@@ -1,0 +1,285 @@
+import 'dart:async';
+
+import 'package:just_audio/just_audio.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/mood.dart';
+import 'audio_service.dart';
+
+/// Realistic looping ambient nature soundscapes, one per mood (v4.10).
+///
+/// SEPARATE from the per-mood MUSIC ([AudioService]): a second
+/// [AudioPlayer] instance with its own volume and mute state, so
+/// the music and the ambient bed play as two layers and never
+/// fight over one player.
+///
+/// Behaviour:
+/// - The service auto-starts when the app opens ([start] is called
+///   from the shell after the first frame) and follows the mood:
+///   switching mood cross-fades to the new loop over 600 ms
+///   (300 ms out, swap, 300 ms in).
+/// - The mute toggle (AppBar) persists in the user profile; when
+///   muted the player fades out and pauses, when unmuted it fades
+///   back in on the current mood's loop.
+/// - App lifecycle: the shell pauses the player when the app goes
+///   to the background and resumes it on return (only when it was
+///   playing and is not muted).
+/// - Every failure is swallowed, exactly like [AudioService]: a
+///   missing asset falls back to the stable public URL (the same
+///   Mixkit file); when both fail the ambient just stays silent
+///   and the app keeps working.
+class AmbientSoundService {
+  AmbientSoundService({AudioPlayer? player, bool muted = false})
+      : _player = player ?? AudioPlayer(),
+        _muted = muted {
+    mutedNotifier.value = muted;
+  }
+
+  final AudioPlayer _player;
+
+  /// One ambient loop per mood: a bundled asset plus the stable
+  /// public URL of the same file (Mixkit Sound Effects Free
+  /// License, no attribution required). The Ghussa remote is the
+  /// storm bed only — the bundled file also layers campfire
+  /// crackles under it (mixed locally with ffmpeg).
+  static const Map<Mood, AudioTrack> ambientTracks = {
+    Mood.khush: AudioTrack(
+      assetPath: 'assets/audio/khush_morning.mp3',
+      remoteUrl:
+          'https://assets.mixkit.co/active_storage/sfx/2472/2472-preview.mp3',
+    ),
+    Mood.udaas: AudioTrack(
+      assetPath: 'assets/audio/udaas_rain.mp3',
+      remoteUrl:
+          'https://assets.mixkit.co/active_storage/sfx/2402/2402-preview.mp3',
+    ),
+    Mood.ghussa: AudioTrack(
+      assetPath: 'assets/audio/ghussa_storm.mp3',
+      remoteUrl:
+          'https://assets.mixkit.co/active_storage/sfx/2404/2404-preview.mp3',
+    ),
+    Mood.thakaHua: AudioTrack(
+      assetPath: 'assets/audio/thaka_night.mp3',
+      remoteUrl:
+          'https://assets.mixkit.co/active_storage/sfx/1789/1789-preview.mp3',
+    ),
+    Mood.pareshan: AudioTrack(
+      assetPath: 'assets/audio/pareshan_wind.mp3',
+      remoteUrl:
+          'https://assets.mixkit.co/active_storage/sfx/1177/1177-preview.mp3',
+    ),
+    Mood.purSukoon: AudioTrack(
+      assetPath: 'assets/audio/sukoon_breeze.mp3',
+      remoteUrl:
+          'https://assets.mixkit.co/active_storage/sfx/61/61-preview.mp3',
+    ),
+  };
+
+  /// Full ambient volume — quiet enough to sit under the music.
+  static const double targetVolume = 0.35;
+
+  /// Cross-fade time when switching moods (300 ms out + 300 ms in).
+  static const Duration fadeDuration = Duration(milliseconds: 300);
+
+  bool _muted;
+  bool get isMuted => _muted;
+
+  /// Listened to by the AppBar mute/unmute toggle.
+  final ValueNotifier<bool> mutedNotifier = ValueNotifier<bool>(false);
+
+  Mood? _mood;
+  AudioTrack? _current;
+  bool _started = false;
+
+  /// Whether ambient audio is currently audible.
+  final ValueNotifier<bool> playing = ValueNotifier<bool>(false);
+
+  /// Token that invalidates an in-flight fade when a newer
+  /// operation supersedes it (quick mood taps).
+  int _fadeToken = 0;
+
+  /// Starts the ambient bed for the current mood (Khush on first
+  /// launch). Safe to call repeatedly — a second call is a no-op.
+  /// When muted, nothing plays but the service is marked started
+  /// so unmuting starts it.
+  Future<void> start() async {
+    if (_started && playing.value) return;
+    _started = true;
+    if (_muted) return;
+    final AudioTrack track =
+        _mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!;
+    await _load(track, autoplay: true);
+  }
+
+  /// Follows the mood. When ambient is playing, cross-fades to the
+  /// new loop over 600 ms; when paused/muted, just records the
+  /// mood so the next start plays it. No-op when the loop would
+  /// not change.
+  Future<void> setMood(Mood mood) async {
+    _mood = mood;
+    if (!_started || _muted) return;
+    final AudioTrack wanted = ambientTracks[mood]!;
+    if (wanted == _current && playing.value) return;
+    final int token = ++_fadeToken;
+    await _fadeTo(0.0, token);
+    if (token != _fadeToken) return;
+    await _load(wanted, autoplay: false);
+    if (token != _fadeToken) return;
+    try {
+      await _player.play();
+      playing.value = true;
+    } catch (_) {
+      playing.value = false;
+      return;
+    }
+    await _fadeTo(targetVolume, token);
+  }
+
+  /// Mutes (fades out + pauses) or unmutes (loads the current
+  /// mood's loop and fades back in). Persistence lives with the
+  /// caller (the user profile).
+  Future<void> setMuted(bool muted) async {
+    if (muted == _muted) {
+      mutedNotifier.value = muted;
+      return;
+    }
+    _muted = muted;
+    mutedNotifier.value = muted;
+    final int token = ++_fadeToken;
+    if (muted) {
+      await _fadeTo(0.0, token);
+      if (token != _fadeToken) return;
+      try {
+        await _player.pause();
+      } catch (_) {
+        // Audio is best-effort; a pause failure just means silence.
+      }
+      playing.value = false;
+    } else {
+      if (!_started) return;
+      final AudioTrack track =
+          _mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!;
+      await _load(track, autoplay: false);
+      if (token != _fadeToken) return;
+      try {
+        await _player.play();
+        playing.value = true;
+      } catch (_) {
+        playing.value = false;
+        return;
+      }
+      await _fadeTo(targetVolume, token);
+    }
+  }
+
+  /// Pauses for the app going to the background.
+  Future<void> pauseForBackground() async {
+    if (!playing.value) return;
+    final int token = ++_fadeToken;
+    await _fadeTo(0.0, token);
+    if (token != _fadeToken) return;
+    try {
+      await _player.pause();
+    } catch (_) {
+      // Audio is best-effort; a pause failure just means silence.
+    }
+    playing.value = false;
+  }
+
+  /// Resumes after the app returns to the foreground — only when
+  /// the service was started and is not muted.
+  Future<void> resumeFromBackground() async {
+    if (!_started || _muted || playing.value) return;
+    final AudioTrack track =
+        _mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!;
+    if (_current != track) {
+      await _load(track, autoplay: false);
+    }
+    final int token = ++_fadeToken;
+    try {
+      await _player.play();
+      playing.value = true;
+    } catch (_) {
+      playing.value = false;
+      return;
+    }
+    await _fadeTo(targetVolume, token);
+  }
+
+  /// Steps the player volume toward [target] over [fadeDuration]
+  /// in ~10 steps. Aborts early when [token] is superseded.
+  Future<void> _fadeTo(double target, int token) async {
+    double from;
+    try {
+      from = _player.volume;
+    } catch (_) {
+      from = 0.0;
+    }
+    const int steps = 10;
+    final int stepMs = fadeDuration.inMilliseconds ~/ steps;
+    for (int i = 1; i <= steps; i++) {
+      if (token != _fadeToken) return;
+      final double v = from + (target - from) * (i / steps);
+      try {
+        await _player.setVolume(v);
+      } catch (_) {
+        return;
+      }
+      if (i < steps) {
+        await Future<void>.delayed(Duration(milliseconds: stepMs));
+      }
+    }
+  }
+
+  /// Loads [track], asset first, remote URL on failure, then plays
+  /// when [autoplay] is true (fading in from silence). Any failure
+  /// leaves [playing] false.
+  Future<void> _load(AudioTrack track, {required bool autoplay}) async {
+    _current = track;
+    try {
+      await _player.setLoopMode(LoopMode.all);
+      await _player.setVolume(0.0);
+    } catch (_) {
+      // Loop/volume are best-effort.
+    }
+    bool loaded = false;
+    try {
+      await _player.setAsset(track.assetPath);
+      loaded = true;
+    } catch (_) {
+      loaded = false;
+    }
+    if (!loaded) {
+      try {
+        await _player.setUrl(track.remoteUrl);
+        loaded = true;
+      } catch (_) {
+        loaded = false;
+      }
+    }
+    if (!loaded) {
+      playing.value = false;
+      return;
+    }
+    if (autoplay) {
+      try {
+        await _player.play();
+        playing.value = true;
+      } catch (_) {
+        playing.value = false;
+        return;
+      }
+      await _fadeTo(targetVolume, ++_fadeToken);
+    }
+  }
+
+  Future<void> dispose() async {
+    playing.dispose();
+    mutedNotifier.dispose();
+    try {
+      await _player.dispose();
+    } catch (_) {
+      // Best-effort.
+    }
+  }
+}

@@ -274,41 +274,51 @@ class MoodTheme {
       navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,
     ),
-    // Udaas — soft misty sky-blue, periwinkle, pastel lavender.
-    // Light scene: dark charcoal text on light frosted glass.
+    // Udaas — deep, melancholic rainy twilight (v4.10). No more
+    // flat pale baby-blue: stormy charcoal-slate at the top
+    // (#141B29 -> #243147), misty slate-indigo behind the liquid
+    // orb (#384863), deep muted twilight blue-grey at the bottom
+    // (#4E5D78 -> #2B3548). THE third dark scene: crisp soft-white
+    // text (#F0F4F8) on frosted dark-slate glass (black 0.25 fill
+    // + 1px white 0.22 specular border), so the whole screen feels
+    // genuinely emotional, moody, and cinematic. The rain now
+    // falls from *inside* the clouds (see AmbientLayer) and the
+    // lightning glows from within them every 5–7 s.
     Mood.udaas: MoodTheme(
       meshColors: <Color>[
-        Color(0xFFDCE6F2),
-        Color(0xFFB8CCE6),
-        Color(0xFF9BAED4),
-        Color(0xFFC3D2EA),
+        Color(0xFF141B29),
+        Color(0xFF243147),
+        Color(0xFF384863),
+        Color(0xFF4E5D78),
       ],
-      gradientTop: Color(0xFFDCE6F2),
-      gradientMiddle: Color(0xFFB8CCE6),
-      gradientBottom: Color(0xFF9BAED4),
-      blobOne: Color(0xFFA8BFE3),
-      blobTwo: Color(0xFF8B9CC9),
+      gradientTop: Color(0xFF141B29),
+      gradientMiddle: Color(0xFF384863),
+      gradientBottom: Color(0xFF2B3548),
+      blobOne: Color(0xFF384863),
+      blobTwo: Color(0xFF4E5D78),
       orbBase: Color(0xFF6C7FD6),
       orbGlow: Color(0xFF9DB4FF),
-      accent: Color(0xFF5B7BB8),
+      accent: Color(0xFF8AA5D8),
       ambientOverlay: 'assets/overlays/storm_clouds.png',
       // v4.3 — no rain sprite: the rain is a CustomPainter
       // field (the old sprite was too faint to see).
       ambientSprite: null,
-      cardFill: Color(0x47FFFFFF),
-      cardBorder: Color(0xBFFFFFFF),
-      chipFill: Color(0x47FFFFFF),
-      chipBorder: Color(0xBFFFFFFF),
-      textPrimary: MoodTheme.ink,
-      textSecondary: MoodTheme.inkSoft,
-      textFaint: MoodTheme.inkFaint,
-      // v4.3 — the storm clouds cover the top of the screen, so
-      // the header text is crisp white; the rest of the screen
-      // keeps dark ink on the light misty blue.
-      headerTextColor: MoodTheme.paper,
-      navFill: Color(0x99FFFFFF),
-      navBorder: Color(0xBFFFFFFF),
-      isDarkScene: false,
+      // v4.10 — frosted dark-slate glass: black 0.25 fill + 1px
+      // crisp white 0.22 specular border.
+      cardFill: Color(0x40000000),
+      cardBorder: Color(0x38FFFFFF),
+      chipFill: Color(0x40000000),
+      chipBorder: Color(0x38FFFFFF),
+      // v4.10 — crisp soft-white text on the rainy twilight.
+      textPrimary: Color(0xFFF0F4F8),
+      textSecondary: Color(0xC2F0F4F8),
+      textFaint: Color(0x8CF0F4F8),
+      headerTextColor: Color(0xFFF0F4F8),
+      // v4.10 — dark frosted nav (black 0.35, like Thaka Hua)
+      // so the rainy twilight shines through cleanly.
+      navFill: Color(0x59000000),
+      navBorder: Color(0x38FFFFFF),
+      isDarkScene: true,
     ),
     // Ghussa — dramatic dark volcanic storm (v4.5). The sky is a
     // real-time GPU fragment shader (`shaders/ghussa_storm.frag`):

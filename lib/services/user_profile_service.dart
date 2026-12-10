@@ -42,6 +42,7 @@ class UserProfileService {
   static const String _kCityLat = 'cityLat';
   static const String _kCityLng = 'cityLng';
   static const String _kAudioChoice = 'audioChoice';
+  static const String _kAmbientMuted = 'ambientMuted';
   static const String _kOnboardingDone = 'onboardingDone';
 
   static Future<UserProfileService> open() async {
@@ -116,6 +117,15 @@ class UserProfileService {
 
   Future<void> setAudioChoice(AudioChoice choice) async {
     await _box.put(_kAudioChoice, choice.id);
+  }
+
+  /// Ambient soundscapes muted (v4.10). False by default: the
+  /// ambient bed plays when the app opens; the AppBar toggle
+  /// flips this and it persists across launches.
+  bool get ambientMuted => _box.get(_kAmbientMuted) == 'true';
+
+  Future<void> setAmbientMuted(bool muted) async {
+    await _box.put(_kAmbientMuted, muted ? 'true' : 'false');
   }
 
   /// Time-based greeting for the home screen. [now] is injectable
