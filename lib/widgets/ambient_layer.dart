@@ -30,12 +30,16 @@ import 'rain_canvas.dart';
 ///   readable.
 /// * Udaas — the storm clouds are wrapped in a vertical
 ///   ShaderMask (opaque at the top, dissolving to transparent at
-///   the bottom) so they melt into the misty blue sky instead of
+///   the bottom) so they melt into the rainy twilight instead of
 ///   ending in a hard strip; the rain is a real CustomPainter
-///   field ([RainCanvas] — the old sprite was too faint to see);
-///   and the lightning now glows *inside* the clouds (a
-///   white-blue radial flash behind the cloud layer, synced with
-///   the screen-wide flash).
+///   field ([RainCanvas] — the old sprite was too faint to see)
+///   that falls FROM INSIDE the clouds (v4.10: the field lives
+///   below the lower cloud boundary, clipped there, UNDER the
+///   cloud layer, in two depths with wind sway and splash
+///   ripples); and the lightning glows *inside* the clouds (a
+///   soft diffused bluish-white radial flash in the cloud band,
+///   synced with the softened screen-wide flash, every 5–7 s)
+///   and reflects on the center blue-violet liquid orb.
 /// * Ghussa — the sky is now a real-time GPU volcanic storm
 ///   ([GhussaStorm], `shaders/ghussa_storm.frag`): dark
 ///   crimson-charcoal sky, fast diagonal wind and smoke, a
@@ -233,12 +237,21 @@ class _AmbientLayerState extends State<AmbientLayer>
         animation: _drift,
         builder: (context, child) {
           final double t = _drift.value;
+          // Udaas lightning reflects on the center blue-violet
+          // liquid orb: the orb glow brightens in sync with the
+          // cloud flash (v4.10). The drift clock ticks every
+          // frame, so the boost updates live without a second
+          // AnimatedBuilder.
+          final double flashBoost =
+              widget.mood == Mood.udaas && widget.lightningFlash != null
+                  ? widget.lightningFlash!.value * 0.45
+                  : 0.0;
           return Stack(
             children: <Widget>[
               // Soft radial glow behind the orb — the lens flare
               // for Khush, the ember glow for Ghussa (low, warm),
               // the mist glow for the others.
-              _orbGlow(w, h),
+              _orbGlow(w, h, opacityBoost: flashBoost),
               ..._moodLayers(t, w, h),
             ],
           );
@@ -247,12 +260,12 @@ class _AmbientLayerState extends State<AmbientLayer>
     );
   }
 
-  Widget _orbGlow(double w, double h) {
+  Widget _orbGlow(double w, double h, {double opacityBoost = 0.0}) {
     final double glowSize = (w * 0.86).clamp(240.0, 360.0);
     return _radialGlow(
       color: widget.theme.orbGlow,
       size: glowSize,
-      opacity: 0.38,
+      opacity: (0.38 + opacityBoost).clamp(0.0, 0.85),
       top: 24.0,
       left: (w - glowSize) / 2,
     );
@@ -302,13 +315,37 @@ class _AmbientLayerState extends State<AmbientLayer>
   }
 
   // -- Udaas: soft-blended storm clouds + real rain + internal
-  // lightning. --
+  // lightning (v4.10 rework). --
+  //
+  // The rain falls FROM INSIDE the clouds: the rain field lives
+  // strictly below the lower cloud boundary (y >= screenHeight *
+  // 0.22), clipped there, and UNDER the cloud layer in the Stack
+  // — no streak ever paints over the clouds. The field itself has
+  // two depths (fast crisp foreground drops + slower blurred
+  // background mist rain, with wind sway) plus faint splash
+  // ripples near the bottom glass card. The lightning glows from
+  // *inside* the clouds every 5–7 s (a soft diffused bluish-white
+  // radial glow in the cloud band, synced with the softened
+  // screen-wide flash) and reflects on the center blue-violet
+  // liquid orb via the flash-boosted orb glow in [build].
   List<Widget> _udaasLayers(double t, double w, double h) {
     final double sway = 14.0 * math.sin(t * math.pi * 2);
     final List<Widget> layers = <Widget>[
-      // Dark-blue storm clouds spanning the very top edge,
+      // 1. The rain, UNDER the clouds: it starts below the lower
+      // cloud boundary and is clipped there, so it pours out
+      // from inside the clouds downward.
+      Positioned(
+        top: h * 0.22,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: ClipRect(
+          child: RainCanvas(time: t),
+        ),
+      ),
+      // 2. Dark storm clouds spanning the very top edge,
       // wrapped in a vertical ShaderMask so they dissolve softly
-      // into the misty blue sky instead of ending in a hard
+      // into the rainy twilight instead of ending in a hard
       // cut-out strip.
       Positioned(
         top: -12,
@@ -327,10 +364,10 @@ class _AmbientLayerState extends State<AmbientLayer>
         ),
       ),
     ];
-    // Lightning *inside* the clouds: a bright white-blue radial
-    // glow on top of the cloud layer, driven by the same flash
-    // animation as the screen-wide flash, so the clouds light up
-    // from within in perfect sync.
+    // 3. Lightning *inside* the clouds: a soft diffused
+    // bluish-white radial glow in the cloud band, driven by the
+    // same flash animation as the screen-wide flash, so the
+    // clouds light up from within in perfect sync.
     if (widget.lightningFlash != null) {
       layers.add(
         Positioned(
@@ -364,14 +401,6 @@ class _AmbientLayerState extends State<AmbientLayer>
         ),
       );
     }
-    // Real animated falling rain: continuous angled translucent
-    // streaks falling from inside the clouds across the entire
-    // screen (CustomPainter, authorised for this rain).
-    layers.add(
-      Positioned.fill(
-        child: RainCanvas(time: t),
-      ),
-    );
     return layers;
   }
 

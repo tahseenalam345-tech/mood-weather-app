@@ -29,11 +29,12 @@ import 'tap_ripple_layer.dart';
 ///    fire glow + embers, moon + stars, drifting fog, sakura +
 ///    petals) in a non-interactive [IgnorePointer] layer, with
 ///    a gentle tilt parallax so the sky has depth;
-/// 3. the Udaas lightning flash — a subtle periodic white/blue
-///    screen-wide flash (0.0 → 0.25 → 0.0, double-blink) every
-///    4–6 s, synced with the lightning glow *inside* the clouds
-///    (the flash animation is passed down to [AmbientLayer]) so
-///    the frosted glass cards catch the lightning glow;
+/// 3. the Udaas lightning flash — a soft diffused bluish-white
+///    glow from the top sky (a radial gradient, never a harsh
+///    full-screen white box), double-blinking every 5–7 s (v4.10),
+///    synced with the lightning glow *inside* the clouds (the
+///    flash animation is passed down to [AmbientLayer]) so the
+///    frosted glass cards catch the lightning glow;
 /// 4. [TapRippleLayer] — the Phase 4 tap ripples on the open sky;
 /// 5. the app content.
 ///
@@ -230,16 +231,15 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
     }
   }
 
-  /// Schedules the next Udaas lightning flash (4–6 s out, per
-  /// the v4.3 spec), or cancels the flash when the mood is not
-  /// Udaas. The flash itself is the 400 ms double-blink on
-  /// [_flashController].
+  /// Schedules the next Udaas lightning flash (5–7 s out, v4.10),
+  /// or cancels the flash when the mood is not Udaas. The flash
+  /// itself is the 400 ms double-blink on [_flashController].
   void _scheduleFlash() {
     _flashTimer?.cancel();
     _flashTimer = null;
     if (widget.mood != Mood.udaas) return;
     _flashTimer = Timer(
-      Duration(milliseconds: 4000 + _random.nextInt(2000)),
+      Duration(milliseconds: 5000 + _random.nextInt(2000)),
       () {
         if (!mounted || widget.mood != Mood.udaas) return;
         _flashController.forward(from: 0.0);
@@ -296,17 +296,35 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
                   ),
                 ),
               ),
-              // Udaas lightning flash, behind the glass cards so
-              // they catch the glow through the blur.
+              // Udaas lightning flash (v4.10) — a SOFT diffused
+              // bluish-white glow from the top sky, not a harsh
+              // full-screen white box: a radial gradient fading
+              // to nothing, behind the glass cards so they catch
+              // the glow through the blur.
               if (widget.mood == Mood.udaas)
                 Positioned.fill(
                   child: IgnorePointer(
                     child: AnimatedBuilder(
                       animation: _flashAnimation,
                       builder: (context, child) {
+                        final double a = (_flashAnimation.value * 0.55)
+                            .clamp(0.0, 0.14);
                         return Container(
-                          color: const Color(0xFFDCE8FF)
-                              .withValues(alpha: _flashAnimation.value),
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: const Alignment(0.2, -0.9),
+                              radius: 1.4,
+                              colors: <Color>[
+                                const Color(0xFFDCE8FF)
+                                    .withValues(alpha: a),
+                                const Color(0xFFDCE8FF)
+                                    .withValues(alpha: a * 0.35),
+                                const Color(0xFFDCE8FF)
+                                    .withValues(alpha: 0.0),
+                              ],
+                              stops: const <double>[0.0, 0.5, 1.0],
+                            ),
+                          ),
                         );
                       },
                     ),
