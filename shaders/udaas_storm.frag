@@ -1,6 +1,20 @@
-// Dramatic dark stormy mountain valley for Udaas (v4.12). A
-// real-time GPU storm valley rendered full-screen behind the
-// center liquid orb — never a flat pastel, never a static image.
+// Dramatic dark stormy mountain valley for Udaas (v4.12.1 —
+// definition pass). A real-time GPU storm valley rendered
+// full-screen behind the center liquid orb — never a flat
+// pastel, never a static image.
+//
+// v4.12.1 changes (the v4.12 scene was pitch black in places):
+//   * the storm clouds are now HIGH-CONTRAST and clearly
+//     visible: cool storm-slate and silver-steel highlights
+//     (#3A4B63 and #5A708C) against deep charcoal shadows
+//     (#151E2B), so the thick turbulent cumulonimbus shapes
+//     read unmistakably across the top 35% of the screen;
+//   * the lightning is brighter electric ice-blue (#B8DCFF)
+//     and strikes every 4–6 s (was 5–8 s);
+//   * the lower terrain is lifted out of pitch black into
+//     misty slate-emerald and wet charcoal-earth (#243638 ->
+//     #1B292B -> #2E4245) with a wider, clearly reflective
+//     stream and brighter splash ripples.
 //
 // Uniforms (set from UdaasStorm, in declaration order):
 //   uSize — the painted area in logical pixels (FlutterFragCoord
@@ -19,9 +33,12 @@
 //      top, brooding storm slate (#1C2633) below, misty
 //      steel-grey cloud undersides (#3B4B5E).
 //   2. Turbulent cumulonimbus: multi-octave domain-warped fbm
-//      (uTime * 0.18) churning across the upper 40%.
-//   3. Lightning: a jagged branching electric-blue/white bolt
-//      (#DCEEFF) tearing through a cloud pocket + a diffused
+//      (uTime * 0.18) churning across the upper 40% —
+//      HIGH-CONTRAST (v4.12.1): cool storm-slate (#3A4B63) and
+//      silver-steel (#5A708C) highlights against deep charcoal
+//      shadows (#151E2B), so the cloud shapes are unmistakable.
+//   3. Lightning: a jagged branching electric ice-blue bolt
+//      (#B8DCFF) tearing through a cloud pocket + a diffused
 //      volumetric internal glow lighting the cloud ridges.
 //   4. Misty pine valley: distant fbm ridges (y 0.38-0.52) with
 //      dark evergreen pine silhouettes and drifting white fog.
@@ -140,33 +157,41 @@ void main() {
 
   // 2. Turbulent cumulonimbus: multi-octave domain-warped fbm
   // (uTime * 0.18) churning across the upper 40% of the screen.
+  // HIGH-CONTRAST (v4.12.1): deep charcoal shadows (#151E2B)
+  // -> cool storm-slate mid-tones (#3A4B63) -> silver-steel
+  // highlights (#5A708C) where the cloud is thickest, so the
+  // billowing shapes are clearly visible, never pitch black.
   float wt = uTime * 0.18;
   vec2 cp = vec2(sp.x * 1.5, sp.y * 2.2);
   vec2 warp = vec2(
       fbm3(cp + vec2(wt * 0.35, wt * 0.12)),
       fbm3(cp + vec2(-wt * 0.28, wt * 0.20)));
   float cl = fbm3(cp * 1.35 + warp * 0.9 + vec2(wt * 0.15, 0.0));
-  float cloudAmt = (1.0 - smoothstep(0.30, 0.46, uv.y)) *
-      smoothstep(0.32, 0.72, cl);
-  vec3 cloudCol = mix(vec3(0.043, 0.063, 0.090),
-                      vec3(0.110, 0.149, 0.200),
-                      smoothstep(0.35, 0.75, cl));
-  // Misty steel-grey undersides where the cloud is thickest
-  // near its base.
-  cloudCol = mix(cloudCol, vec3(0.231, 0.294, 0.369),
+  float cloudAmt = (1.0 - smoothstep(0.28, 0.42, uv.y)) *
+      smoothstep(0.30, 0.62, cl);
+  vec3 cloudCol = mix(vec3(0.082, 0.118, 0.169),
+                      vec3(0.227, 0.294, 0.388),
+                      smoothstep(0.30, 0.62, cl));
+  // Silver-steel highlights where the cloud is thickest.
+  cloudCol = mix(cloudCol, vec3(0.353, 0.439, 0.549),
+                 smoothstep(0.62, 0.88, cl) * 0.85);
+  // Misty steel-grey undersides near the cloud base.
+  cloudCol = mix(cloudCol, vec3(0.353, 0.439, 0.549),
                  smoothstep(0.55, 0.9, cl) *
-                 (1.0 - smoothstep(0.18, 0.38, uv.y)) * 0.55);
+                 (1.0 - smoothstep(0.18, 0.38, uv.y)) * 0.45);
   col = mix(col, cloudCol, cloudAmt);
 
-  // 3. Lightning: a jagged branching bolt + a diffused
-  // volumetric internal glow, both driven by the Dart flash
-  // envelope so they fire in perfect sync with the thunder.
+  // 3. Lightning: a jagged branching electric ice-blue bolt
+  // (#B8DCFF) + a diffused volumetric internal glow, both
+  // driven by the Dart flash envelope so they fire in perfect
+  // sync with the thunder. Brighter in v4.12.1 so the bolt
+  // reads clearly inside the now-visible clouds.
   float bx = uBoltX * aspect;
   // Internal glow: a wide soft bloom inside the clouds around
   // the strike, lighting the surrounding ridges.
   float glow = exp(-distance(sp, vec2(bx, 0.10)) * 3.5) * flash;
-  col += vec3(0.86, 0.93, 1.0) * glow * 0.9;
-  col += vec3(0.231, 0.294, 0.369) * cloudAmt * flash * 0.35;
+  col += vec3(0.722, 0.863, 1.0) * glow * 1.15;
+  col += vec3(0.353, 0.439, 0.549) * cloudAmt * flash * 0.55;
 
   // The bolt: a jagged main channel (4 segments) with two
   // short branches off the mid-channel. The segment offsets
@@ -185,24 +210,26 @@ void main() {
   d = min(d, segDist(sp, p2, p2 + vec2(0.055, 0.05)));
   d = min(d, segDist(sp, p2, p2 + vec2(-0.05, 0.06)));
   float core = (1.0 - smoothstep(0.0, 0.004, d)) * flash;
-  float halo = (1.0 - smoothstep(0.0, 0.028, d)) * 0.55 * flash;
-  float wide = (1.0 - smoothstep(0.0, 0.14, d)) * 0.22 * flash;
-  col += vec3(0.86, 0.93, 1.0) * (core + halo + wide);
+  float halo = (1.0 - smoothstep(0.0, 0.028, d)) * 0.75 * flash;
+  float wide = (1.0 - smoothstep(0.0, 0.14, d)) * 0.30 * flash;
+  col += vec3(0.722, 0.863, 1.0) * (core + halo + wide);
 
   // 4. Misty pine valley: two soft fbm ridges with dark
-  // evergreen pines and drifting white fog wisps.
+  // evergreen pines and drifting white fog wisps. Lifted in
+  // v4.12.1 (misty slate-emerald) so the valley has depth
+  // behind the pines instead of pitch black.
   float farY = 0.40 + 0.025 * vnoise(vec2(sp.x * 2.2 + 3.1, 1.7));
   float farM = smoothstep(farY, farY + 0.010, uv.y) *
       (1.0 - smoothstep(0.50, 0.57, uv.y));
-  vec3 farCol = mix(vec3(0.110, 0.161, 0.188),
-                    vec3(0.85, 0.88, 0.92), 0.25);
+  vec3 farCol = mix(vec3(0.141, 0.212, 0.220),
+                    vec3(0.85, 0.88, 0.92), 0.30);
   col = mix(col, farCol, farM * 0.9);
 
   float nearY = 0.47 + 0.030 * vnoise(vec2(sp.x * 2.6 + 8.4, 4.2));
   float nearM = smoothstep(nearY, nearY + 0.010, uv.y) *
       (1.0 - smoothstep(0.55, 0.62, uv.y));
-  vec3 nearCol = mix(vec3(0.075, 0.114, 0.141),
-                     vec3(0.85, 0.88, 0.92), 0.12);
+  vec3 nearCol = mix(vec3(0.106, 0.161, 0.169),
+                     vec3(0.85, 0.88, 0.92), 0.18);
   col = mix(col, nearCol, nearM * 0.95);
 
   // Seven pines rooted on the near ridge, mist-blended.
@@ -217,38 +244,44 @@ void main() {
     pineAcc = max(pineAcc,
                   pine(sp, px * aspect, baseY, ph, pw, uTime));
   }
-  col = mix(col, vec3(0.075, 0.114, 0.141), pineAcc * 0.9);
+  col = mix(col, vec3(0.106, 0.161, 0.169), pineAcc * 0.9);
 
   // Drifting white valley fog wisps between the ridges.
   float fog = fbm3(vec2(sp.x * 2.0 - uTime * 0.05,
                         sp.y * 5.0 + uTime * 0.02));
   float fogBand = smoothstep(0.36, 0.42, uv.y) *
       (1.0 - smoothstep(0.50, 0.58, uv.y));
-  float fogAmt = smoothstep(0.5, 0.85, fog) * fogBand * 0.38;
+  float fogAmt = smoothstep(0.5, 0.85, fog) * fogBand * 0.45;
   col = mix(col, vec3(0.82, 0.86, 0.90), fogAmt);
 
-  // 5. Dark wet mossy slopes below the valley.
-  vec3 slope = mix(vec3(0.086, 0.129, 0.118),
-                   vec3(0.051, 0.078, 0.071),
+  // 5. Wet mossy slopes below the valley — lifted in v4.12.1
+  // from pitch black to misty slate-emerald and wet
+  // charcoal-earth (#243638 -> #1B292B) with subtle
+  // terrain highlights toward #2E4245.
+  vec3 slope = mix(vec3(0.141, 0.212, 0.220),
+                   vec3(0.106, 0.161, 0.169),
                    smoothstep(0.55, 1.0, uv.y));
   float mott = vnoise(vec2(sp.x * 3.0, sp.y * 6.0));
   slope *= 0.9 + 0.2 * mott;
+  slope = mix(slope, vec3(0.180, 0.259, 0.271),
+              smoothstep(0.55, 0.9, mott) * 0.45);
   col = mix(col, slope, smoothstep(0.55, 0.60, uv.y));
 
   // A winding stream through the lower foreground, dimly
   // reflecting the stormy sky — and the lightning flash.
+  // Wider in v4.12.1 so the water reads clearly.
   float cx = 0.5 * aspect +
       0.14 * aspect * sin(uv.y * 6.0 + 1.2) +
       0.04 * aspect * sin(uv.y * 13.0 + 4.0);
-  float halfW = 0.085 * aspect;
+  float halfW = 0.12 * aspect;
   float dStream = abs(sp.x - cx);
   float water = (1.0 - smoothstep(halfW - 0.02 * aspect, halfW, dStream)) *
-      smoothstep(0.60, 0.66, uv.y);
-  vec3 waterCol = mix(vec3(0.05, 0.09, 0.11),
-                      vec3(0.14, 0.20, 0.27),
+      smoothstep(0.58, 0.64, uv.y);
+  vec3 waterCol = mix(vec3(0.09, 0.14, 0.17),
+                      vec3(0.20, 0.28, 0.35),
                       0.5 + 0.5 * vnoise(vec2(sp.x * 4.0,
                                               sp.y * 8.0 - uTime * 0.1)));
-  waterCol += vec3(0.86, 0.93, 1.0) * flash * 0.18;
+  waterCol += vec3(0.722, 0.863, 1.0) * flash * 0.22;
   col = mix(col, waterCol, water * 0.9);
 
   // Concentric raindrop splash ripples expanding on the water.
@@ -261,7 +294,7 @@ void main() {
   float rd = length(rf - vec2(0.5)) - rr;
   float ring = (1.0 - smoothstep(0.0, 0.035, abs(rd))) *
       (1.0 - age) * step(0.45, rh);
-  col += vec3(0.85, 0.91, 1.0) * ring * water * 0.45;
+  col += vec3(0.85, 0.91, 1.0) * ring * water * 0.60;
 
   // 6. Rain: two diagonal layers pouring strictly from the
   // lower cloud canopy (y >= 0.25) — fast crisp foreground
