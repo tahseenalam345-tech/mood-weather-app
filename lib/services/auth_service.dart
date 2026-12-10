@@ -1,0 +1,338 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../config/supabase_config.dart';
+
+/// A signed-in user, as the app sees them. Deliberately small and
+/// UI-friendly — the Supabase `User` type stays inside the backend.
+class AppUser {
+  const AppUser({
+    required this.id,
+    required this.email,
+    this.displayName,
+  });
+
+  factory AppUser.fromSupabase(User user) {
+    final String? name = user.userMetadata?['display_name'] as String?;
+    return AppUser(
+      id: user.id,
+      email: user.email ?? '',
+      displayName: name?.trim().isEmpty == true ? null : name?.trim(),
+    );
+  }
+
+  /// Supabase auth user id (uuid). Matches `profiles.id` and
+  /// `mood_logs.user_id` in the database.
+  final String id;
+
+  final String email;
+
+  /// From the `display_name` stored in user metadata at sign-up.
+  final String? displayName;
+
+  /// Display name, falling back to the email prefix when none was
+  /// set. Never empty when the email is non-empty.
+  String get displayLabel {
+    if (displayName != null && displayName!.isNotEmpty) {
+      return displayName!;
+    }
+    final String at = email.split('@').first;
+    return at.isEmpty ? 'Mood Weather user' : at;
+  }
+}
+
+/// The auth events the app reacts to. Mapped from Supabase's
+/// `AuthChangeEvent` inside the backend, so the rest of the app
+/// never imports gotrue directly.
+enum AuthStateEvent {
+  signedIn,
+  signedOut,
+
+  /// Fired when the user opens a password-reset link: a recovery
+  /// session is active and the app must show the "set a new
+  /// password" screen.
+  passwordRecovery,
+}
+
+/// Result of a sign-up / sign-in attempt. Never throws — failures
+/// come back as [error] with a human-readable message, so the UI
+/// can show it directly.
+class AuthResult {
+  const AuthResult({this.user, this.needsEmailConfirmation = false, this.error});
+
+  factory AuthResult.failure(String error) => AuthResult(error: error);
+
+  final AppUser? user;
+
+  /// True when sign-up succeeded but Supabase requires email
+  /// confirmation before the first sign-in (the project default).
+  /// The UI shows a "check your email" state instead of an error.
+  final bool needsEmailConfirmation;
+
+  /// Human-readable failure, or null on success.
+  final String? error;
+
+  bool get isSuccess => error == null;
+}
+
+/// The auth backend contract. [SupabaseAuthBackend] is the real one;
+/// tests use a fake. [AuthService] only ever talks to this
+/// interface, so no test touches the live Supabase project.
+abstract class AuthBackend {
+  Future<({AppUser? user, bool needsEmailConfirmation})> signUp({
+    required String email,
+    required String password,
+    String? displayName,
+  });
+
+  Future<AppUser?> signIn({
+    required String email,
+    required String password,
+  });
+
+  Future<void> resetPassword(String email);
+
+  Future<void> updatePassword(String newPassword);
+
+  Future<void> signOut();
+
+  AppUser? get currentUser;
+
+  Stream<AuthStateEvent> get authStateChanges;
+}
+
+/// Real backend over the Supabase client.
+class SupabaseAuthBackend implements AuthBackend {
+  SupabaseAuthBackend(this._client);
+
+  final SupabaseClient _client;
+
+  GoTrueClient get _auth => _client.auth;
+
+  @override
+  Future<({AppUser? user, bool needsEmailConfirmation})> signUp({
+    required String email,
+    required String password,
+    String? displayName,
+  }) async {
+    final AuthResponse res = await _auth.signUp(
+      email: email,
+      password: password,
+      data: displayName == null || displayName.trim().isEmpty
+          ? null
+          : <String, dynamic>{'display_name': displayName.trim()},
+    );
+    final AppUser? user =
+        res.user == null ? null : AppUser.fromSupabase(res.user!);
+    // Email confirmation is on by default: Supabase returns a user
+    // but no session until the confirmation link is clicked.
+    final bool needsConfirmation = res.session == null && user != null;
+    return (user: user, needsEmailConfirmation: needsConfirmation);
+  }
+
+  @override
+  Future<AppUser?> signIn({
+    required String email,
+    required String password,
+  }) async {
+    final AuthResponse res = await _auth.signInWithPassword(
+      email: email,
+      password: password,
+    );
+    return res.user == null ? null : AppUser.fromSupabase(res.user!);
+  }
+
+  @override
+  Future<void> resetPassword(String email) async {
+    await _auth.resetPasswordForEmail(
+      email,
+      redirectTo: SupabaseConfig.passwordResetRedirect,
+    );
+  }
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    await _auth.updateUser(UserAttributes(password: newPassword));
+  }
+
+  @override
+  Future<void> signOut() async {
+    await _auth.signOut();
+  }
+
+  @override
+  AppUser? get currentUser {
+    final User? user = _auth.currentUser;
+    return user == null ? null : AppUser.fromSupabase(user);
+  }
+
+  @override
+  Stream<AuthStateEvent> get authStateChanges =>
+      _auth.onAuthStateChange.where((AuthState data) {
+        return data.event == AuthChangeEvent.signedIn ||
+            data.event == AuthChangeEvent.signedOut ||
+            data.event == AuthChangeEvent.passwordRecovery;
+      }).map((AuthState data) {
+        switch (data.event) {
+          case AuthChangeEvent.signedIn:
+            return AuthStateEvent.signedIn;
+          case AuthChangeEvent.signedOut:
+            return AuthStateEvent.signedOut;
+          case AuthChangeEvent.passwordRecovery:
+            return AuthStateEvent.passwordRecovery;
+          default:
+            // Filtered out above; unreachable.
+            return AuthStateEvent.signedOut;
+        }
+      });
+}
+
+/// Email + password auth for the app (v4.6).
+///
+/// Wraps an [AuthBackend]. Constructed with `backend: null` when
+/// Supabase init failed — then [isAvailable] is false and every
+/// auth call returns a friendly "unavailable" result instead of
+/// crashing, so the app works in guest mode.
+///
+/// Session persistence is handled by supabase_flutter itself (the
+/// session is stored on-device and restored at startup), so a
+/// signed-in user stays signed in across restarts.
+class AuthService {
+  // The field is private and the named parameter must stay public
+  // (`backend:`) for call sites in main.dart, so the assignment
+  // cannot be an initializing formal.
+  // ignore: prefer_initializing_formals
+  AuthService({AuthBackend? backend}) : _backend = backend;
+
+  final AuthBackend? _backend;
+
+  /// False when Supabase could not be initialised (no network at
+  /// startup, bad config). The UI shows sign-in as unavailable.
+  bool get isAvailable => _backend != null;
+
+  AppUser? get currentUser => _backend?.currentUser;
+
+  bool get isSignedIn => currentUser != null;
+
+  Stream<AuthStateEvent> get authStateChanges =>
+      _backend?.authStateChanges ?? const Stream<AuthStateEvent>.empty();
+
+  static const String _unavailableMessage =
+      'Sign-in is unavailable right now. Check your connection and '
+      'restart the app.';
+
+  Future<AuthResult> signUp({
+    required String email,
+    required String password,
+    String? displayName,
+  }) async {
+    final AuthBackend? backend = _backend;
+    if (backend == null) return AuthResult.failure(_unavailableMessage);
+    try {
+      final result = await backend.signUp(
+        email: email,
+        password: password,
+        displayName: displayName,
+      );
+      return AuthResult(
+        user: result.user,
+        needsEmailConfirmation: result.needsEmailConfirmation,
+      );
+    } on AuthException catch (e) {
+      return AuthResult.failure(_friendlyMessage(e.message));
+    } catch (_) {
+      return AuthResult.failure(
+        'Something went wrong. Check your connection and try again.',
+      );
+    }
+  }
+
+  Future<AuthResult> signIn({
+    required String email,
+    required String password,
+  }) async {
+    final AuthBackend? backend = _backend;
+    if (backend == null) return AuthResult.failure(_unavailableMessage);
+    try {
+      final AppUser? user = await backend.signIn(
+        email: email,
+        password: password,
+      );
+      return AuthResult(user: user);
+    } on AuthException catch (e) {
+      return AuthResult.failure(_friendlyMessage(e.message));
+    } catch (_) {
+      return AuthResult.failure(
+        'Something went wrong. Check your connection and try again.',
+      );
+    }
+  }
+
+  /// Sends the password-reset email. Returns null on success, or a
+  /// human-readable error.
+  Future<String?> resetPassword(String email) async {
+    final AuthBackend? backend = _backend;
+    if (backend == null) return _unavailableMessage;
+    try {
+      await backend.resetPassword(email);
+      return null;
+    } on AuthException catch (e) {
+      return _friendlyMessage(e.message);
+    } catch (_) {
+      return 'Something went wrong. Check your connection and try again.';
+    }
+  }
+
+  /// Sets the new password during a password-recovery session.
+  /// Returns null on success, or a human-readable error.
+  Future<String?> updatePassword(String newPassword) async {
+    final AuthBackend? backend = _backend;
+    if (backend == null) return _unavailableMessage;
+    try {
+      await backend.updatePassword(newPassword);
+      return null;
+    } on AuthException catch (e) {
+      return _friendlyMessage(e.message);
+    } catch (_) {
+      return 'Something went wrong. Check your connection and try again.';
+    }
+  }
+
+  Future<void> signOut() async {
+    try {
+      await _backend?.signOut();
+    } catch (_) {
+      // Signing out is best-effort: the local session is cleared by
+      // the backend even when the network call fails, and the UI
+      // treats the user as signed out either way.
+    }
+  }
+
+  /// Supabase's raw messages are technical ("Invalid login
+  /// credentials", "User already registered"). Translate the common
+  /// ones into plain language the user can act on.
+  static String _friendlyMessage(String message) {
+    final String lower = message.toLowerCase();
+    if (lower.contains('invalid login credentials')) {
+      return 'Wrong email or password. Check both and try again.';
+    }
+    if (lower.contains('user already registered') ||
+        lower.contains('already registered')) {
+      return 'An account with this email already exists. Try signing in instead.';
+    }
+    if (lower.contains('email not confirmed')) {
+      return 'Please confirm your email first — check your inbox for the confirmation link.';
+    }
+    if (lower.contains('password should be at least')) {
+      return 'Password must be at least 6 characters long.';
+    }
+    if (lower.contains('unable to validate email address') ||
+        lower.contains('invalid email')) {
+      return 'That email address does not look valid.';
+    }
+    if (lower.contains('email rate limit') ||
+        lower.contains('too many requests')) {
+      return 'Too many attempts. Wait a few minutes and try again.';
+    }
+    return message;
+  }
+}
