@@ -108,23 +108,43 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   if (snapshot != null && snapshot!.isLive)
                     Flexible(
-                      child: Text(
-                        snapshot!.details,
-                        textAlign: TextAlign.center,
-                        style: AppFonts.jakarta(
-                          color: theme.textFaint,
-                          fontSize: 12,
-                          // v4.11 — dark atmospheric drop shadow
-                          // keeps the humidity text crisp over the
-                          // golden mist and dark meadow (same
-                          // shadow as the greeting/AppBar title).
-                          shadows: const <Shadow>[
-                            Shadow(
-                              color: Color(0x40000000),
-                              blurRadius: 6,
-                              offset: Offset(0, 1),
-                            ),
-                          ],
+                      // v4.11.1 — on Khush the bright golden
+                      // horizon glow sits right behind this text,
+                      // so it rides inside a subtle dark-tinted
+                      // frosted glass pill (black 0.28, radius
+                      // 20) for contrast; other moods keep the
+                      // plain text. The sky itself is untouched.
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        decoration: selected == Mood.khush
+                            ? BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.28),
+                                borderRadius: BorderRadius.circular(20),
+                              )
+                            : null,
+                        child: Text(
+                          snapshot!.details,
+                          textAlign: TextAlign.center,
+                          style: AppFonts.jakarta(
+                            color: selected == Mood.khush
+                                ? const Color(0xFFFFF9F0)
+                                : theme.textFaint,
+                            fontSize: 12,
+                            // v4.11 — dark atmospheric drop shadow
+                            // keeps the humidity text crisp over the
+                            // golden mist and dark meadow (same
+                            // shadow as the greeting/AppBar title).
+                            shadows: const <Shadow>[
+                              Shadow(
+                                color: Color(0x40000000),
+                                blurRadius: 6,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

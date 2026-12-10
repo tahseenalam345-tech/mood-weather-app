@@ -28,10 +28,12 @@
 //   5. Gentle rolling meadow (y > 0.48): a softly out-of-focus
 //      golden-olive slope (#6B5B3E -> #3D3626 -> #24211A) with
 //      warm golden sunlight grazing the grass ridges.
-//   6. Swaying trees: 3–4 delicate pine and deciduous
-//      silhouettes along the distant misty ridge and the
-//      foreground slope, swaying in a light morning breeze
-//      (sin(uTime * 1.2)) — hazy on the ridge, dark in front.
+//   6. Swaying trees (v4.11.1): natural jagged layered
+//      evergreen pines and organic multi-tuft foliage along
+//      the distant misty ridge and the foreground slope,
+//      swaying in a light morning breeze (sin(uTime * 1.2)) —
+//      hazy on the ridge, dark in front — plus wispy grass
+//      blades along the ridge. Never round blobs on sticks.
 //   7. Distant birds: 5 tiny, graceful wing-flapping
 //      silhouettes gliding across the warm dawn sky near the
 //      sunbeams in a continuous loop.
@@ -92,17 +94,27 @@ float fbm2(vec2 p) {
   return v;
 }
 
-// ---- one pine silhouette ----
+// ---- one pine silhouette (v4.11.1) ----
 //
-// [q.x] in [-1, 1] across the tree width, [q.y] in [0, 1] from
-// the base to the tip. A single soft triangle with a slightly
-// scalloped edge reads as a pine at distance; [sway] bends the
-// tree toward the tip (the breeze moves the top, not the base).
-float pine(vec2 q, float sway) {
+// A natural, jagged, layered evergreen pine: three stacked
+// triangular tiers, each tier's edge broken up by value noise
+// so no edge is a straight cartoon line. [q.x] in [-1, 1] across
+// the tree width, [q.y] in [0, 1] from the base to the tip.
+// [sway] bends the tree toward the tip (the breeze moves the
+// top, not the base). [seed] decorrelates the noise between
+// trees. The edge is wide and soft (atmospheric haze) so the
+// pine never reads as a solid cutout behind the mood orbs.
+float pine(vec2 q, float sway, float seed) {
   float x = q.x + sway * q.y;
-  float w = (0.62 * (1.0 - q.y) + 0.06) * (0.92 + 0.08 * sin(q.y * 18.0));
+  // Three tiers: within each tier the width grows from ~55% to
+  // 100% of the tier's max, then steps back in at the next tier
+  // boundary — the stacked-triangle pine silhouette.
+  float tier = fract(q.y * 3.0);
+  float w = (0.62 * (1.0 - q.y) + 0.06) * (0.55 + 0.45 * tier);
+  // Jagged edge: noise breaks the straight triangle sides.
+  w *= 0.82 + 0.36 * vnoise(vec2(q.y * 26.0 + seed, 7.0));
   float d = abs(x) - w;
-  float shape = 1.0 - smoothstep(0.0, 0.06, d);
+  float shape = 1.0 - smoothstep(0.0, 0.10, d);
   // The silhouette exists only between base (q.y = 0) and tip
   // (q.y = 1) — without this the widening triangle would bleed
   // below the base.
@@ -110,21 +122,62 @@ float pine(vec2 q, float sway) {
   return shape;
 }
 
-// ---- one deciduous silhouette ----
+// ---- one noise-lumped tuft ----
 //
-// A soft round canopy on a thin trunk, same coordinate space
-// and sway convention as [pine].
-float decid(vec2 q, float sway) {
+// A disc at (cx, cy) with radius r whose rim is broken up by
+// angular value noise, so the outline is organic, never a
+// perfect circle. Helper for [foliage].
+float tuftBlob(float x, float y, float cx, float cy, float r, float seed) {
+  vec2 d = vec2(x - cx, (y - cy) * 1.15);
+  float ang = atan(d.y, d.x);
+  float rr = r * (0.78 + 0.44 * vnoise(vec2(ang * 1.5 + seed, seed * 0.7)));
+  float dist = length(d) - rr;
+  return 1.0 - smoothstep(0.0, 0.10, dist);
+}
+
+// ---- one organic foliage silhouette (v4.11.1) ----
+//
+// NOT a lollipop: no round canopy on a stick. Three overlapping
+// noise-lumped tufts cluster into one organic multi-tuft crown,
+// with only a short trunk stub hidden inside the crown. Same
+// coordinate space and sway convention as [pine].
+float foliage(vec2 q, float sway, float seed) {
   float x = q.x + sway * q.y;
-  float canopy =
-      1.0 - smoothstep(0.28, 0.46, length(vec2(x, (q.y - 0.72) * 1.25)));
+  float crown = 0.0;
+  crown = max(crown, tuftBlob(x, q.y, -0.20, 0.60, 0.24, seed + 1.0));
+  crown = max(crown, tuftBlob(x, q.y, 0.18, 0.70, 0.27, seed + 2.0));
+  crown = max(crown, tuftBlob(x, q.y, 0.00, 0.82, 0.22, seed + 3.0));
+  // Short trunk stub, hidden inside the crown — never a stick.
   float trunk = (1.0 - smoothstep(0.0, 0.035, abs(x))) *
-      (1.0 - smoothstep(0.45, 0.55, q.y));
-  float shape = max(canopy, trunk);
+      (1.0 - smoothstep(0.30, 0.50, q.y));
+  float shape = max(crown, trunk * 0.8);
   // The silhouette exists only between base (q.y = 0) and top
   // (q.y = 1) — without this the trunk would bleed below the base.
   shape *= smoothstep(-0.02, 0.0, q.y) * (1.0 - smoothstep(1.0, 1.02, q.y));
   return shape;
+}
+
+// ---- wispy grass blades along the ridge (v4.11.1) ----
+//
+// Thin vertical blades rooted on the ridge line, each a
+// different height (hashed per blade) and swaying in the
+// breeze. They read as meadow grass catching the morning
+// light — never solid shapes. [ridgeY] is the ridge line in
+// uv.y; blades point upward from it into the mist.
+float grassBlades(vec2 sp, float ridgeY) {
+  float gx = sp.x * 260.0;
+  float id = floor(gx);
+  float fx = fract(gx);
+  float h = hash21(vec2(id, 3.7));
+  // Only ~1 blade in 3 cells, so the ridge is wispy, not a fence.
+  if (h < 0.62) return 0.0;
+  float bh = 0.006 + 0.016 * fract(h * 7.31);
+  float sway = 0.004 * sin(uTime * 1.2 + h * 6.28318);
+  float tip = ridgeY - bh;
+  float blade = 1.0 - smoothstep(0.0, 0.16, abs(fx - 0.5 + sway * 8.0) * 2.0);
+  float inY = smoothstep(tip, tip + 0.003, sp.y) *
+      (1.0 - smoothstep(ridgeY - 0.001, ridgeY, sp.y));
+  return blade * inY;
 }
 
 void main() {
@@ -199,11 +252,16 @@ void main() {
   // 4. Distant low hazy ridge (y ~0.36–0.48): a very low,
   // gentle ridge line, mostly dissolved in the mist below.
   // Its amplitude is tiny (0.03) — a distant haze, never a
-  // mountain wall.
+  // mountain wall. v4.11.1 — the ridge is a soft distant
+  // band, never a step: it fades in over 0.035 below the
+  // ridge line and dissolves again within 0.08, so it melts
+  // into the mist instead of cutting a hard brown line
+  // behind the quote.
   float ridge = 0.44 - 0.03 * (0.5 + 0.5 * sin(uv.x * 9.42478 + 2.0)) -
       0.02 * vnoise(vec2(uv.x * 3.0 + 8.0, 4.0));
-  float rmask = smoothstep(ridge, ridge + 0.005, uv.y);
-  col = mix(col, vec3(0.320, 0.300, 0.240), rmask * 0.55);
+  float rmask = smoothstep(ridge, ridge + 0.035, uv.y) *
+      (1.0 - smoothstep(ridge + 0.02, ridge + 0.08, uv.y));
+  col = mix(col, vec3(0.320, 0.300, 0.240), rmask * 0.45);
 
   // 5. Gentle rolling meadow (y > 0.48): a softly out-of-focus
   // golden-olive slope (#6B5B3E -> #3D3626 -> #24211A), darkening
@@ -225,42 +283,57 @@ void main() {
   // left-to-right (uTime * 0.20 in domain units) so the valley
   // looks bathed in warm, living morning fog. It submerges the
   // ridge and the top of the meadow — zero hard cutoff lines.
+  // v4.11.1 — thicker and denser around the ridge line: it
+  // starts higher, reaches further down, and a second slower
+  // layer adds depth, so the ridge dissolves into fog and no
+  // hard horizontal edge survives anywhere across the width.
   float mistN = fbm2(vec2(uv.x * 3.0 - uTime * 0.06, uv.y * 5.0));
-  float mistBand = smoothstep(0.34, 0.40, uv.y) *
-      (1.0 - smoothstep(0.48, 0.62, uv.y));
+  float mistN2 = fbm2(vec2(uv.x * 5.0 - uTime * 0.09, uv.y * 8.0 + 3.0));
+  float mistBand = smoothstep(0.32, 0.38, uv.y) *
+      (1.0 - smoothstep(0.46, 0.68, uv.y));
   vec3 mistCol = vec3(1.0, 0.70, 0.36);
-  col = mix(col, mistCol, mistBand * (0.40 + 0.35 * mistN));
+  col = mix(col, mistCol, mistBand * (0.50 + 0.30 * mistN + 0.15 * mistN2));
 
-  // 7. Swaying trees: 3–4 delicate silhouettes. The two on the
-  // distant misty ridge are small and hazy (blended toward the
-  // mist); the two on the foreground slope are larger and dark.
-  // Each sways gently in the morning breeze (sin(uTime * 1.2)).
-  // q.y is 0 at the tree base and 1 at the tip.
+  // 7. Swaying trees (v4.11.1): natural jagged layered pines
+  // and organic multi-tuft foliage — never round blobs on
+  // sticks. The two on the distant misty ridge are small and
+  // hazy (blended toward the mist); the two on the foreground
+  // slope are larger and dark, but with wide soft edges and a
+  // lower alpha so they never read as solid cartoon shapes
+  // behind the mood orbs. Each sways gently in the morning
+  // breeze (sin(uTime * 1.2)). Wispy grass blades root along
+  // the ridge line. q.y is 0 at the tree base and 1 at the tip.
   {
     // Distant ridge pine (hazy): x 0.62, base y 0.465.
     vec2 q = vec2((sp.x - 0.62 * aspect) / 0.022, (0.465 - sp.y) / 0.05);
-    float s = pine(q, 0.03 * sin(uTime * 1.2 + 1.0));
+    float s = pine(q, 0.03 * sin(uTime * 1.2 + 1.0), 1.0);
     vec3 treeCol = mix(vec3(0.45, 0.38, 0.30), vec3(0.10, 0.09, 0.07), 0.5);
     col = mix(col, treeCol, s * 0.6);
   }
   {
-    // Distant ridge deciduous (hazy): x 0.78, base y 0.46.
+    // Distant ridge foliage (hazy): x 0.78, base y 0.46.
     vec2 q = vec2((sp.x - 0.78 * aspect) / 0.03, (0.46 - sp.y) / 0.045);
-    float s = decid(q, 0.03 * sin(uTime * 1.2 + 2.4));
+    float s = foliage(q, 0.03 * sin(uTime * 1.2 + 2.4), 4.0);
     vec3 treeCol = mix(vec3(0.45, 0.38, 0.30), vec3(0.10, 0.09, 0.07), 0.5);
     col = mix(col, treeCol, s * 0.6);
   }
   {
     // Foreground pine (dark): x 0.12, base y 0.68.
     vec2 q = vec2((sp.x - 0.12 * aspect) / 0.05, (0.68 - sp.y) / 0.14);
-    float s = pine(q, 0.03 * sin(uTime * 1.2 + 4.0));
-    col = mix(col, vec3(0.08, 0.07, 0.05), s * 0.9);
+    float s = pine(q, 0.03 * sin(uTime * 1.2 + 4.0), 7.0);
+    col = mix(col, vec3(0.08, 0.07, 0.05), s * 0.8);
   }
   {
-    // Foreground deciduous (dark): x 0.88, base y 0.74.
+    // Foreground foliage (dark): x 0.88, base y 0.74.
     vec2 q = vec2((sp.x - 0.88 * aspect) / 0.06, (0.74 - sp.y) / 0.11);
-    float s = decid(q, 0.03 * sin(uTime * 1.2 + 5.5));
-    col = mix(col, vec3(0.08, 0.07, 0.05), s * 0.9);
+    float s = foliage(q, 0.03 * sin(uTime * 1.2 + 5.5), 10.0);
+    col = mix(col, vec3(0.08, 0.07, 0.05), s * 0.8);
+  }
+  {
+    // Wispy grass blades along the ridge line, silhouetted
+    // against the golden mist.
+    float g = grassBlades(sp, ridge);
+    col = mix(col, vec3(0.28, 0.25, 0.18), g * 0.35);
   }
 
   // 8. Distant birds: 5 tiny, gracefully wing-flapping
