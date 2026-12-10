@@ -226,55 +226,64 @@ class MoodTheme {
   }
 
   static const Map<Mood, MoodTheme> byMood = {
-    // Khush — cinematic morning sunrise (v4.10.1 horizon fix).
-    // The sky is a real-time GPU fragment shader
-    // (`shaders/khush_sunrise.frag`): warm dawn
-    // (#6B4E71 -> #B56E7A -> #F2A679 -> #FAD2A8) with two
-    // distant rolling ridges high up (horizon y 0.34–0.38,
-    // behind the orb, never below the weather pill), a small
-    // distant sun in the valley, upward sunbeams, dust motes
-    // and tiny high birds — the mountain bases dissolve into
-    // golden-peach mist (#F7C5A8 -> #FDE4D2) below. The mesh
-    // gradient below is the shader's static twin, so the
-    // fallback (shader unavailable) is the same dawn, never
-    // the old flat pale peach. The top of the scene is warm
-    // lavender-rose, so the header text is soft warm ivory
-    // (#FFF8F0) with a subtle drop shadow; the rest of the
-    // screen keeps dark ink on the light creamy peach below.
+    // Khush — Golden Misty Meadow Sunrise (v4.11, full scene
+    // replacement — the v4.10.1 mountain scene is gone). The sky
+    // is a real-time GPU fragment shader
+    // (`shaders/khush_sunrise.frag`): deep serene morning
+    // slate-blue (#2C4466 -> #4E6E8E) at the top, warm
+    // golden-amber (#E89B5A) and radiant peach-gold (#FBD197)
+    // at the horizon, drifting golden-rimmed dawn clouds, a
+    // small luminous white-gold sun (x ~0.28, y ~0.34) with a
+    // pulsing golden bloom and diagonal god rays, a low hazy
+    // ridge submerged in thick drifting golden valley mist,
+    // and a rolling golden-olive meadow slope below (y > 0.48)
+    // with 3–4 swaying pine/deciduous silhouettes and tiny
+    // birds. The mesh gradient below is the shader's static
+    // twin, so the fallback (shader unavailable) is the same
+    // meadow dawn, never a black screen. The lower half is a
+    // DARK golden-olive meadow, so all text is crisp
+    // warm-ivory (#FFF9F0, with drop shadows in the widgets)
+    // and the cards/nav are dark-tinted frosted glass (black
+    // 0.28 + 1px white 0.25 specular border).
     Mood.khush: MoodTheme(
       meshColors: <Color>[
-        Color(0xFF6B4E71),
-        Color(0xFFB56E7A),
-        Color(0xFFF2A679),
-        Color(0xFFFAD2A8),
+        Color(0xFF2C4466),
+        Color(0xFF4E6E8E),
+        Color(0xFFE89B5A),
+        Color(0xFF3D3626),
       ],
-      gradientTop: Color(0xFF6B4E71),
-      gradientMiddle: Color(0xFFF2A679),
-      gradientBottom: Color(0xFFFDE4D2),
+      gradientTop: Color(0xFF2C4466),
+      gradientMiddle: Color(0xFFE89B5A),
+      gradientBottom: Color(0xFF24211A),
       blobOne: Color(0xFFFFC98A),
-      blobTwo: Color(0xFFD98A7A),
+      blobTwo: Color(0xFFE89B5A),
       orbBase: Color(0xFFF28C3C),
       orbGlow: Color(0xFFFFC46B),
       accent: Color(0xFFC96A1B),
-      // v4.9 — no sun PNG and no gradient sun: the sunrise is
-      // procedural inside the shader (mountains + sun + rays +
-      // motes + birds).
+      // v4.11 — no sun PNG and no gradient sun: the meadow
+      // sunrise is procedural inside the shader (sky + clouds
+      // + sun + rays + mist + meadow + trees + birds).
       ambientOverlay: null,
-      cardFill: Color(0x47FFFFFF),
-      cardBorder: Color(0xBFFFFFFF),
-      chipFill: Color(0x47FFFFFF),
-      chipBorder: Color(0xBFFFFFFF),
-      textPrimary: MoodTheme.ink,
-      textSecondary: MoodTheme.inkSoft,
-      textFaint: MoodTheme.inkFaint,
-      // v4.10.1 — the dawn sky is warm lavender-rose at the
-      // top, so the header text stays soft warm ivory; the
-      // rest of the screen keeps dark ink on the light creamy
-      // peach below.
-      headerTextColor: Color(0xFFFFF8F0),
-      navFill: Color(0x99FFFFFF),
-      navBorder: Color(0xBFFFFFFF),
-      isDarkScene: false,
+      // v4.11 — dark-tinted frosted glass (black 0.28 + 1px
+      // white 0.25 specular border) for the bottom "Feeling"
+      // pill and every glass card over the dark meadow.
+      cardFill: Color(0x47000000),
+      cardBorder: Color(0x40FFFFFF),
+      chipFill: Color(0x47000000),
+      chipBorder: Color(0x40FFFFFF),
+      // v4.11 — crisp warm-ivory text over the dark meadow
+      // (drop shadows live in the widgets, same as the header).
+      textPrimary: Color(0xFFFFF9F0),
+      textSecondary: Color(0xE6FFF9F0),
+      textFaint: Color(0xB3FFF9F0),
+      headerTextColor: Color(0xFFFFF9F0),
+      // v4.11 — dark-tinted frosted nav (black 0.28 + 1px
+      // white 0.25) over the meadow.
+      navFill: Color(0x47000000),
+      navBorder: Color(0x40FFFFFF),
+      // v4.11 — the lower half is a dark meadow, so Khush is
+      // now a dark scene (Settings inputs go dark too).
+      isDarkScene: true,
     ),
     // Udaas — deep, melancholic rainy twilight (v4.10). No more
     // flat pale baby-blue: stormy charcoal-slate at the top

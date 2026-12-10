@@ -30,12 +30,14 @@ abstract final class AppFonts {
     double? fontSize,
     Color? color,
     double? height,
+    List<Shadow>? shadows,
   }) {
     return GoogleFonts.playfairDisplay(
       fontSize: fontSize,
       fontStyle: FontStyle.italic,
       color: color,
       height: height,
+      shadows: shadows,
     );
   }
 }

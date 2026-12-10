@@ -114,6 +114,17 @@ class HomeScreen extends StatelessWidget {
                         style: AppFonts.jakarta(
                           color: theme.textFaint,
                           fontSize: 12,
+                          // v4.11 — dark atmospheric drop shadow
+                          // keeps the humidity text crisp over the
+                          // golden mist and dark meadow (same
+                          // shadow as the greeting/AppBar title).
+                          shadows: const <Shadow>[
+                            Shadow(
+                              color: Color(0x40000000),
+                              blurRadius: 6,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -147,6 +158,16 @@ class HomeScreen extends StatelessWidget {
                     color: theme.textPrimary,
                     fontSize: 18,
                     height: 1.4,
+                    // v4.11 — dark atmospheric drop shadow keeps
+                    // the quote crisp over the golden mist and
+                    // dark meadow (same shadow as the greeting).
+                    shadows: const <Shadow>[
+                      Shadow(
+                        color: Color(0x40000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -159,6 +180,14 @@ class HomeScreen extends StatelessWidget {
               style: AppFonts.jakarta(
                 color: theme.textFaint,
                 fontSize: 12,
+                // v4.11 — drop shadow, same as the greeting.
+                shadows: const <Shadow>[
+                  Shadow(
+                    color: Color(0x40000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 1),
+                  ),
+                ],
               ),
             ),
             // v4.5 — tightened: 12 px (was 20 px).
@@ -171,6 +200,14 @@ class HomeScreen extends StatelessWidget {
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1.5,
+                // v4.11 — drop shadow, same as the greeting.
+                shadows: const <Shadow>[
+                  Shadow(
+                    color: Color(0x40000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 1),
+                  ),
+                ],
               ),
             ),
             // v4.5 — tightened: 10 px (was 16 px).
@@ -239,6 +276,14 @@ class HomeScreen extends StatelessWidget {
               color: theme.textPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w700,
+              // v4.11 — drop shadow, same as the greeting.
+              shadows: const <Shadow>[
+                Shadow(
+                  color: Color(0x40000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 1),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 14),
@@ -251,6 +296,14 @@ class HomeScreen extends StatelessWidget {
               style: AppFonts.jakarta(
                 color: theme.textSecondary,
                 fontSize: 13,
+                // v4.11 — drop shadow, same as the greeting.
+                shadows: const <Shadow>[
+                  Shadow(
+                    color: Color(0x40000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 1),
+                  ),
+                ],
               ),
             ),
         ],
@@ -362,6 +415,14 @@ class _ShareButton extends StatelessWidget {
                   color: theme.textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
+                  // v4.11 — drop shadow, same as the greeting.
+                  shadows: const <Shadow>[
+                    Shadow(
+                      color: Color(0x40000000),
+                      blurRadius: 6,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -157,6 +157,16 @@ class _MoodOrbState extends State<MoodOrb> {
               color: widget.screenTheme.textPrimary,
               fontSize: 13,
               fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
+              // v4.11 — dark atmospheric drop shadow keeps the
+              // orb labels crisp over the golden mist and dark
+              // meadow (same shadow as the greeting).
+              shadows: const <Shadow>[
+                Shadow(
+                  color: Color(0x40000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 1),
+                ),
+              ],
             ),
           ),
         ],
