@@ -96,7 +96,7 @@ void main() {
     await tempDir.delete(recursive: true);
   });
 
-  testWidgets('Onboarding runs once and then shows the app',
+  testWidgets('Onboarding shows every question on one page and completes',
       (tester) async {
     // Reset the profile so onboarding shows. Hive writes are real
     // file IO — they must run in the real async zone (runAsync),
@@ -108,6 +108,8 @@ void main() {
       await profileService.setCity(name: '', latitude: null, longitude: null);
     });
 
+    // No authService here: the launch gate is skipped and
+    // onboarding shows directly, exactly as in v4.6 tests.
     await tester.pumpWidget(MoodWeatherApp(
       weatherService: _FakeWeatherService(),
       moodLogService: logService,
@@ -115,56 +117,66 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 600));
 
-    // Welcome step.
+    // v4.7: every question is on ONE page — all visible at once,
+    // no Next/Back, no step dots.
     expect(find.textContaining('Welcome to'), findsOneWidget);
-    await tester.tap(find.text('Next'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    // Name step.
     expect(find.text('What should we call you?'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, 'Tahseen');
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('Next'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    // Three personality questions.
     expect(find.text('How do you usually feel during the day?'),
         findsOneWidget);
+    expect(find.text('What helps you relax?'), findsOneWidget);
+    expect(find.text('When do you need this app most?'), findsOneWidget);
+    expect(find.text('Which city is home?'), findsOneWidget);
+    expect(find.text('Music or Tilawat?'), findsOneWidget);
+    expect(find.text('Next'), findsNothing);
+    expect(find.text('Back'), findsNothing);
+
+    // Start stays disabled until a name is entered.
+    final Finder startButton = find.text('Start');
+    expect(startButton, findsOneWidget);
+    await tester.ensureVisible(startButton);
+    await tester.tap(startButton);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(profileService.onboardingDone, isFalse);
+
+    // Name (first TextField on the page).
+    await tester.enterText(find.byType(TextField).first, 'Tahseen');
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // The three personality questions. 'Music' appears twice on the
+    // page (a Q2 option and the audio card), so pick options with
+    // unique labels.
+    await tester.ensureVisible(find.text('Mostly upbeat'));
     await tester.tap(find.text('Mostly upbeat'));
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('Next'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('What helps you relax?'), findsOneWidget);
-    await tester.tap(find.text('Music'));
+    await tester.ensureVisible(find.text('Quiet time'));
+    await tester.tap(find.text('Quiet time'));
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('Next'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('When do you need this app most?'), findsOneWidget);
+    await tester.ensureVisible(find.text('Evenings'));
     await tester.tap(find.text('Evenings'));
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('Next'));
-    await tester.pump(const Duration(milliseconds: 300));
 
-    // City step: type and pick the fake result.
-    expect(find.text('Which city is home?'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, 'Lahore');
+    // City: type and pick the fake result (second TextField).
+    await tester.ensureVisible(find.byType(TextField).at(1));
+    await tester.enterText(find.byType(TextField).at(1), 'Lahore');
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.ensureVisible(find.text('Lahore, Punjab'));
     await tester.tap(find.text('Lahore, Punjab'));
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('Next'));
-    await tester.pump(const Duration(milliseconds: 300));
 
-    // Audio step, then Start. Tapping Start runs _finish, which
-    // does five sequential Hive writes. Each write needs a pump
-    // (fake-async microtask) plus real time for the disk flush, so
-    // drive them in a loop until the app shell appears. (Hive's put
-    // updates the in-memory box at once, so reading onboardingDone
-    // cannot tell us the writes finished — only the shell appearing
-    // proves _finish reached onDone.)
-    expect(find.text('Music or Tilawat?'), findsOneWidget);
-    await tester.tap(find.text('Start'));
+    // Audio choice: Tilawat (unique label; 'Music' is ambiguous).
+    await tester.ensureVisible(find.text('Tilawat'));
+    await tester.tap(find.text('Tilawat'));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Start. Tapping Start runs _finish, which does five
+    // sequential Hive writes. Each write needs a pump (fake-async
+    // microtask) plus real time for the disk flush, so drive them
+    // in a loop until the app shell appears. (Hive's put updates
+    // the in-memory box at once, so reading onboardingDone cannot
+    // tell us the writes finished — only the shell appearing proves
+    // _finish reached onDone.)
+    await tester.ensureVisible(startButton);
+    await tester.tap(startButton);
     for (int i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.runAsync(() async {
@@ -182,6 +194,10 @@ void main() {
     expect(find.textContaining('Tahseen'), findsWidgets);
     expect(profileService.onboardingDone, isTrue);
     expect(profileService.name, 'Tahseen');
+    expect(profileService.q1, 'Mostly upbeat');
+    expect(profileService.q2, 'Quiet time');
+    expect(profileService.q3, 'Evenings');
+    expect(profileService.cityName, 'Lahore');
     expect(tester.takeException(), isNull);
   });
 }

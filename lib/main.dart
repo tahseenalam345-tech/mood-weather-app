@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/app_shell.dart';
+import 'screens/auth_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/auth_service.dart';
 import 'services/cloud_mood_log_service.dart';
@@ -64,7 +67,9 @@ Future<void> main() async {
 /// mockup-faithful liquid design, multi-page shell, onboarding,
 /// personalised greetings, settings, custom icon, per-mood music /
 /// Tilawat. v4.6: Supabase Auth + cloud mood-log sync (guest mode
-/// keeps working exactly as before when logged out).
+/// keeps working exactly as before when logged out). v4.7: login
+/// FIRST at launch (with "Continue as Guest"), then onboarding on
+/// a single page, then the shell.
 class MoodWeatherApp extends StatelessWidget {
   const MoodWeatherApp({
     super.key,
@@ -117,8 +122,14 @@ class MoodWeatherApp extends StatelessWidget {
   }
 }
 
-/// Picks onboarding vs the app shell, and re-shows onboarding when
-/// the user resets it from Settings.
+/// Picks the launch gate, onboarding, or the app shell.
+///
+/// v4.7 launch flow: login FIRST (with "Continue as Guest") →
+/// onboarding on a single page (only when not done before) → app
+/// shell. A signed-in user (session restored at startup) skips the
+/// gate entirely; a returning user with onboarding done goes
+/// straight to Home after the gate. Re-shows onboarding when the
+/// user resets it from Settings.
 class _Root extends StatefulWidget {
   const _Root({
     required this.moodLogService,
@@ -139,7 +150,16 @@ class _Root extends StatefulWidget {
 }
 
 class _RootState extends State<_Root> {
+  /// False until the user signs in or continues as a guest.
+  bool _authDone = false;
   bool _showOnboarding = false;
+
+  /// Which auth form the launch gate shows. Starts at sign-in;
+  /// switches to set-new-password when a password-reset link is
+  /// opened while the gate is up.
+  AuthMode _gateMode = AuthMode.signIn;
+
+  StreamSubscription<AuthStateEvent>? _authSubscription;
 
   @override
   void initState() {
@@ -148,10 +168,56 @@ class _RootState extends State<_Root> {
     // opens directly — onboarding cannot be saved anyway).
     _showOnboarding = widget.profileService != null &&
         !(widget.profileService!.onboardingDone);
+    // Already signed in (session restored at startup) — or no auth
+    // at all (older tests, Supabase unavailable) — skip the gate.
+    _authDone =
+        widget.authService == null || widget.authService!.isSignedIn;
+    _authSubscription =
+        widget.authService?.authStateChanges.listen(_handleAuthEvent);
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
+
+  /// Reacts to auth state changes while the gate is up.
+  void _handleAuthEvent(AuthStateEvent event) {
+    if (!mounted) return;
+    switch (event) {
+      case AuthStateEvent.signedIn:
+        // Sign-in from the gate (or a restored session): proceed.
+        if (!_authDone) setState(() => _authDone = true);
+      case AuthStateEvent.passwordRecovery:
+        // A reset link was opened while the gate is up: show the
+        // "set a new password" form. When the user is already past
+        // the gate, the app shell's own overlay handles this — the
+        // gate must not pop back up mid-session.
+        if (!_authDone) {
+          setState(() => _gateMode = AuthMode.setNewPassword);
+        }
+      case AuthStateEvent.signedOut:
+        // Deliberate no-op: signing out from Settings stays in the
+        // app as a guest (v4.6 behaviour). The gate is launch-only.
+        break;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    // v4.7 launch gate: not signed in → login first, with a
+    // "Continue as Guest" escape on the same screen. The key
+    // rebuilds the form when the gate switches to set-new-password.
+    if (!_authDone && widget.authService != null) {
+      return AuthScreen(
+        key: ValueKey<AuthMode>(_gateMode),
+        authService: widget.authService!,
+        initialMode: _gateMode,
+        onClose: () => setState(() => _authDone = true),
+        onGuest: () => setState(() => _authDone = true),
+      );
+    }
     if (_showOnboarding && widget.profileService != null) {
       return OnboardingScreen(
         profileService: widget.profileService!,

@@ -25,8 +25,13 @@ enum AuthMode {
 ///
 /// The screen never navigates on its own: on a successful sign-in
 /// or sign-up it calls [onClose] and the shell (which listens to
-/// auth state) rebuilds. Guest mode is untouched — this screen
-/// only appears when the user opens it from Settings, or when a
+/// auth state) rebuilds.
+///
+/// v4.7: the screen is also the launch gate — when [onGuest] is
+/// provided, the X button hides and a "Continue as Guest" button
+/// appears, so the user can enter the app without signing in.
+/// Guest mode is untouched either way: this screen only appears at
+/// launch, when the user opens it from Settings, or when a
 /// password-reset link fires.
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -34,6 +39,7 @@ class AuthScreen extends StatefulWidget {
     required this.authService,
     this.initialMode = AuthMode.signIn,
     required this.onClose,
+    this.onGuest,
   });
 
   final AuthService authService;
@@ -42,6 +48,13 @@ class AuthScreen extends StatefulWidget {
   /// Called when the screen should close (X button, or a
   /// successful sign-in / sign-up).
   final VoidCallback onClose;
+
+  /// When provided, the screen is the launch gate (v4.7): tapping
+  /// it continues into the app as a guest, with no account. Null
+  /// when opened from Settings — there the X simply closes the
+  /// overlay and there is no guest button, because the user is
+  /// already inside the app.
+  final VoidCallback? onGuest;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -516,6 +529,39 @@ class _AuthScreenState extends State<AuthScreen> {
                                         ),
                                 ),
                               ),
+                              // Launch gate (v4.7): enter without an
+                              // account. Shown in every mode, so
+                              // there is always a way forward — even
+                              // when sign-in itself is unavailable.
+                              if (widget.onGuest != null) ...[
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton(
+                                    onPressed: widget.onGuest,
+                                    style: OutlinedButton.styleFrom(
+                                      side: BorderSide(
+                                        color: ink.withValues(alpha: 0.35),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 14,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(16),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Continue as Guest',
+                                      style: AppFonts.jakarta(
+                                        color: ink,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 14),
                               if (_mode == AuthMode.signIn) ...[
                                 TextButton(
@@ -588,15 +634,19 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                 ),
               ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white),
-                  tooltip: 'Close',
-                  onPressed: widget.onClose,
+              // No X at the launch gate (v4.7): "Continue as Guest"
+              // is the way out there. From Settings the X closes the
+              // overlay as before.
+              if (widget.onGuest == null)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    tooltip: 'Close',
+                    onPressed: widget.onClose,
+                  ),
                 ),
-              ),
             ],
           ),
         ),

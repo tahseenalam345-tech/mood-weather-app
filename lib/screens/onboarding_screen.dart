@@ -6,12 +6,18 @@ import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
 import '../widgets/glass_card.dart';
 
-/// First-launch onboarding (v2).
+/// First-launch onboarding (v2, single page since v4.7).
 ///
-/// Welcome → name → 3 short personality questions → city (type it
-/// or auto-detect) → Music or Tilawat → done. Answers are saved to
-/// the Hive profile; after this screen the app never shows it again
-/// unless the user re-runs onboarding from Settings.
+/// Welcome + name + 3 short personality questions + city (type it
+/// or auto-detect) + Music or Tilawat — ALL on one scrollable page,
+/// no step-by-step wizard. Answers are saved to the Hive profile;
+/// after this screen the app never shows it again unless the user
+/// re-runs onboarding from Settings.
+///
+/// Only the name is required to start. Anything left blank falls
+/// back to the defaults (Kharian city, Music, empty answers) — the
+/// old wizard forced every answer, but on one long page a disabled
+/// Start button would leave the user hunting for what is missing.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -29,9 +35,6 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  int _step = 0;
-  static const int _lastStep = 6;
-
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _cityController = TextEditingController();
 
@@ -74,34 +77,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  void _next() {
-    if (_step < _lastStep) {
-      setState(() => _step++);
-    }
-  }
-
-  void _back() {
-    if (_step > 0) {
-      setState(() => _step--);
-    }
-  }
-
-  bool get _canContinue {
-    switch (_step) {
-      case 1:
-        return _nameController.text.trim().isNotEmpty;
-      case 2:
-        return _q1 != null;
-      case 3:
-        return _q2 != null;
-      case 4:
-        return _q3 != null;
-      case 5:
-        return _city != null;
-      default:
-        return true;
-    }
-  }
+  /// Start unlocks once the app has a name to greet the user by.
+  /// Everything else is optional — see [_finish] for the defaults.
+  bool get _canStart => _nameController.text.trim().isNotEmpty;
 
   Future<void> _searchCity(String query) async {
     final String trimmed = query.trim();
@@ -223,76 +201,85 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Step dots.
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (int i = 0; i <= _lastStep; i++)
-                      Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        width: i == _step ? 22 : 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: i == _step
-                              ? Colors.white
-                              : Colors.white.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 24),
+                // Every question on one scrollable page (v4.7) —
+                // no step dots, no Next/Back.
                 Expanded(
                   child: SingleChildScrollView(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 350),
-                      child: _stepContent(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _WelcomeStep(),
+                        _NameStep(
+                          controller: _nameController,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        _QuestionStep(
+                          question:
+                              'How do you usually feel during the day?',
+                          options: _q1Options,
+                          selected: _q1,
+                          onSelected: (v) => setState(() => _q1 = v),
+                        ),
+                        _QuestionStep(
+                          question: 'What helps you relax?',
+                          options: _q2Options,
+                          selected: _q2,
+                          onSelected: (v) => setState(() => _q2 = v),
+                        ),
+                        _QuestionStep(
+                          question: 'When do you need this app most?',
+                          options: _q3Options,
+                          selected: _q3,
+                          onSelected: (v) => setState(() => _q3 = v),
+                        ),
+                        _CityStep(
+                          controller: _cityController,
+                          results: _cityResults,
+                          searching: _searchingCity,
+                          detecting: _detectingLocation,
+                          locationError: _locationError,
+                          selectedCity: _city,
+                          onQueryChanged: _searchCity,
+                          onDetect: _detectLocation,
+                          onSelected: (CityResult city) {
+                            setState(() {
+                              _city = city;
+                              _cityController.text = city.display;
+                              _cityResults = <CityResult>[];
+                            });
+                          },
+                        ),
+                        _AudioStep(
+                          selected: _audioChoice,
+                          onSelected: (v) =>
+                              setState(() => _audioChoice = v),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    if (_step > 0)
-                      TextButton(
-                        onPressed: _back,
-                        child: const Text(
-                          'Back',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    const Spacer(),
-                    ElevatedButton(
-                      onPressed: _canContinue
-                          ? () {
-                              if (_step == _lastStep) {
-                                _finish();
-                              } else {
-                                _next();
-                              }
-                            }
-                          : null,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xFF7B61FF),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 28, vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                      ),
-                      child: Text(
-                        _step == _lastStep ? 'Start' : 'Next',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _canStart ? () => _finish() : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF7B61FF),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
                       ),
                     ),
-                  ],
+                    child: const Text(
+                      'Start',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -301,74 +288,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
   }
-
-  Widget _stepContent() {
-    switch (_step) {
-      case 0:
-        return _WelcomeStep(key: const ValueKey<int>(0));
-      case 1:
-        return _NameStep(
-          key: const ValueKey<int>(1),
-          controller: _nameController,
-          onChanged: (_) => setState(() {}),
-        );
-      case 2:
-        return _QuestionStep(
-          key: const ValueKey<int>(2),
-          question: 'How do you usually feel during the day?',
-          options: _q1Options,
-          selected: _q1,
-          onSelected: (v) => setState(() => _q1 = v),
-        );
-      case 3:
-        return _QuestionStep(
-          key: const ValueKey<int>(3),
-          question: 'What helps you relax?',
-          options: _q2Options,
-          selected: _q2,
-          onSelected: (v) => setState(() => _q2 = v),
-        );
-      case 4:
-        return _QuestionStep(
-          key: const ValueKey<int>(4),
-          question: 'When do you need this app most?',
-          options: _q3Options,
-          selected: _q3,
-          onSelected: (v) => setState(() => _q3 = v),
-        );
-      case 5:
-        return _CityStep(
-          key: const ValueKey<int>(5),
-          controller: _cityController,
-          results: _cityResults,
-          searching: _searchingCity,
-          detecting: _detectingLocation,
-          locationError: _locationError,
-          selectedCity: _city,
-          onQueryChanged: _searchCity,
-          onDetect: _detectLocation,
-          onSelected: (CityResult city) {
-            setState(() {
-              _city = city;
-              _cityController.text = city.display;
-              _cityResults = <CityResult>[];
-            });
-          },
-        );
-      case 6:
-        return _AudioStep(
-          key: const ValueKey<int>(6),
-          selected: _audioChoice,
-          onSelected: (v) => setState(() => _audioChoice = v),
-        );
-      default:
-        return const SizedBox.shrink();
-    }
-  }
 }
 
 class _WelcomeStep extends StatelessWidget {
-  const _WelcomeStep({super.key});
+  const _WelcomeStep();
 
   @override
   Widget build(BuildContext context) {
@@ -434,7 +357,6 @@ class _WelcomeStep extends StatelessWidget {
 
 class _NameStep extends StatelessWidget {
   const _NameStep({
-    super.key,
     required this.controller,
     required this.onChanged,
   });
@@ -470,7 +392,10 @@ class _NameStep extends StatelessWidget {
         TextField(
           controller: controller,
           onChanged: onChanged,
-          autofocus: true,
+          // No autofocus on the single page (v4.7): the keyboard
+          // would pop over the welcome header before the user has
+          // seen the page.
+          autofocus: false,
           style: const TextStyle(color: Colors.white, fontSize: 18),
           decoration: InputDecoration(
             hintText: 'Your name',
@@ -504,7 +429,6 @@ class _NameStep extends StatelessWidget {
 
 class _QuestionStep extends StatelessWidget {
   const _QuestionStep({
-    super.key,
     required this.question,
     required this.options,
     required this.selected,
@@ -589,7 +513,6 @@ class _OptionCard extends StatelessWidget {
 
 class _CityStep extends StatelessWidget {
   const _CityStep({
-    super.key,
     required this.controller,
     required this.results,
     required this.searching,
@@ -772,7 +695,6 @@ class _CityStep extends StatelessWidget {
 
 class _AudioStep extends StatelessWidget {
   const _AudioStep({
-    super.key,
     required this.selected,
     required this.onSelected,
   });
