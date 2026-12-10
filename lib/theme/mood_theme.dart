@@ -226,31 +226,35 @@ class MoodTheme {
   }
 
   static const Map<Mood, MoodTheme> byMood = {
-    // Khush — cinematic morning sunrise (v4.10.1 horizon fix).
-    // The sky is a real-time GPU fragment shader
-    // (`shaders/khush_sunrise.frag`): warm dawn
-    // (#6B4E71 -> #B56E7A -> #F2A679 -> #FAD2A8) with two
-    // distant rolling ridges high up (horizon y 0.34–0.38,
-    // behind the orb, never below the weather pill), a small
-    // distant sun in the valley, upward sunbeams, dust motes
-    // and tiny high birds — the mountain bases dissolve into
-    // golden-peach mist (#F7C5A8 -> #FDE4D2) below. The mesh
-    // gradient below is the shader's static twin, so the
-    // fallback (shader unavailable) is the same dawn, never
-    // the old flat pale peach. The top of the scene is warm
-    // lavender-rose, so the header text is soft warm ivory
-    // (#FFF8F0) with a subtle drop shadow; the rest of the
-    // screen keeps dark ink on the light creamy peach below.
+    // Khush — cinematic morning sunrise (v4.12.1 definition
+    // pass). The sky is a real-time GPU fragment shader
+    // (`shaders/khush_sunrise.frag`): a clearly visible radiant
+    // golden-white sun at x = 0.25, y = 0.28 (radius 0.045)
+    // with distinct bright golden god rays fanning diagonally
+    // behind the orb, 2–3 overlapping textured mountain ridges
+    // in deep misty purple-mauve (#5D4766 -> #85637A, horizon
+    // y 0.34–0.38, never below the weather pill), glowing
+    // golden mist in the valley, and rolling sun-dappled
+    // golden-amber / sage-olive meadow hills (#D99B66 ->
+    // #B87D56 -> #8C5E47) with grass texture and sunlit
+    // hilltops across the lower 60% — no flat solid peach.
+    // Birds are 2.5x larger (18–24 px wingspan, clear V-wing
+    // flap). The mesh gradient below is the shader's static
+    // twin, so the fallback (shader unavailable) is the same
+    // dawn. Text is dark charcoal (#241B18) over the light
+    // textured meadow; the header stays soft warm ivory
+    // (#FFF8F0) with a subtle drop shadow over the lavender-
+    // rose sky at the top.
     Mood.khush: MoodTheme(
       meshColors: <Color>[
         Color(0xFF6B4E71),
-        Color(0xFFB56E7A),
         Color(0xFFF2A679),
-        Color(0xFFFAD2A8),
+        Color(0xFFD99B66),
+        Color(0xFFB87D56),
       ],
       gradientTop: Color(0xFF6B4E71),
       gradientMiddle: Color(0xFFF2A679),
-      gradientBottom: Color(0xFFFDE4D2),
+      gradientBottom: Color(0xFFB87D56),
       blobOne: Color(0xFFFFC98A),
       blobTwo: Color(0xFFD98A7A),
       orbBase: Color(0xFFF28C3C),
@@ -264,55 +268,49 @@ class MoodTheme {
       cardBorder: Color(0xBFFFFFFF),
       chipFill: Color(0x47FFFFFF),
       chipBorder: Color(0xBFFFFFFF),
-      textPrimary: MoodTheme.ink,
-      textSecondary: MoodTheme.inkSoft,
-      textFaint: MoodTheme.inkFaint,
+      // v4.12.1 — dark charcoal text (#241B18) over the light
+      // textured meadow, crisp and readable.
+      textPrimary: Color(0xFF241B18),
+      textSecondary: Color(0xCC241B18),
+      textFaint: Color(0x8C241B18),
       // v4.10.1 — the dawn sky is warm lavender-rose at the
       // top, so the header text stays soft warm ivory; the
-      // rest of the screen keeps dark ink on the light creamy
-      // peach below.
+      // rest of the screen keeps dark charcoal on the light
+      // textured meadow below.
       headerTextColor: Color(0xFFFFF8F0),
       navFill: Color(0x99FFFFFF),
       navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,
     ),
-    // Udaas — deep, melancholic rainy twilight (v4.10). No more
-    // flat pale baby-blue: stormy charcoal-slate at the top
-    // (#141B29 -> #243147), misty slate-indigo behind the liquid
-    // orb (#384863), deep muted twilight blue-grey at the bottom
-    // (#4E5D78 -> #2B3548). THE third dark scene: crisp soft-white
-    // text (#F0F4F8) on frosted dark-slate glass (black 0.25 fill
-    // + 1px white 0.22 specular border), so the whole screen feels
-    // genuinely emotional, moody, and cinematic. The rain now
-    // falls from *inside* the clouds (see AmbientLayer) and the
-    // lightning glows from within them every 5–7 s.
+    // Udaas — dramatic dark stormy mountain valley (v4.12,
+    // definition pass v4.12.1). The scene is 100% procedural
+    // (`shaders/udaas_storm.frag`): HIGH-CONTRAST turbulent
+    // cumulonimbus clouds — cool storm-slate (#3A4B63) and
+    // silver-steel (#5A708C) highlights against deep charcoal
+    // shadows (#151E2B), clearly visible across the top 35% —
+    // with a bright electric ice-blue lightning bolt (#B8DCFF)
+    // and internal glow every 4–6 s, rain pouring strictly
+    // from inside the clouds, a misty pine valley, and a
+    // winding reflective stream over misty slate-emerald and
+    // wet charcoal-earth terrain (#243638 -> #1B292B ->
+    // #2E4245). The mesh gradient is the shader's static twin,
+    // so the fallback (shader unavailable) is the same storm
+    // valley, never pitch black. Text is luminous off-white
+    // (#F2F6FA) with a subtle dark drop shadow over the whole
+    // scene, and the cards / pill / nav sit on dark frosted
+    // glass (black 0.45 + 1px white 0.22 specular border).
     Mood.udaas: MoodTheme(
-      // v4.12 — the Udaas scene is a dramatic dark stormy
-      // mountain valley rendered 100% procedurally by the
-      // udaas_storm shader (turbulent dark cumulonimbus clouds
-      // with internal lightning, rain pouring strictly from
-      // inside the clouds, a misty pine valley, and a winding
-      // stream with raindrop splash ripples) — no overlay PNG
-      // at all. The mesh gradient is the shader's static twin
-      // (obsidian #0B1017 -> storm slate #1C2633 -> steel-grey
-      // #3B4B5E -> mossy dark #0D1412), so the fallback (shader
-      // unavailable) is the same dark storm valley, never the
-      // old bright pastel or the v4.10 twilight sky. Text is
-      // luminous off-white (#F2F6FA) with a subtle dark drop
-      // shadow over the whole scene, and the cards / pill / nav
-      // sit on dark frosted glass (black 0.45 + 1px white 0.22
-      // specular border).
       meshColors: <Color>[
         Color(0xFF0B1017),
-        Color(0xFF1C2633),
-        Color(0xFF3B4B5E),
-        Color(0xFF0D1412),
+        Color(0xFF3A4B63),
+        Color(0xFF243638),
+        Color(0xFF1B292B),
       ],
       gradientTop: Color(0xFF0B1017),
-      gradientMiddle: Color(0xFF1C2633),
-      gradientBottom: Color(0xFF0D1412),
-      blobOne: Color(0xFF3B4B5E),
-      blobTwo: Color(0xFF16211E),
+      gradientMiddle: Color(0xFF3A4B63),
+      gradientBottom: Color(0xFF1B292B),
+      blobOne: Color(0xFF5A708C),
+      blobTwo: Color(0xFF243638),
       orbBase: Color(0xFF6C7FD6),
       orbGlow: Color(0xFF9DB4FF),
       accent: Color(0xFF8AA5D8),

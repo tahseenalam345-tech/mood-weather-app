@@ -20,20 +20,21 @@ void main() {
       expect(
         MoodTheme.byMood[Mood.khush]!.meshColors,
         const <Color>[
-          Color(0xFFFDE4D2),
-          Color(0xFFF7C5A8),
-          Color(0xFFF3B59B),
-          Color(0xFFF9D9B8),
+          // v4.12.1 — textured sunrise: dawn sky, golden meadow.
+          Color(0xFF6B4E71),
+          Color(0xFFF2A679),
+          Color(0xFFD99B66),
+          Color(0xFFB87D56),
         ],
       );
       expect(
         MoodTheme.byMood[Mood.udaas]!.meshColors,
         const <Color>[
-          // v4.12 — dark storm valley, not the old twilight.
+          // v4.12.1 — high-contrast storm valley, not pitch black.
           Color(0xFF0B1017),
-          Color(0xFF1C2633),
-          Color(0xFF3B4B5E),
-          Color(0xFF0D1412),
+          Color(0xFF3A4B63),
+          Color(0xFF243638),
+          Color(0xFF1B292B),
         ],
       );
       expect(

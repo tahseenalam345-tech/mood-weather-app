@@ -31,7 +31,7 @@ import 'tap_ripple_layer.dart';
 ///    a gentle tilt parallax so the sky has depth;
 /// 3. the Udaas lightning flash — a soft diffused bluish-white
 ///    glow from the top sky (a radial gradient, never a harsh
-///    full-screen white box), double-blinking every 5–8 s (v4.12),
+///    full-screen white box), double-blinking every 4–6 s (v4.12.1),
 ///    synced with the jagged bolt and the volumetric glow
 ///    *inside* the clouds (the flash animation is passed down
 ///    to [AmbientLayer]) so the frosted glass cards catch the
@@ -91,7 +91,7 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
   StreamSubscription<AccelerometerEvent>? _tiltSub;
 
   /// Udaas lightning flash: a 400 ms double-blink driven by a
-  /// [TweenSequence], triggered by a timer every 5–8 s (v4.12).
+  /// [TweenSequence], triggered by a timer every 4–6 s (v4.12.1).
   late final AnimationController _flashController;
   late final Animation<double> _flashAnimation;
   Timer? _flashTimer;
@@ -247,7 +247,7 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
     }
   }
 
-  /// Schedules the next Udaas lightning flash (5–8 s out,
+  /// Schedules the next Udaas lightning flash (4–6 s out,
   /// v4.12), or cancels the flash when the mood is not Udaas.
   /// The flash itself is the 400 ms double-blink on
   /// [_flashController]. On every strike a fresh bolt x is
@@ -259,7 +259,7 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
     _flashTimer = null;
     if (widget.mood != Mood.udaas) return;
     _flashTimer = Timer(
-      Duration(milliseconds: 5000 + _random.nextInt(3000)),
+      Duration(milliseconds: 4000 + _random.nextInt(2000)),
       () {
         if (!mounted || widget.mood != Mood.udaas) return;
         setState(() => _boltX = 0.15 + _random.nextDouble() * 0.7);
