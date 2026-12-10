@@ -157,6 +157,18 @@ class _MoodOrbState extends State<MoodOrb> {
               color: widget.screenTheme.textPrimary,
               fontSize: 13,
               fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
+              // v4.12 — a subtle dark drop shadow keeps the label
+              // crisp over the dark storm valley (and the other
+              // dark scenes); light scenes keep plain text.
+              shadows: widget.screenTheme.isDarkScene
+                  ? const <Shadow>[
+                      Shadow(
+                        color: Color(0x40000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 1),
+                      ),
+                    ]
+                  : null,
             ),
           ),
         ],

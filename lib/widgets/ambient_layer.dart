@@ -8,7 +8,7 @@ import '../theme/mood_theme.dart';
 import 'cosmos_night.dart';
 import 'ghussa_storm.dart';
 import 'khush_sunrise.dart';
-import 'rain_canvas.dart';
+import 'udaas_storm.dart';
 
 /// Ambient mood layer (v4.4) — the living sky behind the glass.
 ///
@@ -28,18 +28,23 @@ import 'rain_canvas.dart';
 ///   the weather pill, or the bottom nav; the lower half stays
 ///   calm creamy bronze-peach so cards and dark text stay
 ///   readable.
-/// * Udaas — the storm clouds are wrapped in a vertical
-///   ShaderMask (opaque at the top, dissolving to transparent at
-///   the bottom) so they melt into the rainy twilight instead of
-///   ending in a hard strip; the rain is a real CustomPainter
-///   field ([RainCanvas] — the old sprite was too faint to see)
-///   that falls FROM INSIDE the clouds (v4.10: the field lives
-///   below the lower cloud boundary, clipped there, UNDER the
-///   cloud layer, in two depths with wind sway and splash
-///   ripples); and the lightning glows *inside* the clouds (a
-///   soft diffused bluish-white radial flash in the cloud band,
-///   synced with the softened screen-wide flash, every 5–7 s)
-///   and reflects on the center blue-violet liquid orb.
+/// * Udaas — a dramatic dark stormy mountain valley, a
+///   real-time GPU scene ([UdaasStorm], `shaders/udaas_storm.frag`,
+///   v4.12): turbulent dark cumulonimbus clouds churning across
+///   the upper sky, a jagged branching electric-blue/white
+///   lightning bolt tearing through a cloud pocket every 5–8 s
+///   with a diffused volumetric internal glow, rain pouring
+///   strictly from inside the clouds (y >= 0.25, two depths with
+///   wind sway), mist-shrouded ridges and dark evergreen pines
+///   with drifting fog at the mid-horizon, and dark wet mossy
+///   slopes below with a winding stream reflecting the stormy
+///   sky and concentric raindrop splash ripples. The old v4.10
+///   rain canvas and the storm_clouds PNG are GONE — the rain
+///   lives inside the shader now, so there is exactly one rain
+///   implementation and no double rain. The lightning reflects
+///   on the center blue-violet liquid orb via the flash-boosted
+///   orb glow in [build], and the thunder clap fires in sync
+///   (see [LiveAtmosphereBackground.onLightningStrike]).
 /// * Ghussa — the sky is now a real-time GPU volcanic storm
 ///   ([GhussaStorm], `shaders/ghussa_storm.frag`): dark
 ///   crimson-charcoal sky, fast diagonal wind and smoke, a
@@ -75,17 +80,24 @@ class AmbientLayer extends StatefulWidget {
     required this.mood,
     required this.theme,
     this.lightningFlash,
+    this.lightningBoltX = 0.5,
   });
 
   final Mood mood;
   final MoodTheme theme;
 
   /// Udaas lightning flash (0.0 → 0.25 → 0.0 double-blink),
-  /// owned by [LiveAtmosphereBackground]. The internal cloud
-  /// glow reads this so the lightning inside the clouds fires in
-  /// perfect sync with the screen-wide flash. Null for every
-  /// other mood (and in tests that pump this layer alone).
+  /// owned by [LiveAtmosphereBackground]. The storm shader and
+  /// the orb glow read this, so the bolt, the internal cloud
+  /// glow and the orb reflection fire in perfect sync with the
+  /// thunder clap. Null for every other mood (and in tests that
+  /// pump this layer alone).
   final Animation<double>? lightningFlash;
+
+  /// 0..1 bolt x position for the current Udaas lightning
+  /// strike, picked by [LiveAtmosphereBackground] — every
+  /// strike tears through a different cloud pocket.
+  final double lightningBoltX;
 
   @override
   State<AmbientLayer> createState() => _AmbientLayerState();
@@ -199,33 +211,6 @@ class _AmbientLayerState extends State<AmbientLayer>
     );
   }
 
-  /// Fades a child vertically with a [ShaderMask] (dstIn): the
-  /// child is fully visible at [opaqueEdge] and dissolves to
-  /// nothing at [clearEdge]. Used to melt the storm clouds into
-  /// the sky (opaque top → clear bottom) and the flames into the
-  /// smoke (opaque bottom → clear top) — no hard cut-out strips.
-  Widget _verticalFade({
-    required Widget child,
-    required Alignment opaqueEdge,
-    required Alignment clearEdge,
-    double holdUntil = 0.55,
-  }) {
-    return ShaderMask(
-      shaderCallback: (Rect bounds) => LinearGradient(
-        begin: opaqueEdge,
-        end: clearEdge,
-        colors: const <Color>[
-          Colors.white,
-          Colors.white,
-          Colors.transparent,
-        ],
-        stops: <double>[0.0, holdUntil, 1.0],
-      ).createShader(bounds),
-      blendMode: BlendMode.dstIn,
-      child: child,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final Size screen = MediaQuery.sizeOf(context);
@@ -239,7 +224,7 @@ class _AmbientLayerState extends State<AmbientLayer>
           final double t = _drift.value;
           // Udaas lightning reflects on the center blue-violet
           // liquid orb: the orb glow brightens in sync with the
-          // cloud flash (v4.10). The drift clock ticks every
+          // storm flash (v4.12). The drift clock ticks every
           // frame, so the boost updates live without a second
           // AnimatedBuilder.
           final double flashBoost =
@@ -314,94 +299,40 @@ class _AmbientLayerState extends State<AmbientLayer>
     ];
   }
 
-  // -- Udaas: soft-blended storm clouds + real rain + internal
-  // lightning (v4.10 rework). --
+  // -- Udaas: dramatic dark stormy mountain valley (v4.12). --
   //
-  // The rain falls FROM INSIDE the clouds: the rain field lives
-  // strictly below the lower cloud boundary (y >= screenHeight *
-  // 0.22), clipped there, and UNDER the cloud layer in the Stack
-  // — no streak ever paints over the clouds. The field itself has
-  // two depths (fast crisp foreground drops + slower blurred
-  // background mist rain, with wind sway) plus faint splash
-  // ripples near the bottom glass card. The lightning glows from
-  // *inside* the clouds every 5–7 s (a soft diffused bluish-white
-  // radial glow in the cloud band, synced with the softened
-  // screen-wide flash) and reflects on the center blue-violet
-  // liquid orb via the flash-boosted orb glow in [build].
+  // The scene is a real-time GPU storm valley ([UdaasStorm],
+  // `shaders/udaas_storm.frag`): turbulent dark cumulonimbus
+  // clouds churning across the upper sky, a jagged branching
+  // electric-blue/white bolt tearing through a cloud pocket
+  // every 5–8 s with a diffused volumetric internal glow, rain
+  // pouring strictly from inside the clouds (y >= 0.25, two
+  // depths with wind sway), mist-shrouded ridges and dark
+  // evergreen pines with drifting fog at the mid-horizon, and
+  // dark wet mossy slopes below with a winding stream reflecting
+  // the stormy sky and concentric raindrop splash ripples. The
+  // old v4.10 rain canvas (rain under the cloud PNG, top
+  // h*0.22) and the storm_clouds PNG are GONE — the rain lives
+  // inside the shader now, so there is exactly one rain
+  // implementation and no double rain. The bolt, the cloud glow
+  // and the orb reflection all read the same flash envelope, so
+  // they fire in perfect sync with the thunder clap.
   List<Widget> _udaasLayers(double t, double w, double h) {
-    final double sway = 14.0 * math.sin(t * math.pi * 2);
-    final List<Widget> layers = <Widget>[
-      // 1. The rain, UNDER the clouds: it starts below the lower
-      // cloud boundary and is clipped there, so it pours out
-      // from inside the clouds downward.
-      Positioned(
-        top: h * 0.22,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        child: ClipRect(
-          child: RainCanvas(time: t),
-        ),
-      ),
-      // 2. Dark storm clouds spanning the very top edge,
-      // wrapped in a vertical ShaderMask so they dissolve softly
-      // into the rainy twilight instead of ending in a hard
-      // cut-out strip.
-      Positioned(
-        top: -12,
-        left: -24 + sway,
-        right: -24 - sway,
-        height: h * 0.26,
-        child: _verticalFade(
-          opaqueEdge: Alignment.topCenter,
-          clearEdge: Alignment.bottomCenter,
-          holdUntil: 0.55,
-          child: _overlay(
-            widget.theme.ambientOverlay,
-            fit: BoxFit.cover,
-            opacity: 0.95,
-          ),
+    return <Widget>[
+      // 1. The GPU storm valley shader, full-screen, behind
+      // everything. If the shader cannot load on this platform,
+      // UdaasStorm renders nothing and the dark storm mesh
+      // gradient underneath still shows — never a crash, never
+      // a black screen.
+      Positioned.fill(
+        key: const ValueKey<String>('udaas_storm'),
+        child: UdaasStorm(
+          time: t,
+          flash: widget.lightningFlash?.value ?? 0.0,
+          boltX: widget.lightningBoltX,
         ),
       ),
     ];
-    // 3. Lightning *inside* the clouds: a soft diffused
-    // bluish-white radial glow in the cloud band, driven by the
-    // same flash animation as the screen-wide flash, so the
-    // clouds light up from within in perfect sync.
-    if (widget.lightningFlash != null) {
-      layers.add(
-        Positioned(
-          top: -h * 0.06,
-          left: w * 0.05,
-          width: w * 0.7,
-          height: h * 0.34,
-          child: AnimatedBuilder(
-            animation: widget.lightningFlash!,
-            builder: (context, child) {
-              final double f = widget.lightningFlash!.value;
-              return Opacity(
-                opacity: (f * 2.4).clamp(0.0, 0.6),
-                child: Container(
-                  decoration: const BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment(0.1, -0.3),
-                      radius: 0.9,
-                      colors: <Color>[
-                        Color(0xFFEAF3FF),
-                        Color(0x99BFD4F2),
-                        Color(0x00BFD4F2),
-                      ],
-                      stops: <double>[0.0, 0.45, 1.0],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      );
-    }
-    return layers;
   }
 
   // -- Ghussa: real-time GPU volcanic storm (v4.5). --

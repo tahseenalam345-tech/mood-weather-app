@@ -28,6 +28,13 @@ import 'audio_service.dart';
 ///   missing asset falls back to the stable public URL (the same
 ///   Mixkit file); when both fail the ambient just stays silent
 ///   and the app keeps working.
+/// - v4.12 — the Udaas thunder is a SEPARATE short clap on its
+///   own player ([playThunder]), fired by the lightning timer at
+///   the exact moment the bolt appears. The rain loop itself has
+///   thunder baked in and cannot be timed — this sample is the
+///   sync. Missing file falls back to the Mixkit URL; when both
+///   fail the thunder just stays silent and the rain loop keeps
+///   playing.
 class AmbientSoundService {
   AmbientSoundService({AudioPlayer? player, bool muted = false})
       : _player = player ?? AudioPlayer(),
@@ -36,6 +43,28 @@ class AmbientSoundService {
   }
 
   final AudioPlayer _player;
+
+  /// One-shot Udaas thunder clap (v4.12), synced to the visual
+  /// lightning. A separate short sample — Mixkit "Mid strength
+  /// single thunder" #1298, trimmed so the crack lands ~0.3 s
+  /// after the flash — on its own player, so it plays OVER the
+  /// rain loop. The rain loop itself has thunder baked in and
+  /// cannot be timed; this sample is the sync. Delivered as a
+  /// separate MP3 (not in the GitHub push — binaries cannot go
+  /// through the API); the code falls back to the Mixkit URL
+  /// when the file is missing, and stays silent when both fail.
+  static const AudioTrack thunderTrack = AudioTrack(
+    assetPath: 'assets/audio/thunder_clap.mp3',
+    remoteUrl:
+        'https://assets.mixkit.co/active_storage/sfx/1298/1298-preview.mp3',
+  );
+
+  /// The thunder player: one-shot, never looped, louder than
+  /// the ambient bed (0.7 vs 0.35) so the clap cuts through
+  /// the rain.
+  final AudioPlayer _thunderPlayer = AudioPlayer();
+  bool _thunderLoaded = false;
+  bool _thunderFailed = false;
 
   /// One ambient loop per mood: a bundled asset plus the stable
   /// public URL of the same file (Mixkit Sound Effects Free
@@ -206,6 +235,38 @@ class AmbientSoundService {
     await _fadeTo(targetVolume, token);
   }
 
+  /// Plays one thunder clap, synced to a lightning flash
+  /// (v4.12). No-op when muted or when the sample could not be
+  /// loaded — the rain loop keeps playing. Safe to call
+  /// repeatedly: a strike restarts the clap from the top.
+  Future<void> playThunder() async {
+    if (_muted || _thunderFailed) return;
+    if (!_thunderLoaded) {
+      try {
+        await _thunderPlayer.setLoopMode(LoopMode.off);
+        await _thunderPlayer.setVolume(0.7);
+        await _thunderPlayer.setAsset(thunderTrack.assetPath);
+        _thunderLoaded = true;
+      } catch (_) {
+        try {
+          await _thunderPlayer.setUrl(thunderTrack.remoteUrl);
+          _thunderLoaded = true;
+        } catch (_) {
+          // Thunder is best-effort: silence is acceptable, and
+          // the rain loop keeps playing underneath.
+          _thunderFailed = true;
+          return;
+        }
+      }
+    }
+    try {
+      await _thunderPlayer.seek(Duration.zero);
+      await _thunderPlayer.play();
+    } catch (_) {
+      // Best-effort: a failed clap just means silence.
+    }
+  }
+
   /// Steps the player volume toward [target] over [fadeDuration]
   /// in ~10 steps. Aborts early when [token] is superseded.
   Future<void> _fadeTo(double target, int token) async {
@@ -278,6 +339,11 @@ class AmbientSoundService {
     mutedNotifier.dispose();
     try {
       await _player.dispose();
+    } catch (_) {
+      // Best-effort.
+    }
+    try {
+      await _thunderPlayer.dispose();
     } catch (_) {
       // Best-effort.
     }

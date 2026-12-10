@@ -59,6 +59,20 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onOpenCitySearch;
   final VoidCallback onShare;
 
+  /// v4.12 — a subtle dark drop shadow keeps text crisp over the
+  /// dark storm valley (and the other dark scenes: Thaka Hua,
+  /// Ghussa). Light scenes keep plain text — a dark shadow under
+  /// dark ink would look muddy.
+  List<Shadow>? get _textShadow => theme.isDarkScene
+      ? const <Shadow>[
+          Shadow(
+            color: Color(0x40000000),
+            blurRadius: 6,
+            offset: Offset(0, 1),
+          ),
+        ]
+      : null;
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -114,6 +128,7 @@ class HomeScreen extends StatelessWidget {
                         style: AppFonts.jakarta(
                           color: theme.textFaint,
                           fontSize: 12,
+                          shadows: _textShadow,
                         ),
                       ),
                     ),
@@ -147,6 +162,7 @@ class HomeScreen extends StatelessWidget {
                     color: theme.textPrimary,
                     fontSize: 18,
                     height: 1.4,
+                    shadows: _textShadow,
                   ),
                 ),
               ),
@@ -159,6 +175,7 @@ class HomeScreen extends StatelessWidget {
               style: AppFonts.jakarta(
                 color: theme.textFaint,
                 fontSize: 12,
+                shadows: _textShadow,
               ),
             ),
             // v4.5 — tightened: 12 px (was 20 px).
@@ -171,6 +188,7 @@ class HomeScreen extends StatelessWidget {
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1.5,
+                shadows: _textShadow,
               ),
             ),
             // v4.5 — tightened: 10 px (was 16 px).
@@ -239,6 +257,7 @@ class HomeScreen extends StatelessWidget {
               color: theme.textPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w700,
+              shadows: _textShadow,
             ),
           ),
           const SizedBox(height: 14),
@@ -251,6 +270,7 @@ class HomeScreen extends StatelessWidget {
               style: AppFonts.jakarta(
                 color: theme.textSecondary,
                 fontSize: 13,
+                shadows: _textShadow,
               ),
             ),
         ],
@@ -335,6 +355,19 @@ class _ShareButton extends StatelessWidget {
   /// Active mood's theme (v4) — adaptive text + glass.
   final MoodTheme theme;
 
+  /// v4.12 — same dark-scene drop shadow as the home screen
+  /// texts, so the share label stays crisp over the dark storm
+  /// valley (and the other dark scenes).
+  List<Shadow>? get _textShadow => theme.isDarkScene
+      ? const <Shadow>[
+          Shadow(
+            color: Color(0x40000000),
+            blurRadius: 6,
+            offset: Offset(0, 1),
+          ),
+        ]
+      : null;
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -362,6 +395,7 @@ class _ShareButton extends StatelessWidget {
                   color: theme.textPrimary,
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
+                  shadows: _textShadow,
                 ),
               ),
             ),
