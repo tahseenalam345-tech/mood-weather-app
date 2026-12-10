@@ -1,6 +1,26 @@
-// Cinematic morning sunrise for Khush (v4.9). A real-time GPU
-// dawn scene rendered full-screen behind the center liquid orb —
-// never a flat pale peach, never a static cutout.
+// Cinematic morning sunrise for Khush (v4.10.1 — horizon fix).
+// A real-time GPU dawn scene rendered full-screen behind the
+// center liquid orb — warm, uplifting morning light, never a
+// flat pale peach, never a static cutout.
+//
+// v4.9 BUG (fixed here): the mountain mask was INVERTED — it
+// painted mountain ABOVE the ridge line, so the whole top of
+// the screen was solid dark purple, and the ridge function
+// (|sin|^0.8) made sharp V-shaped cartoon triangles; the halo
+// reached 0.45 of screen height at 0.55 intensity, so the sun
+// was a giant hard yellow blob behind the quote. This version:
+//   * mountains are painted BELOW the ridge line only, as
+//     gentle low-amplitude fbm rolling hills (horizon y
+//     0.34–0.38, behind the bottom half of the orb, never
+//     below the weather pill or over the humidity text);
+//   * the sun is a small distant disc (radius 0.04 of screen
+//     width) in the valley at y ~0.35, with an ultra-soft
+//     exp(-dist * 4.0) halo and delicate rays fanning UPWARD
+//     only, behind the orb;
+//   * the sky is warm dawn (#6B4E71 -> #B56E7A -> #F2A679 ->
+//     #FAD2A8), the mountain bases dissolve into golden-peach
+//     morning mist (#F7C5A8 -> #FDE4D2) with zero hard cutoffs;
+//   * birds are tiny (10–14 px) and high in the sky (y 0.16–0.24).
 //
 // Uniforms (set from KhushSunrise, in declaration order):
 //   uSize — the painted area in logical pixels (FlutterFragCoord
@@ -8,27 +28,27 @@
 //   uTime — seconds since the ambient clock started.
 //
 // Layers, bottom to top:
-//   1. Multi-stop dawn sky: deep twilight-lavender (#2B2440) at
-//      the top -> dusty rose (#6E476B) -> apricot-amber
-//      (#D97B54) -> glowing golden horizon light (#FAD09E)
-//      -> warm creamy bronze-peach (#E6B896) at the bottom, so
-//      frosted glass cards and dark text stay readable.
-//   2. Volumetric morning sunbeams: soft translucent
-//      golden-white god rays radiating from the sun between the
-//      peaks, plus a warm breathing halo around the sun.
-//   3. Two layered distant mountains: far ridge in atmospheric
-//      violet-taupe (#664863), near ridge in deeper
-//      violet-taupe (#4A354F), both with a valley notch at the
-//      centre where the sun rises, and soft morning valley mist
-//      along their bases.
-//   4. The rising morning sun: a glowing photorealistic disc
-//      nestled in the valley between the peaks, with a subtle
-//      vertical bob and a warm breathing glow.
-//   5. Golden morning dust motes: two slow parallax layers of
+//   1. Warm dawn sky: soft lavender-rose (#6B4E71) at the top
+//      -> dusty rose (#B56E7A) -> warm apricot-gold (#F2A679)
+//      -> glowing golden horizon light (#FAD2A8) -> soft
+//      golden-peach mist (#F7C5A8) -> creamy peach (#FDE4D2)
+//      at the bottom, so frosted glass cards and dark text
+//      stay readable.
+//   2. Ultra-soft sun halo + delicate upward sunbeams.
+//   3. Two layered distant rolling ridges: far ridge in hazy
+//      mauve-rose, near ridge in deeper mauve-rose, both with
+//      a wide central valley dip where the sun sits, fading
+//      into mist below the ridge line.
+//   4. The small distant rising sun: a glowing disc nestled in
+//      the valley between the ridges, with a subtle vertical
+//      bob and a warm breathing glow.
+//   5. Morning mist: a smoothstep vertical gradient dissolving
+//      the mountain bases into creamy peach — zero hard cutoff.
+//   6. Golden morning dust motes: two slow parallax layers of
 //      tiny glowing specks drifting upward through the light.
-//   6. Distant birds: a flock of 5 minimalist wing-flapping
-//      silhouettes (#3D2B42) gliding diagonally across the sky
-//      near the peaks in a continuous loop.
+//   7. Distant birds: a flock of 5 tiny, softly blurred
+//      wing-flapping silhouettes (#3D2B42) gliding high in the
+//      upper sky in a continuous loop.
 //
 // Performance: the scene is built from cheap closed-form math
 // (a few sines, one 2-octave fbm for the mist, two hash-cell
@@ -77,16 +97,19 @@ float fbm2(vec2 p) {
 
 // ---- one mountain ridge ----
 //
-// Ridge-top y for one range: two peaks near x = 0.25 and
-// x = 0.75 with a valley notch at the centre (x = 0.5) where
-// the sun rises. [base] is the valley-floor y, [amp] the peak
-// height, [phase] shifts the peaks sideways, [seed] varies the
-// wobble and the asymmetry.
-float ridgeY(float x, float base, float amp, float phase, float seed) {
-  float peaks = pow(abs(sin(6.28318 * x + phase)), 0.8);
-  float asym = 0.85 + 0.30 * sin(x * 5.3 + seed);
-  float wob = vnoise(vec2(x * 3.0 + seed, seed)) * 0.30;
-  return base - amp * peaks * asym * (0.85 + wob);
+// Ridge-top y for one distant range: gentle rolling hills from
+// soft fbm — two slow undulations plus a touch of value noise,
+// amplitude 0.04–0.07 of screen height, NEVER a sharp V.
+// [base] is the mean horizon y (0.34–0.38: high up, behind the
+// bottom half of the center orb, never below the weather pill),
+// [amp] the rolling height, [seed] varies the phase and shape.
+// A wide central valley dip drops the ridge near x = 0.5 so the
+// small sun sits in the notch between the peaks.
+float ridgeY(float x, float base, float amp, float seed) {
+  float roll = 0.5 + 0.5 * sin(x * 6.28318 + seed);
+  roll = roll * 0.65 + 0.35 * vnoise(vec2(x * 2.5 + seed, seed * 1.7));
+  float dip = exp(-pow((x - 0.5) / 0.20, 2.0));
+  return base - amp * roll + 0.035 * dip;
 }
 
 // ---- one slow parallax layer of golden dust motes ----
@@ -123,72 +146,91 @@ void main() {
   // sun, the motes and the birds stay round on tall screens.
   vec2 sp = vec2(uv.x * aspect, uv.y);
 
-  // 1. Multi-stop dawn sky: twilight-lavender at the top,
-  // dusty rose, apricot-amber, glowing golden horizon light,
-  // then warm creamy bronze-peach toward the bottom.
-  vec3 col = mix(vec3(0.169, 0.141, 0.251), vec3(0.431, 0.278, 0.420),
-                 smoothstep(0.00, 0.16, uv.y));
-  col = mix(col, vec3(0.851, 0.482, 0.329), smoothstep(0.16, 0.32, uv.y));
-  col = mix(col, vec3(0.980, 0.816, 0.620), smoothstep(0.32, 0.44, uv.y));
-  col = mix(col, vec3(0.902, 0.722, 0.592), smoothstep(0.44, 0.62, uv.y));
-  // Gently deepen the very bottom so the lower cards sit on a
-  // calm, slightly richer bronze.
-  col = mix(col, vec3(0.878, 0.682, 0.541), smoothstep(0.85, 1.0, uv.y));
+  // 1. Warm dawn sky: soft lavender-rose at the top, dusty
+  // rose, warm apricot-gold, glowing golden horizon light,
+  // then soft golden-peach mist and creamy peach toward the
+  // bottom — uplifting morning light, never dark muddy purple.
+  vec3 col = mix(vec3(0.420, 0.306, 0.443), vec3(0.710, 0.431, 0.478),
+                 smoothstep(0.00, 0.18, uv.y));
+  col = mix(col, vec3(0.949, 0.651, 0.475), smoothstep(0.18, 0.34, uv.y));
+  col = mix(col, vec3(0.980, 0.824, 0.659), smoothstep(0.34, 0.46, uv.y));
+  col = mix(col, vec3(0.969, 0.773, 0.659), smoothstep(0.46, 0.64, uv.y));
+  col = mix(col, vec3(0.992, 0.894, 0.824), smoothstep(0.64, 1.0, uv.y));
 
-  // Sun position: nestled in the valley between the peaks, with
-  // a slow vertical bob and a warm breathing glow.
+  // Sun position: a small distant sun nestled in the valley
+  // between the ridges (y ~0.35), with a slow vertical bob and
+  // a warm breathing glow. Its radius is 0.04 of screen width,
+  // so it reads as far away — never a giant hard circle.
   float breathe = 0.85 + 0.15 * sin(uTime * 0.8);
-  vec2 sunC = vec2(0.5 * aspect, 0.325 + 0.006 * sin(uTime * 0.12));
+  vec2 sunC = vec2(0.5 * aspect, 0.35 + 0.006 * sin(uTime * 0.12));
   vec2 dSun = sp - sunC;
   float rSun = length(dSun);
+  float rDisc = 0.04 * aspect;
 
-  // 2. Warm halo + volumetric god rays radiating from the sun.
-  // The rays are drawn before the mountains, so the ridges
-  // occlude their lower ends naturally.
-  col += vec3(1.0, 0.76, 0.45) *
-      (1.0 - smoothstep(0.0, 0.45, rSun)) * 0.55 * breathe;
+  // 2. Ultra-soft sun halo + delicate upward sunbeams. The
+  // halo is exp(-dist * 4.0) with dist in screen-width units —
+  // wide and soft, no hard edge — and the rays fan gently
+  // UPWARD into the sky behind the center liquid orb only
+  // (they never spill down over the quote or the buttons).
+  // Drawn before the mountains, so the ridges occlude their
+  // lower ends naturally.
+  float distW = rSun / aspect;
+  col += vec3(1.0, 0.78, 0.48) * exp(-distW * 4.0) * 0.45 * breathe;
   float ang = atan(dSun.y, dSun.x);
-  float rays = pow(0.5 + 0.5 * sin(ang * 7.0 + uTime * 0.05), 3.0);
-  float rayFall = 1.0 - smoothstep(0.05, 0.55, rSun);
-  col += vec3(1.0, 0.90, 0.70) * rays * rayFall * 0.26;
+  float rays = pow(0.5 + 0.5 * sin(ang * 6.0 + uTime * 0.05), 3.0);
+  float up = 1.0 - smoothstep(-0.02, 0.06, dSun.y);
+  float rayFall = 1.0 - smoothstep(0.03, 0.24, rSun);
+  col += vec3(1.0, 0.88, 0.66) * rays * rayFall * up * 0.14;
 
-  // 3a. Far mountains (#664863): lighter at the ridge top from
-  // atmospheric haze, deeper toward the base.
-  float farR = ridgeY(uv.x, 0.40, 0.10, 0.0, 3.1);
-  float farM = 1.0 - smoothstep(farR, farR + 0.004, uv.y);
-  vec3 farCol = mix(vec3(0.470, 0.330, 0.440), vec3(0.400, 0.280, 0.390),
+  // 3a. Far rolling ridge (hazy mauve-rose): painted BELOW
+  // the ridge line only — the sky stays above it — and faded
+  // out within 0.08 below the ridge, so the range is a soft
+  // distant band, never a solid block. Horizon y ~0.35.
+  float farR = ridgeY(uv.x, 0.35, 0.045, 3.1);
+  float farM = smoothstep(farR, farR + 0.004, uv.y);
+  float farFade = 1.0 - smoothstep(0.0, 0.08, uv.y - farR);
+  vec3 farCol = mix(vec3(0.600, 0.470, 0.540), vec3(0.560, 0.430, 0.500),
                     smoothstep(farR, farR + 0.06, uv.y));
-  col = mix(col, farCol, farM * 0.97);
+  col = mix(col, farCol, farM * farFade * 0.95);
 
-  // 4. The rising sun disc, glowing in the valley between the
-  // far peaks — drawn after the far ridge so it sits in the
-  // notch, before the near ridge so the near peaks frame it.
-  float disc = 1.0 - smoothstep(0.042, 0.050, rSun);
-  vec3 sunCol = mix(vec3(1.0, 0.965, 0.860), vec3(1.0, 0.850, 0.550),
-                    smoothstep(0.0, 0.045, rSun));
+  // 4. The small distant sun disc, glowing in the valley
+  // between the far ridges — drawn after the far ridge so it
+  // sits in the notch, before the near ridge so the near
+  // peaks frame it. The disc is small and soft-edged.
+  float disc = 1.0 - smoothstep(rDisc * 0.85, rDisc, rSun);
+  vec3 sunCol = mix(vec3(1.0, 0.970, 0.880), vec3(1.0, 0.850, 0.550),
+                    smoothstep(0.0, rDisc, rSun));
   col = mix(col, sunCol, disc);
 
-  // 3b. Near mountains (#4A354F): deeper violet-taupe, peaks
-  // shifted so the two ridges never align.
-  float nearR = ridgeY(uv.x, 0.46, 0.13, 0.6, 7.7);
-  float nearM = 1.0 - smoothstep(nearR, nearR + 0.004, uv.y);
-  vec3 nearCol = mix(vec3(0.350, 0.250, 0.360), vec3(0.290, 0.210, 0.310),
-                     smoothstep(nearR, nearR + 0.07, uv.y));
-  col = mix(col, nearCol, nearM * 0.97);
+  // 3b. Near rolling ridge (deeper mauve-rose): same soft
+  // rolling shape, peaks shifted so the two ridges never
+  // align. Horizon y ~0.37 — still high, behind the orb.
+  float nearR = ridgeY(uv.x, 0.37, 0.055, 7.7);
+  float nearM = smoothstep(nearR, nearR + 0.004, uv.y);
+  float nearFade = 1.0 - smoothstep(0.0, 0.08, uv.y - nearR);
+  vec3 nearCol = mix(vec3(0.500, 0.380, 0.460), vec3(0.450, 0.330, 0.410),
+                     smoothstep(nearR, nearR + 0.06, uv.y));
+  col = mix(col, nearCol, nearM * nearFade * 0.95);
 
-  // 3c. Soft morning valley mist hugging the mountain bases.
-  float mistBand = 1.0 - smoothstep(0.0, 0.07, abs(uv.y - 0.465));
+  // 5. Morning mist: a smoothstep vertical gradient that
+  // dissolves the mountain bases into soft golden-peach mist
+  // (#F7C5A8 -> #FDE4D2) — the mountains melt into the lower
+  // creamy-peach background with zero hard cutoff lines, so
+  // the humidity text and the quote sit on calm light peach.
+  float mist = smoothstep(0.35, 0.45, uv.y);
   float mistWisp = fbm2(vec2(uv.x * 4.0 + uTime * 0.012, uv.y * 9.0));
-  float mist = mistBand * (0.45 + 0.55 * mistWisp);
-  col = mix(col, vec3(0.980, 0.820, 0.620), mist * 0.32);
+  vec3 mistCol = mix(vec3(0.969, 0.773, 0.659), vec3(0.992, 0.894, 0.824),
+                     smoothstep(0.45, 1.0, uv.y));
+  col = mix(col, mistCol, mist * (0.65 + 0.25 * mistWisp));
 
-  // 5. Golden morning dust motes drifting upward through the
+  // 6. Golden morning dust motes drifting upward through the
   // light: far (tiny, slow, dense) and near (bigger, slower).
   col += moteLayer(sp, uv, 22.0, 0.10, 0.08, 0.035, uTime);
   col += moteLayer(sp, uv, 12.0, 0.06, 0.05, 0.05, uTime);
 
-  // 6. Distant birds: 5 minimalist wing-flapping silhouettes
-  // (#3D2B42) gliding diagonally across the sky near the peaks
+  // 7. Distant birds: 5 tiny, softly blurred wing-flapping
+  // silhouettes (#3D2B42) gliding high in the upper sky
+  // (y 0.16–0.24), 10–14 px wide so they read as far away,
   // in a continuous loop — each bird enters at the left edge,
   // rises slightly as it crosses, and exits at the right.
   float birdMask = 0.0;
@@ -197,20 +239,21 @@ void main() {
     float speed = 0.014 + 0.003 * fi;
     float prog = fract(uTime * speed + fi * 0.23);
     float bx = -0.08 + prog * 1.16;
-    float by = 0.20 + 0.05 * fract(fi * 0.61) - prog * 0.06;
-    float size = 0.016 + 0.006 * fract(fi * 0.43);
+    float by = 0.19 + 0.04 * fract(fi * 0.61) - prog * 0.03;
+    float size = 0.0035 + 0.0015 * fract(fi * 0.43);
     float flap = sin(uTime * 6.28318 * (1.8 + 0.3 * fi) + fi * 2.0);
     vec2 p = vec2((sp.x - bx * aspect) / size, (sp.y - by) / size);
     // Two wing arcs meeting at the body: the tips rise with the
-    // flap (negative y is up), so the silhouette flaps.
+    // flap (negative y is up), so the silhouette flaps. The
+    // wider smoothstep keeps the tiny birds softly blurred.
     float wingY = -flap * 0.45 * (1.0 - abs(p.x));
     float wingD = abs(p.y - wingY);
-    float wing = (1.0 - smoothstep(0.0, 0.09, wingD)) *
+    float wing = (1.0 - smoothstep(0.0, 0.18, wingD)) *
         (1.0 - smoothstep(0.85, 1.0, abs(p.x)));
-    float body = 1.0 - smoothstep(0.0, 0.14, length(p - vec2(0.06, 0.0)));
+    float body = 1.0 - smoothstep(0.0, 0.28, length(p - vec2(0.06, 0.0)));
     birdMask = max(birdMask, max(wing, body));
   }
-  col = mix(col, vec3(0.239, 0.169, 0.259), birdMask * 0.85);
+  col = mix(col, vec3(0.239, 0.169, 0.259), birdMask * 0.70);
 
   fragColor = vec4(col, 1.0);
 }

@@ -226,30 +226,31 @@ class MoodTheme {
   }
 
   static const Map<Mood, MoodTheme> byMood = {
-    // Khush — cinematic morning sunrise (v4.9). The sky is a
-    // real-time GPU fragment shader (`shaders/khush_sunrise.frag`):
-    // deep twilight-lavender (#2B2440) at the top -> dusty rose
-    // (#6E476B) -> apricot-amber (#D97B54) -> glowing golden
-    // horizon light (#FAD09E) -> warm creamy bronze-peach
-    // (#E6B896) at the bottom, with two mist-shrouded mountain
-    // ranges, a rising sun between the peaks, god rays, dust
-    // motes and distant birds. The mesh gradient below is the
-    // shader's static twin, so the fallback (shader
-    // unavailable) is the same dawn, never the old flat pale
-    // peach. The top of the scene is dark, so the header text
-    // is soft warm ivory (#FFF8F0) with a subtle drop shadow;
-    // the rest of the screen keeps dark ink on the light
-    // creamy bronze below.
+    // Khush — cinematic morning sunrise (v4.10.1 horizon fix).
+    // The sky is a real-time GPU fragment shader
+    // (`shaders/khush_sunrise.frag`): warm dawn
+    // (#6B4E71 -> #B56E7A -> #F2A679 -> #FAD2A8) with two
+    // distant rolling ridges high up (horizon y 0.34–0.38,
+    // behind the orb, never below the weather pill), a small
+    // distant sun in the valley, upward sunbeams, dust motes
+    // and tiny high birds — the mountain bases dissolve into
+    // golden-peach mist (#F7C5A8 -> #FDE4D2) below. The mesh
+    // gradient below is the shader's static twin, so the
+    // fallback (shader unavailable) is the same dawn, never
+    // the old flat pale peach. The top of the scene is warm
+    // lavender-rose, so the header text is soft warm ivory
+    // (#FFF8F0) with a subtle drop shadow; the rest of the
+    // screen keeps dark ink on the light creamy peach below.
     Mood.khush: MoodTheme(
       meshColors: <Color>[
-        Color(0xFF2B2440),
-        Color(0xFF6E476B),
-        Color(0xFFD97B54),
-        Color(0xFFE6B896),
+        Color(0xFF6B4E71),
+        Color(0xFFB56E7A),
+        Color(0xFFF2A679),
+        Color(0xFFFAD2A8),
       ],
-      gradientTop: Color(0xFF2B2440),
-      gradientMiddle: Color(0xFFD97B54),
-      gradientBottom: Color(0xFFE6B896),
+      gradientTop: Color(0xFF6B4E71),
+      gradientMiddle: Color(0xFFF2A679),
+      gradientBottom: Color(0xFFFDE4D2),
       blobOne: Color(0xFFFFC98A),
       blobTwo: Color(0xFFD98A7A),
       orbBase: Color(0xFFF28C3C),
@@ -266,9 +267,10 @@ class MoodTheme {
       textPrimary: MoodTheme.ink,
       textSecondary: MoodTheme.inkSoft,
       textFaint: MoodTheme.inkFaint,
-      // v4.9 — the dawn sky is dark at the top, so the header
-      // text is soft warm ivory; the rest of the screen keeps
-      // dark ink on the light creamy bronze below.
+      // v4.10.1 — the dawn sky is warm lavender-rose at the
+      // top, so the header text stays soft warm ivory; the
+      // rest of the screen keeps dark ink on the light creamy
+      // peach below.
       headerTextColor: Color(0xFFFFF8F0),
       navFill: Color(0x99FFFFFF),
       navBorder: Color(0xBFFFFFFF),
