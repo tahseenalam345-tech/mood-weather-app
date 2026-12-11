@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/mood.dart';
 import '../services/ambient_sound_service.dart';
+import '../services/app_lock_service.dart';
 import '../services/auth_service.dart';
 import '../services/mood_log_service.dart';
 import '../services/reminder_service.dart';
@@ -130,6 +131,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late bool _reminderEnabled;
   late TimeOfDay _reminderTime;
 
+  /// App Lock state (v1.6.0), persisted in Hive. The toggle only
+  /// ever flips after a successful auth (see
+  /// [_setAppLockEnabled]).
+  late bool _appLockEnabled;
+
   @override
   void initState() {
     super.initState();
@@ -147,6 +153,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         profile?.reminderTime ?? (20, 30);
     _reminderTime =
         TimeOfDay(hour: reminderTime.$1, minute: reminderTime.$2);
+    _appLockEnabled = profile?.appLockEnabled ?? false;
     _loadVersion();
   }
 
@@ -385,8 +392,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'settings, then turn the reminder on again.');
         return;
       }
-      final bool scheduled =
-          await ReminderService.scheduleDaily(_reminderTime);
+      final bool scheduled = await ReminderService.scheduleDaily(
+        _reminderTime,
+        // v1.6.0 — composed from the latest known weather at
+        // schedule time; the shell re-composes it on every launch
+        // once fresh weather loads.
+        snapshot: profile?.lastReminderWeather,
+      );
       if (!scheduled) {
         _snack('Could not schedule the reminder on this device.');
         return;
@@ -419,12 +431,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ?.setReminderTime(picked.hour, picked.minute);
     setState(() => _reminderTime = picked);
     if (_reminderEnabled) {
-      final bool scheduled = await ReminderService.scheduleDaily(picked);
+      final bool scheduled = await ReminderService.scheduleDaily(
+        picked,
+        // v1.6.0 — re-composed from the latest known weather.
+        snapshot: widget.profileService?.lastReminderWeather,
+      );
       if (!scheduled) {
         _snack('Could not reschedule the reminder on this device.');
         return;
       }
       _snack('Reminder moved to $pickedLabel.');
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Privacy & App Lock (v1.6.0)
+  // ------------------------------------------------------------------
+
+  /// Turning the lock ON or OFF both need a successful auth
+  /// first: nobody else holding the phone can switch it. A
+  /// device with no biometrics and no PIN / pattern keeps the
+  /// toggle off and says so plainly.
+  Future<void> _setAppLockEnabled(bool enabled) async {
+    if (enabled == _appLockEnabled) return;
+    if (enabled) {
+      final bool available = await AppLockService.isAvailable;
+      if (!available) {
+        _snack('This device has no fingerprint, face or PIN set '
+            'up, so App Lock can’t be turned on.');
+        return;
+      }
+      final bool ok = await AppLockService.authenticate();
+      if (!ok) {
+        _snack('App Lock stays off — unlock to change it.');
+        return;
+      }
+      await widget.profileService?.setAppLockEnabled(true);
+      if (!mounted) return;
+      setState(() => _appLockEnabled = true);
+      _snack('App Lock on — Mood Weather will ask for your '
+          'fingerprint, face or PIN when it opens.');
+    } else {
+      final bool ok = await AppLockService.authenticate();
+      if (!ok) {
+        _snack('Still locked — unlock to turn App Lock off.');
+        return;
+      }
+      await widget.profileService?.setAppLockEnabled(false);
+      if (!mounted) return;
+      setState(() => _appLockEnabled = false);
+      _snack('App Lock turned off.');
     }
   }
 
@@ -724,6 +780,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'never leave the device unless you sign in.',
           ),
           SizedBox(height: 12),
+          _SheetHeading('Voice notes & App Lock'),
+          _SheetText(
+            'Voice notes you record in the Log are saved as files '
+            'on this device only — they are never synced to the '
+            'cloud, even when you are signed in. App Lock '
+            '(Settings → Privacy & App Lock) asks for your '
+            'fingerprint, face or device PIN every time the app '
+            'opens, so nobody else holding your phone can read '
+            'your journal.',
+          ),
+          SizedBox(height: 12),
           _SheetHeading('What is stored in the cloud'),
           _SheetText(
             'Only when you sign in: your profile (name, city) and '
@@ -872,7 +939,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ? 'Not set — using free Open-Meteo'
         : 'Set — using WeatherAPI.com';
     final String reminderSubtitle = _reminderEnabled
-        ? 'Every day at ${_reminderTime.format(context)}'
+        ? 'Every day at ${_reminderTime.format(context)} · the '
+            'message follows the weather'
         : 'A gentle daily check-in, at a time you choose';
 
     return Stack(
@@ -1223,6 +1291,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onTap: _openCitySearch,
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // ---- Privacy & App Lock (v1.6.0) ----
+                const _SectionHeader('Privacy & App Lock'),
+                const SizedBox(height: 12),
+                _FrostedCard(
+                  child: _Row(
+                    icon: Icons.fingerprint_outlined,
+                    iconTint: const Color(0xFFB7C3F5),
+                    title: 'Privacy & App Lock',
+                    subtitle: _appLockEnabled
+                        ? 'Locked on open — fingerprint, face or PIN'
+                        : 'Lock the app with fingerprint, face or PIN',
+                    trailing: Switch(
+                      value: _appLockEnabled,
+                      onChanged: (bool v) => _setAppLockEnabled(v),
+                      activeThumbColor: const Color(0xFFB7C3F5),
+                      activeTrackColor: const Color(0xFF4A5578),
+                      inactiveThumbColor: const Color(0xFF9AA3B8),
+                      inactiveTrackColor:
+                          Colors.white.withValues(alpha: 0.12),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 24),
