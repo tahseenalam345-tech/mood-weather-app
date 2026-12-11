@@ -107,9 +107,10 @@ class _AppShellState extends State<AppShell>
   /// The Weather tab's OWN background mood (v4.14), mapped from
   /// the selected city's live condition by WeatherScreen. It is
   /// mirrored ONLY into the background + nav chrome while tab 1
-  /// is active. It is a separate field on purpose: the Weather
-  /// tab must NEVER write [_selected], so switching cities or
-  /// weather conditions can never change the Home mood.
+  /// is active, and (v4.14.3) into the ambient soundscape while
+  /// tab 1 is active. It is a separate field on purpose: the
+  /// Weather tab must NEVER write [_selected], so switching
+  /// cities or weather conditions can never change the Home mood.
   Mood _weatherMood = Mood.purSukoon;
 
   /// Live-weather client for the Weather tab (v4.14): keyed
@@ -425,6 +426,35 @@ class _AppShellState extends State<AppShell>
     _refreshLog();
   }
 
+  /// Tab-aware ambient bed (v4.14.3) — the shell owns the ONE
+  /// ambient player, so the tabs never fight over it:
+  /// - On the Weather tab (1) the bed follows the city's live
+  ///   weather mood ([_weatherMood]): rain + thunder for Udaas,
+  ///   birds for a clear Khush day, crickets for a clear Thaka
+  ///   night, wind for foggy Pareshan, storm for Ghussa heat /
+  ///   severe weather, breeze for partly-cloudy Pur-Sukoon.
+  ///   The rain loop + the lightning-synced thunder clap come
+  ///   free: the Udaas scene already fires [playThunder] on each
+  ///   bolt (see [LiveAtmosphereBackground.onLightningStrike]).
+  /// - On every other tab it follows the Home mood ([_selected]),
+  ///   so leaving the Weather tab restores the Home ambient.
+  /// Mute is honoured inside the service: [setMood] is a no-op
+  /// while muted (it still records the mood, so unmuting plays
+  /// the active tab's loop). The music / Tilawat player is
+  /// untouched.
+  void _applyAmbientForTab() {
+    unawaited(_ambientService.setMood(
+        _tab == 1 ? _weatherMood : _selected));
+  }
+
+  /// Bottom-nav tap (v4.14.3): switching tabs re-points the
+  /// ambient bed at the new tab's mood.
+  void _selectTab(int index) {
+    if (index == _tab) return;
+    setState(() => _tab = index);
+    _applyAmbientForTab();
+  }
+
   void _nextQuote() {
     final quotes = moodQuotes[_selected]!;
     setState(() {
@@ -710,11 +740,16 @@ class _AppShellState extends State<AppShell>
                   // Home mood). The screen paints its own
                   // theme from the same mood, so glass and text
                   // always match the background behind them.
+                  // v4.14.3 — while this tab is active the same
+                  // mood also drives the ambient bed (see
+                  // [_applyAmbientForTab]); leaving the tab
+                  // restores the Home mood's ambient.
                   WeatherScreen(
                     apiService: _weatherApiService,
                     profileService: widget.profileService,
                     onWeatherMoodChanged: (Mood mood) {
                       if (mounted) setState(() => _weatherMood = mood);
+                      if (_tab == 1) _applyAmbientForTab();
                     },
                   ),
                   LogScreen(
@@ -749,7 +784,7 @@ class _AppShellState extends State<AppShell>
               ),
               bottomNavigationBar: _BottomNav(
                 currentIndex: _tab,
-                onTap: (index) => setState(() => _tab = index),
+                onTap: _selectTab,
                 accent: chromeTheme.accent,
                 theme: chromeTheme,
               ),
