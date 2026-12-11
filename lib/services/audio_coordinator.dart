@@ -1,0 +1,399 @@
+// ignore_for_file: prefer_initializing_formals — the coordinator's
+// fields are private, so the public named parameters (ambient:,
+// music:) cannot be initializing formals.
+import 'package:material_ui/material_ui.dart';
+
+import '../models/mood.dart';
+import 'ambient_sound_service.dart';
+import 'audio_library.dart';
+import 'audio_service.dart';
+
+/// Which layer is (or was) the foreground sound.
+enum AudioSource { ambient, music, tilawat }
+
+/// The header pill's one true playback state (v1.2.0). The pill
+/// and the Audio Studio sheet both listen to this — never to the
+/// two players directly — so the display can never disagree with
+/// the coordinator's decisions.
+class AudioPlaybackState {
+  const AudioPlaybackState({
+    required this.source,
+    required this.playing,
+    required this.trackName,
+    this.trackTag,
+    this.trackId,
+    required this.pillPaused,
+  });
+
+  /// The layer the name belongs to.
+  final AudioSource source;
+
+  /// Actually audible right now.
+  final bool playing;
+
+  /// Display name, e.g. 'Rain & Thunder', 'Surah Ad-Duha'.
+  final String trackName;
+
+  /// Mood / recommendation line, e.g. 'Udaas'.
+  final String? trackTag;
+
+  /// Registry id of the track (for the sheet's playing highlight).
+  final String? trackId;
+
+  /// True when the bed is held by an explicit pill-pause.
+  final bool pillPaused;
+}
+
+/// The ONE audio coordinator (v1.2.0) — owns the interplay between
+/// the ambient bed ([AmbientSoundService]) and the Music/Tilawat
+/// player ([AudioService]). The shell, the header pill and the
+/// Audio Studio sheet all talk to this class; the two players
+/// never get driven from three call sites again.
+///
+/// STRICT RULES, enforced here:
+/// - Ambient auto-plays on launch and follows the mood / tab.
+///   Mute (Hive-persisted) is the only thing that stops it.
+/// - Music & Tilawat are STRICTLY manual: nothing starts that
+///   player except an explicit user tap (pill play, or a sheet
+///   row). No auto-play on launch or mood change — verified by
+///   grep: the only calls to [AudioService.play]/[playTrack] in
+///   the app are in this file.
+/// - While Music/Tilawat plays, the ambient bed is smoothly
+///   fade-paused ([AmbientSoundService.duck]); when the music
+///   pauses or stops, the bed fades back in — the two never clash.
+/// - Pill-pause sticks: an explicit pill-pause is only cleared by
+///   another explicit play tap or an explicit track pick. A mood
+///   change, a tab change, unmuting, or returning from the
+///   background never overrides it (enforced in the ambient
+///   service via its `_userPaused` flag, and here by never
+///   calling resume paths on those events).
+/// - Lifecycle: backgrounding stops ALL audio at once (ambient +
+///   music/Tilawat). Returning restores ONLY the ambient (when
+///   unmuted and not pill-paused) — Music/Tilawat NEVER
+///   auto-resumes.
+/// - A manual Mood Sounds pick overrides the mood loop until the
+///   next real mood change. A manual Music/Tilawat pick stays
+///   across mood changes until another pick or a Settings
+///   Music/Tilawat choice flip.
+class AudioCoordinator {
+  AudioCoordinator({
+    required AmbientSoundService ambient,
+    required AudioService music,
+  })  : _ambient = ambient,
+        _music = music {
+    _ambient.playing.addListener(_refreshState);
+    _music.playing.addListener(_refreshState);
+  }
+
+  final AmbientSoundService _ambient;
+  final AudioService _music;
+
+  /// The effective mood the bed + banner follow: the Home mood,
+  /// or the Weather tab's city mood while tab 1 is active. The
+  /// Audio Studio banner listens to this, so it stays live across
+  /// mood picks and city changes.
+  final ValueNotifier<Mood> effectiveMood =
+      ValueNotifier<Mood>(Mood.khush);
+
+  /// The pill / sheet playback state. Always reflects the true
+  /// player state — never a fake "playing" display.
+  final ValueNotifier<AudioPlaybackState> state =
+      ValueNotifier<AudioPlaybackState>(
+    const AudioPlaybackState(
+      source: AudioSource.ambient,
+      playing: false,
+      trackName: 'Morning Birds',
+      trackTag: 'Khush',
+      trackId: 'khush_morning',
+      pillPaused: false,
+    ),
+  );
+
+  /// Manual Mood Sounds override (null = following the mood).
+  LibraryTrack? _manualAmbient;
+
+  /// What the bed is loaded with right now.
+  LibraryTrack? _currentAmbientEntry;
+
+  /// Last explicitly picked Music/Tilawat entry.
+  LibraryTrack? _lastMusicEntry;
+
+  /// Its layer (music vs tilawat).
+  AudioSource? _lastMusicKind;
+
+  /// True while the bed is ducked under playing music.
+  bool _ducked = false;
+
+  /// Most recently pill-paused layer — the pill resumes this one
+  /// first. Set only by explicit pill/sheet pauses, never by the
+  /// lifecycle stop.
+  AudioSource? _lastPausedSource;
+
+  bool _disposed = false;
+
+  // ---------------------------------------------------------------
+  // Ambient: launch + mood / tab following.
+  // ---------------------------------------------------------------
+
+  /// Starts the ambient bed (called by the shell after the first
+  /// frame). Auto-play for the ambient only — the music player is
+  /// never started here.
+  Future<void> start() async {
+    await _ambient.start();
+    _refreshState();
+  }
+
+  /// Home mood change: clears the manual bed override and follows
+  /// the new mood. The music player switches track only when it is
+  /// mood-following (no explicit sheet pick) — see [AudioService].
+  Future<void> setMood(Mood mood) async {
+    _manualAmbient = null;
+    effectiveMood.value = mood;
+    _currentAmbientEntry = AudioLibrary.ambientForMood(mood);
+    await _ambient.setMood(mood);
+    await _music.setMood(mood);
+    _refreshState();
+  }
+
+  /// Tab-aware bed (v4.14.3): the Weather tab's city mood while
+  /// tab 1 is active, the Home mood everywhere else. A real change
+  /// of the effective mood clears the manual bed override; merely
+  /// visiting another tab (Log, Report, Settings) with the same
+  /// effective mood keeps a manual pick playing.
+  Future<void> setTabMood(Mood mood) async {
+    final bool changed = mood != effectiveMood.value;
+    effectiveMood.value = mood;
+    if (!changed && _manualAmbient != null) {
+      _refreshState();
+      return;
+    }
+    _manualAmbient = null;
+    _currentAmbientEntry = AudioLibrary.ambientForMood(mood);
+    await _ambient.setMood(mood);
+    _refreshState();
+  }
+
+  // ---------------------------------------------------------------
+  // Pill play / pause (single source of truth).
+  // ---------------------------------------------------------------
+
+  /// One-tap Play/Pause from the header pill.
+  /// - Music/Tilawat playing → pause it, fade the bed back in.
+  /// - Ambient playing → pill-pause it (sticks until play again).
+  /// - Nothing playing → resume the most recently pill-paused
+  ///   layer (music keeps its position), else the bed.
+  Future<void> togglePill() async {
+    if (_music.playing.value) {
+      await _music.pause();
+      _lastPausedSource = _lastMusicKind ?? AudioSource.music;
+      await _unduckAmbient();
+      _refreshState();
+      return;
+    }
+    if (_ambient.playing.value) {
+      await _ambient.pauseByUser();
+      _lastPausedSource = AudioSource.ambient;
+      _refreshState();
+      return;
+    }
+    if (_lastPausedSource == AudioSource.music &&
+        _music.hasLoadedTrack) {
+      await _music.play();
+      await _duckAmbient();
+      _lastPausedSource = null;
+      _refreshState();
+      return;
+    }
+    if (_ambient.isUserPaused) {
+      await _ambient.resumeByUser();
+      _lastPausedSource = null;
+      _refreshState();
+      return;
+    }
+    if (_music.hasLoadedTrack && _lastMusicEntry != null) {
+      await _music.play();
+      await _duckAmbient();
+      _refreshState();
+      return;
+    }
+    // Nothing to resume (muted, or never started): start the bed.
+    await _ambient.resumeByUser();
+    _refreshState();
+  }
+
+  // ---------------------------------------------------------------
+  // Audio Studio picks.
+  // ---------------------------------------------------------------
+
+  /// Mood Sounds row tap: plays that loop as the bed (manual
+  /// override until the next real mood change). Tapping the
+  /// currently-playing row pauses it (pill-pause rule). While
+  /// Music/Tilawat is playing, picking a bed sound pauses the
+  /// music first — the two never play together.
+  Future<void> playAmbientTrack(LibraryTrack entry) async {
+    if (_music.playing.value) {
+      await _music.pause();
+      _ducked = false;
+      _lastPausedSource = _lastMusicKind ?? AudioSource.music;
+    }
+    if (_currentAmbientEntry?.id == entry.id && _ambient.playing.value) {
+      await _ambient.pauseByUser();
+      _lastPausedSource = AudioSource.ambient;
+      _refreshState();
+      return;
+    }
+    _manualAmbient = entry;
+    _currentAmbientEntry = entry;
+    await _ambient.playTrack(entry.track);
+    _lastPausedSource = null;
+    _refreshState();
+  }
+
+  /// Tilawat / Calm Music row tap: plays that track on the music
+  /// player and smoothly fade-pauses the bed. Tapping the
+  /// currently-playing row pauses it and fades the bed back in.
+  /// A paused long recitation resumes in place (position kept).
+  Future<void> playLibraryTrack(
+      LibraryTrack entry, AudioSource kind) async {
+    final bool isCurrentRow = _music.playing.value &&
+        _music.currentTrack?.assetPath == entry.track.assetPath;
+    if (isCurrentRow) {
+      await _music.pause();
+      _lastPausedSource = kind;
+      await _unduckAmbient();
+      _refreshState();
+      return;
+    }
+    _lastMusicEntry = entry;
+    _lastMusicKind = kind;
+    await _music.playTrack(entry.track);
+    await _duckAmbient();
+    _lastPausedSource = null;
+    _refreshState();
+  }
+
+  /// The Settings Music/Tilawat choice flipped: the explicit sheet
+  /// pick is cleared (the choice is authoritative for the default
+  /// track) and the pill re-names whatever is now loaded.
+  void onAudioChoiceChanged() {
+    _lastMusicEntry = null;
+    _lastMusicKind = null;
+    _refreshState();
+  }
+
+  // ---------------------------------------------------------------
+  // Lifecycle: stop ALL on background, ambient-only on resume.
+  // ---------------------------------------------------------------
+
+  /// App backgrounded: stops ALL audio immediately — ambient AND
+  /// Music/Tilawat (the music player was the old gap: it kept
+  /// playing after minimise).
+  Future<void> pauseAllForBackground() async {
+    _ducked = false;
+    await _ambient.pauseForBackground();
+    await _music.pause();
+    _refreshState();
+  }
+
+  /// App foregrounded: restores ONLY the ambient (when unmuted
+  /// and not pill-paused). Music/Tilawat NEVER auto-resumes — the
+  /// user restarts it from the pill or the sheet.
+  Future<void> resumeAfterBackground() async {
+    await _ambient.resumeFromBackground();
+    _refreshState();
+  }
+
+  // ---------------------------------------------------------------
+  // Internals.
+  // ---------------------------------------------------------------
+
+  /// Fade-pauses the bed under playing music (no-op when the bed
+  /// is not playing, e.g. muted or pill-paused).
+  Future<void> _duckAmbient() async {
+    if (!_ambient.playing.value) return;
+    _ducked = true;
+    await _ambient.duck();
+  }
+
+  /// Fades the bed back in after the music pauses — only when it
+  /// was ducked (never overrides a pill-pause or mute).
+  Future<void> _unduckAmbient() async {
+    if (!_ducked) return;
+    _ducked = false;
+    await _ambient.resume();
+  }
+
+  /// Rebuilds [state] from the true player state. Called after
+  /// every coordinator action and whenever either player's
+  /// `playing` notifier fires (e.g. a load failure flips it off).
+  void _refreshState() {
+    if (_disposed) return;
+    if (_music.playing.value) {
+      final LibraryTrack? entry = _lastMusicEntry ??
+          AudioLibrary.findMusicByAsset(_music.currentTrack?.assetPath);
+      final AudioSource kind = _lastMusicKind ??
+          ((entry?.id.startsWith('tilawat') ?? false)
+              ? AudioSource.tilawat
+              : AudioSource.music);
+      state.value = AudioPlaybackState(
+        source: kind,
+        playing: true,
+        trackName: entry?.title ?? 'Music',
+        trackTag: entry?.tag,
+        trackId: entry?.id,
+        pillPaused: false,
+      );
+      return;
+    }
+    if (_ambient.playing.value) {
+      final LibraryTrack entry = _currentAmbientEntry ??
+          AudioLibrary.ambientForMood(effectiveMood.value);
+      state.value = AudioPlaybackState(
+        source: AudioSource.ambient,
+        playing: true,
+        trackName: entry.title,
+        trackTag: entry.tag,
+        trackId: entry.id,
+        pillPaused: false,
+      );
+      return;
+    }
+    // Nothing audible: name the track the pill would resume.
+    if (_lastPausedSource == AudioSource.music &&
+        _music.hasLoadedTrack) {
+      final LibraryTrack? entry = _lastMusicEntry ??
+          AudioLibrary.findMusicByAsset(_music.currentTrack?.assetPath);
+      final AudioSource kind = _lastMusicKind ??
+          ((entry?.id.startsWith('tilawat') ?? false)
+              ? AudioSource.tilawat
+              : AudioSource.music);
+      state.value = AudioPlaybackState(
+        source: kind,
+        playing: false,
+        trackName: entry?.title ?? 'Music',
+        trackTag: entry?.tag,
+        trackId: entry?.id,
+        pillPaused: false,
+      );
+      return;
+    }
+    final LibraryTrack entry = _currentAmbientEntry ??
+        AudioLibrary.ambientForMood(effectiveMood.value);
+    state.value = AudioPlaybackState(
+      source: AudioSource.ambient,
+      playing: false,
+      trackName: entry.title,
+      trackTag: entry.tag,
+      trackId: entry.id,
+      pillPaused: _ambient.isUserPaused,
+    );
+  }
+
+  void dispose() {
+    _disposed = true;
+    _ambient.playing.removeListener(_refreshState);
+    _music.playing.removeListener(_refreshState);
+    effectiveMood.dispose();
+    state.dispose();
+  }
+}

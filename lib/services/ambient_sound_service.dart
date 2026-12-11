@@ -35,6 +35,13 @@ import 'audio_service.dart';
 ///   sync. Missing file falls back to the Mixkit URL; when both
 ///   fail the thunder just stays silent and the rain loop keeps
 ///   playing.
+/// - v1.2.0 — the pill-pause rule: an explicit pill-pause
+///   ([pauseByUser]) sticks until an explicit play tap
+///   ([resumeByUser]) or track pick ([playTrack]); mood changes,
+///   tab changes, unmuting and background-resume never override
+///   it. [duck]/[resume] let the audio coordinator fade the bed
+///   out while Music/Tilawat plays and back in when it pauses, so
+///   the two layers never clash.
 class AmbientSoundService {
   AmbientSoundService({
     AudioPlayer? player,
@@ -118,6 +125,16 @@ class AmbientSoundService {
     ),
   };
 
+  /// Bonus manual-pick loop with NO mood (v1.2.0): Mixkit "Sea
+  /// coast breaking waves" #1206, 60 s loop. Not in [ambientTracks]
+  /// — no mood maps to it — it lives in the Audio Studio's Mood
+  /// Sounds tab and in [AudioLibrary.ambientLibrary].
+  static const AudioTrack oceanTrack = AudioTrack(
+    assetPath: 'assets/audio/ocean_dusk.mp3',
+    remoteUrl:
+        'https://assets.mixkit.co/active_storage/sfx/1206/1206-preview.mp3',
+  );
+
   /// Full ambient volume — quiet enough to sit under the music.
   static const double targetVolume = 0.35;
 
@@ -155,6 +172,21 @@ class AmbientSoundService {
   AudioTrack? _current;
   bool _started = false;
 
+  /// True when the user explicitly paused the bed with the header
+  /// pill (v1.2.0 — the pill-pause rule). While set, NOTHING
+  /// resumes the bed on its own: not a mood change, not a tab
+  /// change, not unmuting, not returning from the background.
+  /// Only an explicit play tap ([resumeByUser]) or an explicit
+  /// track pick ([playTrack]) clears it.
+  bool _userPaused = false;
+
+  /// Whether the bed is held paused by an explicit pill-pause.
+  bool get isUserPaused => _userPaused;
+
+  /// The track currently loaded as the bed (null until the first
+  /// start). The coordinator reads this to name the pill.
+  AudioTrack? get currentTrack => _current;
+
   /// Whether ambient audio is currently audible.
   final ValueNotifier<bool> playing = ValueNotifier<bool>(false);
 
@@ -178,10 +210,11 @@ class AmbientSoundService {
   /// Follows the mood. When ambient is playing, cross-fades to the
   /// new loop over 600 ms; when paused/muted, just records the
   /// mood so the next start plays it. No-op when the loop would
-  /// not change.
+  /// not change. v1.2.0: a pill-pause sticks — a mood change
+  /// records the mood but never resumes a user-paused bed.
   Future<void> setMood(Mood mood) async {
     _mood = mood;
-    if (!_started || _muted) return;
+    if (!_started || _muted || _userPaused) return;
     final AudioTrack wanted = ambientTracks[mood]!;
     if (wanted == _current && playing.value) return;
     final int token = ++_fadeToken;
@@ -197,6 +230,96 @@ class AmbientSoundService {
       return;
     }
     await _fadeTo(_volume, token);
+  }
+
+  /// Plays one explicit ambient loop from the Audio Studio's Mood
+  /// Sounds tab (v1.2.0) — a manual override of the mood-following
+  /// bed (e.g. Ocean Dusk, which has no mood). Cross-fades to it
+  /// the same way [setMood] does, but never touches [_mood]: the
+  /// next mood change returns to the mood loop. An explicit pick
+  /// is a play intent, so it clears a pill-pause. No-op while
+  /// muted (the pick is remembered by the coordinator; unmuting
+  /// plays the mood loop).
+  Future<void> playTrack(AudioTrack track) async {
+    _userPaused = false;
+    if (!_started) _started = true;
+    if (_muted) return;
+    if (track == _current && playing.value) return;
+    final int token = ++_fadeToken;
+    await _fadeTo(0.0, token);
+    if (token != _fadeToken) return;
+    await _load(track, autoplay: false);
+    if (token != _fadeToken) return;
+    try {
+      await _player.play();
+      playing.value = true;
+    } catch (_) {
+      playing.value = false;
+      return;
+    }
+    await _fadeTo(_volume, token);
+  }
+
+  /// Explicit pill-pause (v1.2.0): fades the bed out and holds it
+  /// paused until the user taps play again. Mood changes, tab
+  /// changes, unmuting and background-resume all respect it.
+  Future<void> pauseByUser() async {
+    _userPaused = true;
+    await _fadePause();
+  }
+
+  /// Explicit pill-play (v1.2.0): clears the pill-pause and fades
+  /// the bed back in (only when started and not muted).
+  Future<void> resumeByUser() async {
+    _userPaused = false;
+    await resume();
+  }
+
+  /// Fades the bed out and pauses it WITHOUT setting the
+  /// pill-pause flag (v1.2.0): used when Music/Tilawat starts, so
+  /// the two never clash. The coordinator fades it back in with
+  /// [resume] when the music pauses.
+  Future<void> duck() async {
+    if (!playing.value) return;
+    await _fadePause();
+  }
+
+  /// Fades the bed back in when it is allowed to play (v1.2.0):
+  /// started, not muted, not pill-paused, not already playing.
+  /// Used after Music/Tilawat pauses ([duck] counterpart) and by
+  /// [resumeFromBackground].
+  Future<void> resume() async {
+    if (!_started || _muted || _userPaused || playing.value) return;
+    final AudioTrack track =
+        _current ?? (_mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!);
+    if (_current != track) {
+      await _load(track, autoplay: false);
+    }
+    final int token = ++_fadeToken;
+    try {
+      await _player.play();
+      playing.value = true;
+    } catch (_) {
+      playing.value = false;
+      return;
+    }
+    await _fadeTo(_volume, token);
+  }
+
+  /// Shared fade-out + pause used by [pauseByUser], [duck] and
+  /// [pauseForBackground]. Returns without touching [playing]
+  /// when an in-flight fade supersedes it.
+  Future<void> _fadePause() async {
+    if (!playing.value) return;
+    final int token = ++_fadeToken;
+    await _fadeTo(0.0, token);
+    if (token != _fadeToken) return;
+    try {
+      await _player.pause();
+    } catch (_) {
+      // Audio is best-effort; a pause failure just means silence.
+    }
+    playing.value = false;
   }
 
   /// Mutes (fades out + pauses) or unmutes (loads the current
@@ -220,7 +343,7 @@ class AmbientSoundService {
       }
       playing.value = false;
     } else {
-      if (!_started) return;
+      if (!_started || _userPaused) return;
       final AudioTrack track =
           _mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!;
       await _load(track, autoplay: false);
@@ -238,36 +361,14 @@ class AmbientSoundService {
 
   /// Pauses for the app going to the background.
   Future<void> pauseForBackground() async {
-    if (!playing.value) return;
-    final int token = ++_fadeToken;
-    await _fadeTo(0.0, token);
-    if (token != _fadeToken) return;
-    try {
-      await _player.pause();
-    } catch (_) {
-      // Audio is best-effort; a pause failure just means silence.
-    }
-    playing.value = false;
+    await _fadePause();
   }
 
   /// Resumes after the app returns to the foreground — only when
-  /// the service was started and is not muted.
+  /// the service was started, is not muted, and is not held by an
+  /// explicit pill-pause (v1.2.0).
   Future<void> resumeFromBackground() async {
-    if (!_started || _muted || playing.value) return;
-    final AudioTrack track =
-        _mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!;
-    if (_current != track) {
-      await _load(track, autoplay: false);
-    }
-    final int token = ++_fadeToken;
-    try {
-      await _player.play();
-      playing.value = true;
-    } catch (_) {
-      playing.value = false;
-      return;
-    }
-    await _fadeTo(_volume, token);
+    await resume();
   }
 
   /// Plays one thunder clap, synced to a lightning flash
@@ -275,7 +376,7 @@ class AmbientSoundService {
   /// loaded — the rain loop keeps playing. Safe to call
   /// repeatedly: a strike restarts the clap from the top.
   Future<void> playThunder() async {
-    if (_muted || _thunderFailed) return;
+    if (_muted || _userPaused || _thunderFailed) return;
     if (!_thunderLoaded) {
       try {
         await _thunderPlayer.setLoopMode(LoopMode.off);

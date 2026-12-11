@@ -80,6 +80,20 @@ class AudioService {
   AudioTrack? _current;
   bool _started = false;
 
+  /// A track the user picked explicitly from the Audio Studio sheet
+  /// (v1.2.0). While set, mood changes must NOT switch the track:
+  /// the pick stays until the user picks something else or flips
+  /// the Music/Tilawat choice in Settings. Null means the player
+  /// follows the mood under the current choice.
+  AudioTrack? _specificTrack;
+
+  /// The explicitly picked track, if any (v1.2.0).
+  AudioTrack? get specificTrack => _specificTrack;
+
+  /// True when a track is loaded but paused (v1.2.0) — the pill
+  /// can resume it without re-picking.
+  bool get hasLoadedTrack => _started && _current != null;
+
   /// Whether audio is currently playing. Listened to by the AppBar
   /// play/pause button.
   final ValueNotifier<bool> playing = ValueNotifier<bool>(false);
@@ -98,31 +112,61 @@ class AudioService {
   /// Sets the mood the music follows. If audio is already playing,
   /// the track switches (looped); if paused, the new track is loaded
   /// so the next play starts it. No-op when the track would not
-  /// change.
+  /// change. v1.2.0: a track the user picked explicitly from the
+  /// Audio Studio sheet is NEVER switched by a mood change — the
+  /// pick stays until the user picks something else or flips the
+  /// Music/Tilawat choice in Settings.
   Future<void> setMood(Mood mood) async {
     _mood = mood;
-    if (!_started) return;
+    if (!_started || _specificTrack != null) return;
     final AudioTrack wanted = trackFor(mood);
     if (wanted == _current && playing.value) return;
     await _load(wanted, autoplay: playing.value);
   }
 
   /// Switches between Music and Tilawat. Reloads the track for the
-  /// current mood under the new choice.
+  /// current mood under the new choice. v1.2.0: an explicit sheet
+  /// pick is cleared — the Settings choice is authoritative for
+  /// the default, mood-following track.
   Future<void> setChoice(AudioChoice choice) async {
     if (choice == _choice && _started) return;
     _choice = choice;
+    _specificTrack = null;
     if (!_started || _mood == null) return;
     await _load(trackFor(_mood!), autoplay: playing.value);
   }
 
-  /// Starts playback (loads the current mood's track first). Safe to
+  /// Plays one explicit track from the Audio Studio sheet
+  /// (v1.2.0): a Tilawat recitation or a calm instrumental. The
+  /// track becomes the specific track, so mood changes no longer
+  /// switch it. When the same track is already loaded but paused,
+  /// playback resumes in place — the position is kept, which
+  /// matters for a 17-minute Yaseen.
+  Future<void> playTrack(AudioTrack track) async {
+    _started = true;
+    _specificTrack = track;
+    if (_current == track) {
+      if (playing.value) return;
+      await _resumeCurrent();
+      return;
+    }
+    await _load(track, autoplay: true);
+  }
+
+  /// Starts playback (loads the current mood's track first, or
+  /// resumes the explicitly picked track when one is set). Safe to
   /// call repeatedly — a second call while playing is a no-op.
+  /// v1.2.0: when the wanted track is already loaded but paused,
+  /// playback resumes in place instead of reloading from the top.
   Future<void> play() async {
     _started = true;
-    if (_current != null && playing.value) return;
-    final AudioTrack track =
-        _mood != null ? trackFor(_mood!) : musicTracks[Mood.khush]!;
+    final AudioTrack track = _specificTrack ??
+        (_mood != null ? trackFor(_mood!) : musicTracks[Mood.khush]!);
+    if (_current == track) {
+      if (playing.value) return;
+      await _resumeCurrent();
+      return;
+    }
     await _load(track, autoplay: true);
   }
 
@@ -142,6 +186,18 @@ class AudioService {
       await pause();
     } else {
       await play();
+    }
+  }
+
+  /// Resumes the already-loaded track in place (v1.2.0): just_audio
+  /// keeps the position across pause(), so a paused Yaseen resumes
+  /// where it stopped instead of restarting from the top.
+  Future<void> _resumeCurrent() async {
+    try {
+      await _player.play();
+      playing.value = true;
+    } catch (_) {
+      playing.value = false;
     }
   }
 

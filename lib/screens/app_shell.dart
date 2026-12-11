@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/quotes.dart';
 import '../models/mood.dart';
 import '../services/ambient_sound_service.dart';
+import '../services/audio_coordinator.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/cloud_mood_log_service.dart';
@@ -17,6 +18,8 @@ import '../services/weather_api_service.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
+import '../widgets/audio_pill.dart';
+import '../widgets/audio_studio_sheet.dart';
 import '../widgets/city_search_sheet.dart';
 import '../widgets/live_atmosphere_background.dart';
 import '../widgets/share_card.dart';
@@ -155,6 +158,14 @@ class _AppShellState extends State<AppShell>
   /// cross-fade and its own persisted mute state.
   late final AmbientSoundService _ambientService;
 
+  /// The ONE audio coordinator (v1.2.0): owns the interplay
+  /// between the ambient bed and the Music/Tilawat player — strict
+  /// manual-only music, fade-pause/resume of the bed under music,
+  /// pill-pause stickiness, and the lifecycle stop-all /
+  /// ambient-only resume. The shell, pill and sheet all talk to
+  /// this; nobody drives the two players directly anymore.
+  late final AudioCoordinator _coordinator;
+
   /// Venom liquid takeover transition state (v5).
   final GlobalKey _sceneCaptureKey = GlobalKey();
   late final AnimationController _venomController;
@@ -212,9 +223,13 @@ class _AppShellState extends State<AppShell>
         );
     _tempUnit =
         widget.profileService?.temperatureUnit ?? TemperatureUnit.celsius;
-    unawaited(_ambientService.setMood(_selected));
+    _coordinator = AudioCoordinator(
+      ambient: _ambientService,
+      music: _audioService,
+    );
+    unawaited(_coordinator.setMood(_selected));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_ambientService.start());
+      if (mounted) unawaited(_coordinator.start());
     });
     WidgetsBinding.instance.addObserver(this);
     // Onboarding city wins when one was saved; otherwise the
@@ -281,14 +296,17 @@ class _AppShellState extends State<AppShell>
     _venomController.dispose();
     _previousScene?.dispose();
     _previousScene = null;
+    _coordinator.dispose();
     _audioService.dispose();
     _ambientService.dispose();
     super.dispose();
   }
 
-  /// Pauses the ambient bed when the app goes to the background
-  /// and resumes it on return (v4.10). The music player is
-  /// untouched — the user controls it with the play button.
+  /// Lifecycle stop-all (v1.2.0): backgrounding stops ALL audio
+  /// at once — ambient AND Music/Tilawat (the music player was the
+  /// old gap: it kept playing after minimise). Returning restores
+  /// ONLY the ambient (when unmuted and not pill-paused) —
+  /// Music/Tilawat never auto-resumes.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
@@ -296,9 +314,9 @@ class _AppShellState extends State<AppShell>
       case AppLifecycleState.inactive:
       case AppLifecycleState.detached:
       case AppLifecycleState.hidden:
-        unawaited(_ambientService.pauseForBackground());
+        unawaited(_coordinator.pauseAllForBackground());
       case AppLifecycleState.resumed:
-        unawaited(_ambientService.resumeFromBackground());
+        unawaited(_coordinator.resumeAfterBackground());
     }
   }
 
@@ -422,12 +440,12 @@ class _AppShellState extends State<AppShell>
     staleSnapshot?.dispose();
     _venomController.forward(from: 0.0);
 
-    // Follow the mood with music (only switches the track when
-    // audio is already playing; otherwise it loads for next play).
-    await _audioService.setMood(mood);
-    // Follow the mood with the ambient soundscape too (v4.10):
-    // a 600 ms cross-fade to the new loop; a no-op when muted.
-    await _ambientService.setMood(mood);
+    // Follow the mood with audio (v1.2.0 — via the coordinator):
+    // the ambient bed cross-fades to the new loop (a no-op when
+    // muted or pill-paused), and the music switches track only
+    // when it is mood-following (an explicit Audio Studio pick
+    // stays across mood changes).
+    await _coordinator.setMood(mood);
     // Log the pick for today — v1.1: one auto entry per calendar
     // day (id `auto-yyyy-MM-dd`), with the exact timestamp and the
     // live weather snapshot when one is live. A later tap the same
@@ -464,7 +482,7 @@ class _AppShellState extends State<AppShell>
   /// the active tab's loop). The music / Tilawat player is
   /// untouched.
   void _applyAmbientForTab() {
-    unawaited(_ambientService.setMood(
+    unawaited(_coordinator.setTabMood(
         _tab == 1 ? _weatherMood : _selected));
   }
 
@@ -652,7 +670,26 @@ class _AppShellState extends State<AppShell>
   Future<void> _setAudioChoice(AudioChoice choice) async {
     await widget.profileService?.setAudioChoice(choice);
     await _audioService.setChoice(choice);
+    // v1.2.0: the choice flip clears any explicit Audio Studio
+    // pick — the coordinator re-names the pill for the new default.
+    _coordinator.onAudioChoiceChanged();
     if (mounted) setState(() {});
+  }
+
+  /// Opens the Audio Studio sheet (v1.2.0): Mood Sounds | Tilawat |
+  /// Calm Music, with the live "Recommended for Current Mood"
+  /// banner. The sheet listens to the coordinator, so it always
+  /// reflects the true playback state.
+  void _openAudioStudio(MoodTheme theme) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => AudioStudioSheet(
+        coordinator: _coordinator,
+        theme: theme,
+      ),
+    );
   }
 
   /// Flips the ambient-soundscape mute (v4.10) and persists it.
@@ -716,8 +753,6 @@ class _AppShellState extends State<AppShell>
                 backgroundColor: Colors.transparent,
                 elevation: 0,
                 centerTitle: true,
-                leading: _MusicButton(
-                    audioService: _audioService, theme: appBarTheme),
                 title: Text(
                   'Mood Weather',
                   style: AppFonts.jakarta(
@@ -751,6 +786,19 @@ class _AppShellState extends State<AppShell>
                     onPressed: () => setState(() => _tab = 4),
                   ),
                 ],
+                // v1.2.0 — the header audio pill (live equalizer,
+                // track name, play/pause, Sounds & Tilawat button)
+                // sits under the title row on the Home and Weather
+                // tabs only. It replaces the old standalone music
+                // button; the mute toggle + settings icon stay.
+                bottom: (_tab == 0 || _tab == 1)
+                    ? AudioPillBar(
+                        coordinator: _coordinator,
+                        theme: appBarTheme,
+                        onOpenStudio: () =>
+                            _openAudioStudio(appBarTheme),
+                      )
+                    : null,
               ),
               body: IndexedStack(
                 index: _tab,
@@ -917,35 +965,6 @@ class _AmbientMuteButton extends StatelessWidget {
           ),
           tooltip: muted ? 'Unmute ambient sounds' : 'Mute ambient sounds',
           onPressed: onToggle,
-        );
-      },
-    );
-  }
-}
-
-/// Music play/pause button in the app bar. Starts the current mood's
-/// track (or Tilawat) on first tap; toggles after that.
-class _MusicButton extends StatelessWidget {
-  const _MusicButton({required this.audioService, required this.theme});
-
-  final AudioService audioService;
-
-  /// Active mood's theme (v4) — the icon follows the adaptive text.
-  final MoodTheme theme;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: audioService.playing,
-      builder: (context, playing, _) {
-        return IconButton(
-          icon: Icon(
-            playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
-            color: theme.headerTextColor,
-            size: 26,
-          ),
-          tooltip: playing ? 'Pause music' : 'Play music',
-          onPressed: () => audioService.toggle(),
         );
       },
     );
