@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 4.14.4+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.14.0
@@ -38,6 +38,15 @@ dependencies:
   # @meteocons/svg-static fill SVGs in assets/icons/).
   flutter_svg: ^2.5.1
   supabase_flutter: ^2.18.4
+  # App version shown in Settings + About (v1.0.0 — read from
+  # pubspec at runtime, never hardcoded in the UI).
+  package_info_plus: ^8.0.0
+  # Daily mood reminder (v1.0.0): local notifications, scheduled
+  # daily at the time picked in Settings. Timezone support for the
+  # daily schedule; flutter_timezone resolves the device zone.
+  flutter_local_notifications: ^19.0.0
+  timezone: ^0.10.0
+  flutter_timezone: ^4.0.0
 
 dev_dependencies:
   flutter_test:

@@ -127,6 +127,12 @@ class _AppShellState extends State<AppShell>
   /// flow (which itself falls back to Kharian).
   CityResult? _selectedCity;
 
+  /// Live city override for the Weather tab (v1.0.0 — Settings):
+  /// set whenever a city is picked anywhere, so the Weather tab
+  /// reloads for it at once instead of waiting for next launch.
+  final ValueNotifier<CityResult?> _weatherCityOverride =
+      ValueNotifier<CityResult?>(null);
+
   /// 7-day forecast for the current city. Null until loaded; stays
   /// null when the forecast cannot be fetched (the strip hides).
   List<ForecastDay>? _forecast;
@@ -138,6 +144,11 @@ class _AppShellState extends State<AppShell>
   bool _logUnavailable = false;
 
   late final AudioService _audioService;
+
+  /// Temperature unit (v1.0.0 — Settings). Owned by the shell so
+  /// the Weather tab and the Home weather pill convert together
+  /// the moment the Settings toggle moves.
+  TemperatureUnit _tempUnit = TemperatureUnit.celsius;
 
   /// Ambient nature soundscapes (v4.10) — a second player,
   /// separate from the music, following the mood with a 600 ms
@@ -195,7 +206,12 @@ class _AppShellState extends State<AppShell>
     // state persists in the user profile).
     _ambientService = widget.ambientSoundService ??
         AmbientSoundService(
-            muted: widget.profileService?.ambientMuted ?? false);
+          muted: widget.profileService?.ambientMuted ?? false,
+          volume: widget.profileService?.ambientVolume ??
+              AmbientSoundService.targetVolume,
+        );
+    _tempUnit =
+        widget.profileService?.temperatureUnit ?? TemperatureUnit.celsius;
     unawaited(_ambientService.setMood(_selected));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_ambientService.start());
@@ -258,6 +274,7 @@ class _AppShellState extends State<AppShell>
   @override
   void dispose() {
     _authSubscription?.cancel();
+    _weatherCityOverride.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _venomController.removeStatusListener(_handleVenomStatus);
     _venomAnimation.dispose();
@@ -496,6 +513,8 @@ class _AppShellState extends State<AppShell>
       _loadingWeather = true;
       _weatherError = false;
     });
+    // v1.0.0 — the Weather tab follows this pick at once.
+    _weatherCityOverride.value = city;
     try {
       final WeatherSnapshot snapshot = await _weatherService.weatherAt(
         city.latitude,
@@ -641,6 +660,20 @@ class _AppShellState extends State<AppShell>
     await _ambientService.setMuted(muted);
   }
 
+  /// Temperature unit picked in Settings (v1.0.0): persist it and
+  /// rebuild so the Weather tab + Home pill convert together.
+  Future<void> _onTempUnitChanged(TemperatureUnit unit) async {
+    await widget.profileService?.setTemperatureUnit(unit);
+    if (mounted) setState(() => _tempUnit = unit);
+  }
+
+  /// Ambient volume picked in Settings (v1.0.0): persist it and
+  /// apply it to the live ambient player.
+  Future<void> _onAmbientVolumeChanged(double volume) async {
+    await widget.profileService?.setAmbientVolume(volume);
+    await _ambientService.setVolume(volume);
+  }
+
   @override
   Widget build(BuildContext context) {
     final MoodTheme theme = MoodTheme.byMood[_selected]!;
@@ -648,30 +681,31 @@ class _AppShellState extends State<AppShell>
     final String greeting =
         widget.profileService?.greeting() ?? 'Good day';
 
-    // v4.14 — the chrome (background + nav glass + accents)
-    // follows the Weather tab's OWN mood while tab 1 is active,
-    // and the Home mood everywhere else. The AppBar stays
+    // v1.0.0 — the Settings tab (4) is visually independent: it
+    // paints its OWN calm twilight-slate background and never the
+    // mood / weather scene. The chrome (nav + app bar) follows
+    // the deep Thaka Hua theme there, so white text stays crisp
+    // over the dark Settings background. The AppBar stays
     // home-themed: it sits over the home background on every tab
     // except Weather, and on Weather it sits over the weather
     // background — the header text colour works on both because
     // it adapts per scene (dark ink on light scenes, luminous
     // white on dark ones).
-    final MoodTheme chromeTheme =
-        _tab == 1 ? MoodTheme.byMood[_weatherMood]! : theme;
+    final bool settingsTab = _tab == 4;
+    final MoodTheme settingsChrome = MoodTheme.byMood[Mood.thakaHua]!;
+    final MoodTheme chromeTheme = _tab == 1
+        ? MoodTheme.byMood[_weatherMood]!
+        : settingsTab
+            ? settingsChrome
+            : theme;
+    final MoodTheme appBarTheme = settingsTab ? settingsChrome : theme;
 
-    return Stack(
-      children: [
-        RepaintBoundary(
-          key: _sceneCaptureKey,
-          child: LiveAtmosphereBackground(
-            mood: _tab == 1 ? _weatherMood : _selected,
-            theme: chromeTheme,
-            // v4.12 — the thunder clap fires at the exact moment
-            // an Udaas lightning flash starts, so the thunder
-            // lands in perfect sync with the bolt.
-            onLightningStrike: () =>
-                unawaited(_ambientService.playThunder()),
-            child: Scaffold(
+    // The scaffold is built once, then wrapped: the mood/weather
+    // atmosphere everywhere except Settings, a plain dark base
+    // under Settings (the screen paints its own gradient on top,
+    // and its top colour matches this base so the seam is
+    // invisible under the transparent app bar).
+    final Widget scaffold = Scaffold(
               backgroundColor: Colors.transparent,
               extendBody: true,
               appBar: AppBar(
@@ -679,11 +713,11 @@ class _AppShellState extends State<AppShell>
                 elevation: 0,
                 centerTitle: true,
                 leading: _MusicButton(
-                    audioService: _audioService, theme: theme),
+                    audioService: _audioService, theme: appBarTheme),
                 title: Text(
                   'Mood Weather',
                   style: AppFonts.jakarta(
-                    color: theme.headerTextColor,
+                    color: appBarTheme.headerTextColor,
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                     // v4.9 — a subtle drop shadow keeps the header
@@ -703,12 +737,12 @@ class _AppShellState extends State<AppShell>
                 actions: [
                   _AmbientMuteButton(
                     ambientService: _ambientService,
-                    theme: theme,
+                    theme: appBarTheme,
                     onToggle: _toggleAmbientMuted,
                   ),
                   IconButton(
                     icon: Icon(Icons.settings_outlined,
-                        color: theme.headerTextColor),
+                        color: appBarTheme.headerTextColor),
                     tooltip: 'Settings',
                     onPressed: () => setState(() => _tab = 4),
                   ),
@@ -733,6 +767,7 @@ class _AppShellState extends State<AppShell>
                     onReloadWeather: _reloadWeather,
                     onOpenCitySearch: _openCitySearch,
                     onShare: _shareMoodCard,
+                    temperatureUnit: _tempUnit,
                   ),
                   // v4.14 — Weather tab. Its OWN mood mirror lives
                   // in [_weatherMood]; the callback only ever
@@ -747,6 +782,8 @@ class _AppShellState extends State<AppShell>
                   WeatherScreen(
                     apiService: _weatherApiService,
                     profileService: widget.profileService,
+                    temperatureUnit: _tempUnit,
+                    cityOverride: _weatherCityOverride,
                     onWeatherMoodChanged: (Mood mood) {
                       if (mounted) setState(() => _weatherMood = mood);
                       if (_tab == 1) _applyAmbientForTab();
@@ -779,6 +816,12 @@ class _AppShellState extends State<AppShell>
                     authService: widget.authService,
                     onOpenAuth: (AuthMode mode) =>
                         setState(() => _authOverlayMode = mode),
+                    ambientService: _ambientService,
+                    onToggleAmbientMuted: _toggleAmbientMuted,
+                    onAmbientVolumeChanged: _onAmbientVolumeChanged,
+                    temperatureUnit: _tempUnit,
+                    onTempUnitChanged: _onTempUnitChanged,
+                    moodLogService: _logService,
                   ),
                 ],
               ),
@@ -788,8 +831,28 @@ class _AppShellState extends State<AppShell>
                 accent: chromeTheme.accent,
                 theme: chromeTheme,
               ),
-            ),
-          ),
+            );
+
+    return Stack(
+      children: [
+        RepaintBoundary(
+          key: _sceneCaptureKey,
+          child: settingsTab
+              ? Container(
+                  color: const Color(0xFF11131F),
+                  child: scaffold,
+                )
+              : LiveAtmosphereBackground(
+                  mood: _tab == 1 ? _weatherMood : _selected,
+                  theme: chromeTheme,
+                  // v4.12 — the thunder clap fires at the exact
+                  // moment an Udaas lightning flash starts, so
+                  // the thunder lands in perfect sync with the
+                  // bolt.
+                  onLightningStrike: () =>
+                      unawaited(_ambientService.playThunder()),
+                  child: scaffold,
+                ),
         ),
         if (_venomActive)
           Positioned.fill(
