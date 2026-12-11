@@ -54,6 +54,13 @@ import '../models/mood.dart';
 /// rising-ember + wind-gust particle overlay. The Feeling
 /// card uses dark-crimson frosted glass (black 0.45 + 1px
 /// glowing orange-red border).
+/// v4.13.3 — the line painters are DELETED (streak sparks,
+/// wind gusts, flame tongues, hard-edged lava bands all read
+/// as fake straight vertical yellow lines): the scene is now
+/// the artwork + a soft lava heat pulse + drifting smoke
+/// wisps only. The Feeling card fill is deepened to black
+/// 0.55 so the crisp white pill text stays readable over the
+/// bright lava art.
 class MoodTheme {
   /// Ink colours for text on the light pastel backgrounds — dark
   /// charcoal, as in the reference image. These are the light
@@ -372,17 +379,20 @@ class MoodTheme {
       orbGlow: Color(0xFFFF6B5E),
       accent: Color(0xFFFF6B5E),
       // v4.13.1 — no flame PNG and no ember sprite: the fire
-      // is the generated artwork + a lightweight rising-ember
-      // particle overlay (no shader).
+      // is the generated artwork + a soft heat pulse and
+      // drifting smoke (v4.13.3 — the ember / streak / flame
+      // painters are deleted, they read as fake lines).
       ambientOverlay: null,
-      // v4.13.1 — no ember sprite: the embers are a particle
-      // overlay on top of the artwork.
+      // v4.13.1 — no ember sprite: the fire is the artwork +
+      // soft overlays, not sprites.
       ambientSprite: null,
-      cardFill: Color(0x73000000),
+      cardFill: Color(0x8C000000),
       cardBorder: Color(0xCCFF6B4A),
       // v4.13.1 — dark-crimson frosted glass for the weather
-      // pill and the "Feeling: Ghussa" card: black 0.45 fill +
-      // 1px glowing orange-red border.
+      // pill and the "Feeling: Ghussa" card: 1px glowing
+      // orange-red border. v4.13.3 — fill deepened to black
+      // 0.55 so the crisp white (#FFFFFF) pill text stays
+      // readable over the bright lava artwork.
       chipFill: Color(0x59000000),
       chipBorder: Color(0x38FFFFFF),
       textPrimary: MoodTheme.paper,

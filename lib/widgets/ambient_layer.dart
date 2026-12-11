@@ -397,7 +397,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   }
 
   // -- Ghussa: photorealistic ERUPTING VOLCANO artwork
-  // (v4.13.2). --
+  // (v4.13.2, overlays reworked v4.13.3). --
   //
   // The v4.5 GPU volcanic storm shader is DELETED — its flat
   // brown/red sky is gone. The scene is now a generated
@@ -409,21 +409,25 @@ class _AmbientLayerState extends State<AmbientLayer>
   // billowing ash smoke and steam. It breathes with an intense
   // zoom + wind sway (scale 1.03 → 1.09, moveX -8 → +8 over
   // 8 s, infinite reverse), plus a live 55 s volcano cycle:
-  // an additive flowing-lava shimmer along the crater +
-  // rivers, 2–3 soft smoke/steam wisps rising from the lava
-  // streams, and flickering teardrop flame tongues + sharp
-  // streak sparks (BlendMode.plus — NO round circles, the
-  // v4.13.1 bubble embers are deleted) with fast diagonal
-  // wind gusts. Everything sits behind the center red liquid
-  // orb and the UI cards, and the fire glow rises *behind*
-  // the solid frosted-glass bottom nav bar, never over the
-  // icons.
+  // a soft borderless lava heat pulse (warm orange-amber
+  // radial glow, BlendMode.screen, opacity 0.15 → 0.35) over
+  // the crater + lava rivers, and 2–3 soft smoke/steam wisps
+  // rising from the lava streams. v4.13.3 DELETED every
+  // line-drawing painter — the v4.13.2 streak sparks, wind
+  // gusts, flame tongues and hard-edged lava-river bands all
+  // read as fake straight vertical yellow lines over the
+  // realistic art, so they are gone: ZERO straight lines,
+  // zero streaks, zero hard vertical bands anywhere in this
+  // scene. Everything sits behind the center red liquid orb
+  // and the UI cards, and the fire glow rises *behind* the
+  // solid frosted-glass bottom nav bar, never over the icons.
   List<Widget> _ghussaLayers(double t, double w, double h) {
-    // The 55 s volcano cycle drives the lava shimmer and the
-    // rising smoke; the 60 s drift clock drives the flames
-    // and sparks. Both are read inside the drift
-    // AnimatedBuilder, which ticks every frame, so both stay
-    // live without a second AnimatedBuilder.
+    // The 55 s volcano cycle drives the lava heat pulse and
+    // the rising smoke. The 60 s drift clock is unused here
+    // now (v4.13.3 — the flame / spark / gust painters that
+    // used it are deleted). Both values are read inside the
+    // drift AnimatedBuilder, which ticks every frame, so the
+    // 55 s loop stays live without a second AnimatedBuilder.
     final double v = _volcano.value;
     return <Widget>[
       // 1. The generated artwork, full-screen, breathing with
@@ -437,13 +441,14 @@ class _AmbientLayerState extends State<AmbientLayer>
         durationMs: 8000,
         moveX: 8.0,
       ),
-      // 2. Flowing lava shimmer — an additive warm orange-gold
-      // emissive pulse along the crater + lava rivers, with a
-      // bright band flowing downward, so the molten lava
-      // visibly glows and moves.
+      // 2. Soft lava heat pulse — a borderless warm
+      // orange-amber radial glow (BlendMode.screen, opacity
+      // 0.15 → 0.35 on the 55 s loop) over the crater + lava
+      // rivers, so the molten lava visibly breathes and
+      // radiates heat. Soft edges only: no bands, no lines.
       Positioned.fill(
         child: CustomPaint(
-          painter: _LavaShimmerPainter(v: v),
+          painter: _LavaHeatPulsePainter(v: v),
         ),
       ),
       // 3. Rising volcanic steam / smoke (Bhaap / Dhua) — 3
@@ -465,15 +470,6 @@ class _AmbientLayerState extends State<AmbientLayer>
           child: CustomPaint(
             painter: _SmokeWispPainter(v: v),
           ),
-        ),
-      ),
-      // 4. Flickering flame tongues + sharp streak sparks +
-      // fast wind gusts, behind the center red liquid orb and
-      // the UI cards (this whole layer is the background — the
-      // orb and cards sit above it).
-      Positioned.fill(
-        child: CustomPaint(
-          painter: _VolcanoPainter(t: t),
         ),
       ),
     ];
@@ -924,132 +920,6 @@ class _RainPainter extends CustomPainter {
       t != oldDelegate.t;
 }
 
-/// One flickering flame tongue (v4.13.2): an organic
-/// teardrop of fire — wide base, pointed tip, slight
-/// S-curve sway — rising from the lava-lit bottom edge or
-/// the volcano slopes. [speed] is cycles per 60 s clock.
-class _FlameTongue {
-  const _FlameTongue({
-    required this.x,
-    required this.baseY,
-    required this.phase,
-    required this.speed,
-    required this.height,
-    required this.width,
-    required this.alpha,
-  });
-
-  /// Horizontal center, 0..1 of the width.
-  final double x;
-
-  /// Base height, 0..1 of the height (1.0 = bottom edge).
-  final double baseY;
-
-  /// Start offset in the cycle, 0..1.
-  final double phase;
-
-  /// Cycles per 60 s clock.
-  final double speed;
-
-  /// Tongue height in pixels.
-  final double height;
-
-  /// Tongue width in pixels.
-  final double width;
-
-  /// Peak opacity, 0..1.
-  final double alpha;
-}
-
-/// One sharp spark streak (v4.13.2): a thin glowing streak
-/// stretched along its velocity vector, rising fast from
-/// the lava with a slight diagonal drift.
-class _SparkStreak {
-  const _SparkStreak({
-    required this.x,
-    required this.phase,
-    required this.speed,
-    required this.length,
-    required this.alpha,
-    required this.drift,
-  });
-
-  /// Horizontal start, 0..1 of the width.
-  final double x;
-
-  /// Start offset in the cycle, 0..1.
-  final double phase;
-
-  /// Cycles per 60 s clock — a spark at ~14 crosses the
-  /// screen in ~4 s.
-  final double speed;
-
-  /// Streak length in pixels.
-  final double length;
-
-  /// Peak opacity, 0..1.
-  final double alpha;
-
-  /// Horizontal drift in pixels over the rise.
-  final double drift;
-}
-
-/// One fast wind gust (v4.13.1): a long translucent
-/// diagonal streak sweeping rapidly across the screen.
-class _WindGust {
-  const _WindGust({
-    required this.y,
-    required this.phase,
-    required this.speed,
-    required this.length,
-    required this.alpha,
-  });
-
-  /// Vertical position, 0..1 of the height.
-  final double y;
-
-  /// Start offset in the cycle, 0..1.
-  final double phase;
-
-  /// Cycles per 60 s clock — a gust at ~7 crosses the
-  /// screen in ~8 s.
-  final double speed;
-
-  /// Streak length in pixels.
-  final double length;
-
-  /// Streak opacity, 0..1.
-  final double alpha;
-}
-
-/// One lava river for the flowing-lava shimmer (v4.13.2):
-/// a vertical band of additive warm glow running from the
-/// crater down the volcano slopes.
-class _LavaRiver {
-  const _LavaRiver({
-    required this.x,
-    required this.yTop,
-    required this.yBottom,
-    required this.width,
-    required this.phase,
-  });
-
-  /// Horizontal center, 0..1 of the width.
-  final double x;
-
-  /// Top of the river, 0..1 of the height (near the crater).
-  final double yTop;
-
-  /// Bottom of the river, 0..1 of the height.
-  final double yBottom;
-
-  /// River width in pixels.
-  final double width;
-
-  /// Start offset in the 55 s volcano cycle, 0..1.
-  final double phase;
-}
-
 /// One rising smoke/steam wisp (v4.13.2): a soft chain of
 /// mist blobs drifting up from the hot lava streams.
 class _SmokeWisp {
@@ -1069,272 +939,82 @@ class _SmokeWisp {
   final double phase;
 }
 
-/// Flickering flame tongues + sharp streak sparks + fast
-/// wind gusts (v4.13.2) — the only code-drawn fire on the
-/// Ghussa scene. The v4.13.1 round dot/bubble embers are
-/// GONE (they read as fake soap bubbles): flames are now
-/// organic teardrop tongues with a glowing core (#FFF3B0 →
-/// #FF6B00 → #D92600, BlendMode.plus) and the sparks are
-/// thin streaks stretched along their motion. No mountains,
-/// no round circles, no birds. The artwork stays the star
-/// and the UI text stays crisp.
-class _VolcanoPainter extends CustomPainter {
-  _VolcanoPainter({required this.t});
-
-  /// 0..1 of the 60 s drift clock.
-  final double t;
-
-  static final List<_FlameTongue> _flames = _buildFlames();
-  static final List<_SparkStreak> _sparks = _buildSparks();
-  static final List<_WindGust> _gusts = _buildGusts();
-
-  static List<_FlameTongue> _buildFlames() {
-    final math.Random rand = math.Random(4132);
-    // 5 tongues along the bottom edge (the lava streams)
-    // and 5 up the volcano slopes (center band).
-    return List<_FlameTongue>.generate(10, (int i) {
-      return _FlameTongue(
-        x: i < 5
-            ? 0.08 + rand.nextDouble() * 0.84
-            : 0.32 + rand.nextDouble() * 0.36,
-        baseY: i < 5
-            ? 0.94 + rand.nextDouble() * 0.06
-            : 0.55 + rand.nextDouble() * 0.35,
-        phase: rand.nextDouble(),
-        speed: 6.0 + rand.nextDouble() * 6.0,
-        height: 34.0 + rand.nextDouble() * 56.0,
-        width: 9.0 + rand.nextDouble() * 9.0,
-        alpha: 0.5 + rand.nextDouble() * 0.4,
-      );
-    });
-  }
-
-  static List<_SparkStreak> _buildSparks() {
-    final math.Random rand = math.Random(4133);
-    return List<_SparkStreak>.generate(14, (_) {
-      return _SparkStreak(
-        x: 0.05 + rand.nextDouble() * 0.9,
-        phase: rand.nextDouble(),
-        speed: 10.0 + rand.nextDouble() * 8.0,
-        length: 12.0 + rand.nextDouble() * 18.0,
-        alpha: 0.5 + rand.nextDouble() * 0.45,
-        drift: -30.0 + rand.nextDouble() * 60.0,
-      );
-    });
-  }
-
-  static List<_WindGust> _buildGusts() {
-    final math.Random rand = math.Random(4134);
-    return List<_WindGust>.generate(7, (_) {
-      return _WindGust(
-        y: 0.08 + rand.nextDouble() * 0.8,
-        phase: rand.nextDouble(),
-        speed: 5.0 + rand.nextDouble() * 3.0,
-        length: 120.0 + rand.nextDouble() * 110.0,
-        alpha: 0.05 + rand.nextDouble() * 0.07,
-      );
-    });
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Flame tongues: teardrop paths (wide base, pointed
-    // tip, S-curve sway) with a turbulent sinusoidal
-    // flicker — the height breathes 3–5 times per rise.
-    // Outer tongue #FF6B00 over deep #D92600, inner core
-    // #FFF3B0, all additive (BlendMode.plus).
-    for (final _FlameTongue f in _flames) {
-      final double cycle = (t * f.speed + f.phase) % 1.0;
-      // Fade in at birth, fade out at the top.
-      final double life = (cycle / 0.15).clamp(0.0, 1.0) *
-          ((1.0 - cycle) / 0.2).clamp(0.0, 1.0);
-      // Turbulent flicker: two sines beating against each other.
-      final double flicker = 0.72 +
-          0.18 * math.sin((t * f.speed + f.phase) * math.pi * 2 * 3) +
-          0.10 * math.sin((t * f.speed + f.phase) * math.pi * 2 * 5 + 1.3);
-      final double alpha = f.alpha * life * flicker;
-      if (alpha <= 0.02) continue;
-      final double baseY = f.baseY * size.height;
-      // The tongue rises a little as it burns, then fades.
-      final double rise = cycle * 26.0;
-      final double y0 = baseY - rise;
-      final double h = f.height * flicker;
-      final double cx = f.x * size.width;
-      // Tip sways side to side — the S-curve.
-      final double tipX =
-          cx + math.sin((t * f.speed + f.phase) * math.pi * 2 * 2) * 7.0;
-      final double w = f.width;
-      final Path outer = Path()
-        ..moveTo(cx - w / 2, y0)
-        ..quadraticBezierTo(cx - w * 0.62, y0 - h * 0.55, tipX, y0 - h)
-        ..quadraticBezierTo(cx + w * 0.62, y0 - h * 0.55, cx + w / 2, y0)
-        ..quadraticBezierTo(cx, y0 + h * 0.12, cx - w / 2, y0)
-        ..close();
-      canvas.drawPath(
-        outer,
-        Paint()
-          ..color = const Color(0xFFD92600).withValues(alpha: alpha * 0.55)
-          ..blendMode = BlendMode.plus,
-      );
-      final Path inner = Path()
-        ..moveTo(cx - w * 0.26, y0)
-        ..quadraticBezierTo(cx - w * 0.34, y0 - h * 0.5, tipX, y0 - h * 0.82)
-        ..quadraticBezierTo(cx + w * 0.34, y0 - h * 0.5, cx + w * 0.26, y0)
-        ..quadraticBezierTo(cx, y0 + h * 0.08, cx - w * 0.26, y0)
-        ..close();
-      canvas.drawPath(
-        inner,
-        Paint()
-          ..color = const Color(0xFFFFF3B0).withValues(alpha: alpha)
-          ..blendMode = BlendMode.plus,
-      );
-    }
-    // Sharp streak sparks: thin lines stretched along the
-    // rise direction, bright #FFF3B0 core + #FF6B00 halo.
-    for (final _SparkStreak s in _sparks) {
-      final double p = (t * s.speed + s.phase) % 1.0;
-      final double life = (p / 0.1).clamp(0.0, 1.0) *
-          ((1.0 - p) / 0.2).clamp(0.0, 1.0);
-      final double alpha = s.alpha * life;
-      if (alpha <= 0.02) continue;
-      final double y = (1.0 - p) * (size.height + 30) - 15;
-      final double x = s.x * size.width + p * s.drift;
-      // Slight diagonal: the streak leans along its drift.
-      final double dx = s.drift * 0.06;
-      final Offset head = Offset(x, y);
-      final Offset tail = Offset(x - dx, y + s.length);
-      canvas.drawLine(
-        tail,
-        head,
-        Paint()
-          ..color = const Color(0xFFFF6B00).withValues(alpha: alpha * 0.6)
-          ..strokeWidth = 2.4
-          ..strokeCap = StrokeCap.round
-          ..blendMode = BlendMode.plus,
-      );
-      canvas.drawLine(
-        tail,
-        head,
-        Paint()
-          ..color = const Color(0xFFFFF3B0).withValues(alpha: alpha)
-          ..strokeWidth = 1.1
-          ..strokeCap = StrokeCap.round
-          ..blendMode = BlendMode.plus,
-      );
-    }
-    // Fast diagonal wind gusts sweeping across the screen
-    // (unchanged from v4.13.1).
-    for (final _WindGust g in _gusts) {
-      final double p = (t * g.speed + g.phase) % 1.0;
-      final double x = (p * 1.3 - 0.15) * size.width;
-      final double y = g.y * size.height;
-      // Slight diagonal slope: the streak falls a little as
-      // it sweeps, like wind-driven smoke.
-      final double slope = g.length * 0.12;
-      canvas.drawLine(
-        Offset(x, y),
-        Offset(x + g.length, y + slope),
-        Paint()
-          ..color = const Color(0xFFFFD9A0).withValues(alpha: g.alpha)
-          ..strokeWidth = 1.6
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _VolcanoPainter oldDelegate) =>
-      t != oldDelegate.t;
-}
-
-/// Flowing lava shimmer (v4.13.2): an additive warm
-/// orange-gold glow pulsing along the volcano crater and
-/// the lava rivers, with a bright band flowing downward —
-/// so the molten lava visibly glows and moves. Driven by
-/// the 55 s volcano cycle [v]. BlendMode.screen, low
-/// alpha: a shimmer over the artwork, never a wash.
-class _LavaShimmerPainter extends CustomPainter {
-  _LavaShimmerPainter({required this.v});
+/// Soft lava heat pulse (v4.13.3): a borderless warm
+/// orange-amber glow breathing over the crater + lava
+/// rivers, so the molten lava visibly radiates heat. Two
+/// large radial gradients (crater + mid-slope flow) with
+/// BlendMode.screen, opacity pulsing smoothly 0.15 → 0.35
+/// on the 55 s volcano cycle [v]. Soft edges only — no
+/// bands, no lines, no hard shapes: the v4.13.2 hard-edged
+/// lava-river rects are deleted (they read as fake straight
+/// vertical yellow lines over the realistic art).
+class _LavaHeatPulsePainter extends CustomPainter {
+  _LavaHeatPulsePainter({required this.v});
 
   /// 0..1 of the 55 s volcano cycle.
   final double v;
 
-  /// Lava rivers: center x, top y (near the crater),
-  /// bottom y, width, phase — all in 0..1 except width.
-  static const List<_LavaRiver> _rivers = <_LavaRiver>[
-    _LavaRiver(x: 0.47, yTop: 0.30, yBottom: 0.96, width: 22.0, phase: 0.0),
-    _LavaRiver(x: 0.55, yTop: 0.34, yBottom: 0.90, width: 16.0, phase: 0.33),
-    _LavaRiver(x: 0.62, yTop: 0.38, yBottom: 0.82, width: 13.0, phase: 0.66),
-    _LavaRiver(x: 0.40, yTop: 0.42, yBottom: 0.78, width: 11.0, phase: 0.5),
-    _LavaRiver(x: 0.70, yTop: 0.46, yBottom: 0.72, width: 9.0, phase: 0.2),
-  ];
-
   @override
   void paint(Canvas canvas, Size size) {
-    for (final _LavaRiver r in _rivers) {
-      final double top = r.yTop * size.height;
-      final double bottom = r.yBottom * size.height;
-      final double cx = r.x * size.width;
-      // Slow emissive pulse: the whole river breathes.
-      final double pulse =
-          0.55 + 0.45 * math.sin((v + r.phase) * math.pi * 2);
-      final double baseAlpha = 0.10 + 0.10 * pulse;
-      final Rect rect =
-          Rect.fromLTWH(cx - r.width / 2, top, r.width, bottom - top);
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = ui.Gradient.linear(
-            Offset(cx, top),
-            Offset(cx, bottom),
-            <Color>[
-              const Color(0xFFFFC46B).withValues(alpha: baseAlpha * 1.4),
-              const Color(0xFFFF8A3D).withValues(alpha: baseAlpha),
-              const Color(0xFFFF6B00).withValues(alpha: baseAlpha * 0.8),
-            ],
-            <double>[0.0, 0.5, 1.0],
-          )
-          ..blendMode = BlendMode.screen,
-      );
-      // Bright band flowing downward along the river.
-      final double bandP = (v + r.phase) % 1.0;
-      final double bandY = top + (bottom - top) * bandP;
-      final double bandH = (bottom - top) * 0.16;
-      final Rect band = Rect.fromLTWH(
-        cx - r.width * 0.7,
-        bandY - bandH / 2,
-        r.width * 1.4,
-        bandH,
-      );
-      canvas.drawRect(
-        band,
-        Paint()
-          ..shader = ui.Gradient.linear(
-            Offset(cx, band.top),
-            Offset(cx, band.bottom),
-            <Color>[
-              const Color(0xFFFFF3B0).withValues(alpha: 0.0),
-              const Color(0xFFFFF3B0)
-                  .withValues(alpha: 0.30 * pulse + 0.10),
-              const Color(0xFFFFF3B0).withValues(alpha: 0.0),
-            ],
-            <double>[0.0, 0.5, 1.0],
-          )
-          ..blendMode = BlendMode.screen,
-      );
-    }
+    // Smooth breathing pulse: 0.15 at the trough, 0.35 at
+    // the peak, one full breath per 55 s loop.
+    final double pulse = 0.5 + 0.5 * math.sin(v * math.pi * 2);
+    final double alpha = 0.15 + 0.20 * pulse;
+    // Crater glow: the eruption at the center-background
+    // peak, where the lava bursts.
+    _glow(
+      canvas,
+      Offset(size.width * 0.50, size.height * 0.32),
+      size.height * 0.42,
+      const Color(0xFFFF9A3D),
+      alpha,
+    );
+    // Mid-slope flow glow: the lava rivers running down
+    // into the valley, slightly dimmer and a breath behind
+    // the crater.
+    final double flowPulse =
+        0.5 + 0.5 * math.sin((v + 0.18) * math.pi * 2);
+    _glow(
+      canvas,
+      Offset(size.width * 0.52, size.height * 0.62),
+      size.height * 0.36,
+      const Color(0xFFFF8A3D),
+      0.10 + 0.18 * flowPulse,
+    );
+  }
+
+  /// One borderless radial glow, fading to fully
+  /// transparent at its edge.
+  void _glow(
+      Canvas canvas, Offset center, double radius, Color color, double alpha) {
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          center,
+          radius,
+          <Color>[
+            color.withValues(alpha: alpha),
+            color.withValues(alpha: alpha * 0.35),
+            color.withValues(alpha: 0.0),
+          ],
+          <double>[0.0, 0.55, 1.0],
+        )
+        ..blendMode = BlendMode.screen,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _LavaShimmerPainter oldDelegate) =>
+  bool shouldRepaint(covariant _LavaHeatPulsePainter oldDelegate) =>
       v != oldDelegate.v;
 }
 
-/// Rising volcanic steam & smoke (v4.13.2): 3 soft
-/// semi-transparent wisps drifting up from the hot lava
-/// streams at the bottom. Each wisp is a chain of soft
-/// radial-gradient mist blobs (cheap fbm-free mist) that
-/// grows and dissolves as it rises. Driven by the 55 s
+/// Rising volcanic steam & smoke (v4.13.2, brighter + warmer
+/// v4.13.3): 3 soft semi-transparent wisps drifting up from
+/// the hot lava streams at the bottom. Each wisp is a chain
+/// of soft radial-gradient mist blobs (cheap fbm-free mist)
+/// that grows and dissolves as it rises. Driven by the 55 s
 /// volcano cycle [v]; the layer is wrapped in a vertical
 /// ShaderMask fade (see [_ghussaLayers]) so the wisps
 /// dissolve as they climb. No PNGs — the image tool
@@ -1374,11 +1054,15 @@ class _SmokeWispPainter extends CustomPainter {
               Offset(cx, y),
               r,
               <Color>[
-                const Color(0xFFC9C9D4).withValues(alpha: 0.10 * life),
-                const Color(0xFFC9C9D4).withValues(alpha: 0.0),
+                // Warm lava-lit smoke, additive (screen) so
+                // it reads as glowing steam over the dark
+                // valley instead of flat grey dust.
+                const Color(0xFFE6D5C2).withValues(alpha: 0.28 * life),
+                const Color(0xFFE6D5C2).withValues(alpha: 0.0),
               ],
               <double>[0.0, 1.0],
-            ),
+            )
+            ..blendMode = BlendMode.screen,
         );
       }
     }
