@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
@@ -95,7 +98,11 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
                 ),
               ),
               InkWell(
-                onTap: () => Navigator.of(context).pop(),
+                onTap: () {
+                  // v1.5.0 — one light pulse per button press.
+                  unawaited(HapticFeedback.lightImpact());
+                  Navigator.of(context).pop();
+                },
                 customBorder: const CircleBorder(),
                 child: Padding(
                   padding: const EdgeInsets.all(6),
@@ -271,7 +278,11 @@ class _BannerPick extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
+      // v1.5.0 — one light pulse per banner pick tap.
+      onTap: () {
+        unawaited(HapticFeedback.lightImpact());
+        onTap();
+      },
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -358,7 +369,11 @@ class _SegmentedTabs extends StatelessWidget {
           final bool isSelected = index == selected;
           return Expanded(
             child: InkWell(
-              onTap: () => onSelected(index),
+              // v1.5.0 — one light pulse per tab tap.
+              onTap: () {
+                unawaited(HapticFeedback.lightImpact());
+                onSelected(index);
+              },
               borderRadius: BorderRadius.circular(9),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -414,7 +429,11 @@ class _TrackRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: InkWell(
-        onTap: onTap,
+        // v1.5.0 — one light pulse per track-row tap.
+        onTap: () {
+          unawaited(HapticFeedback.lightImpact());
+          onTap();
+        },
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding:

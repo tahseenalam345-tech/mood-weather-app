@@ -3,6 +3,7 @@
 // music:) cannot be initializing formals.
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
@@ -199,7 +200,10 @@ class AudioCoordinator {
   /// - Ambient playing → pill-pause it (sticks until play again).
   /// - Nothing playing → resume the most recently pill-paused
   ///   layer (music keeps its position), else the bed.
+  /// v1.5.0 — one medium haptic pulse per pill tap, here at the
+  /// single entry point, so it fires once no matter the caller.
   Future<void> togglePill() async {
+    unawaited(HapticFeedback.mediumImpact());
     if (_music.playing.value) {
       await _music.pause();
       _lastPausedSource = _lastMusicKind ?? AudioSource.music;
