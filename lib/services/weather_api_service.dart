@@ -572,8 +572,9 @@ class WeatherApiService {
       case 1003:
         return WeatherCondition.partlyCloudy;
       case 1006:
-      case 1009:
         return WeatherCondition.cloudy;
+      case 1009:
+        return WeatherCondition.overcast;
       case 1030:
       case 1135:
       case 1147:

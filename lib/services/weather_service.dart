@@ -13,6 +13,7 @@ enum WeatherCondition {
   clear,
   partlyCloudy,
   cloudy,
+  overcast,
   fog,
   drizzle,
   rain,
@@ -24,7 +25,7 @@ enum WeatherCondition {
   static WeatherCondition fromWmoCode(int code) {
     if (code == 0) return WeatherCondition.clear;
     if (code == 1 || code == 2) return WeatherCondition.partlyCloudy;
-    if (code == 3) return WeatherCondition.cloudy;
+    if (code == 3) return WeatherCondition.overcast;
     if (code == 45 || code == 48) return WeatherCondition.fog;
     if (code >= 51 && code <= 57) return WeatherCondition.drizzle;
     if (code >= 61 && code <= 67) return WeatherCondition.rain;
@@ -43,6 +44,8 @@ enum WeatherCondition {
         return 'Partly cloudy';
       case WeatherCondition.cloudy:
         return 'Cloudy';
+      case WeatherCondition.overcast:
+        return 'Overcast';
       case WeatherCondition.fog:
         return 'Foggy';
       case WeatherCondition.drizzle:
@@ -66,6 +69,8 @@ enum WeatherCondition {
         return Icons.wb_cloudy;
       case WeatherCondition.cloudy:
         return Icons.cloud;
+      case WeatherCondition.overcast:
+        return Icons.cloud_queue;
       case WeatherCondition.fog:
         return Icons.blur_on;
       case WeatherCondition.drizzle:
@@ -81,32 +86,39 @@ enum WeatherCondition {
     }
   }
 
-  /// Premium 3D metallic icon PNG (v4.14.2, assets/images/weather_icons/).
-  /// Clear day -> golden sun, clear night -> silver moon. The wind PNG
-  /// (wind.png) has no WMO condition of its own — it is used for breezy
-  /// conditions / the wind tile, not mapped here.
+  /// Official Meteocons vector icon SVG (v4.14.4, assets/icons/ —
+  /// @meteocons/svg-static "fill" style). Clear day -> glowing sun,
+  /// clear night -> crescent moon; partly cloudy uses the day/night
+  /// variant. No "heavy-rain" file exists in Meteocons, so heavy
+  /// rain maps to rain.svg. The wind SVG (wind.svg) has no WMO
+  /// condition of its own — it is used for breezy conditions /
+  /// the wind tile, not mapped here.
   String iconAsset({required bool isDay}) {
     switch (this) {
       case WeatherCondition.clear:
         return isDay
-            ? 'assets/images/weather_icons/sun.png'
-            : 'assets/images/weather_icons/moon.png';
+            ? 'assets/icons/clear-day.svg'
+            : 'assets/icons/clear-night.svg';
       case WeatherCondition.partlyCloudy:
-        return 'assets/images/weather_icons/partly_cloudy.png';
+        return isDay
+            ? 'assets/icons/partly-cloudy-day.svg'
+            : 'assets/icons/partly-cloudy-night.svg';
       case WeatherCondition.cloudy:
-        return 'assets/images/weather_icons/cloudy.png';
+        return 'assets/icons/cloudy.svg';
+      case WeatherCondition.overcast:
+        return 'assets/icons/overcast.svg';
       case WeatherCondition.fog:
-        return 'assets/images/weather_icons/fog.png';
+        return 'assets/icons/fog.svg';
       case WeatherCondition.drizzle:
-        return 'assets/images/weather_icons/drizzle.png';
+        return 'assets/icons/drizzle.svg';
       case WeatherCondition.rain:
-        return 'assets/images/weather_icons/rain.png';
+        return 'assets/icons/rain.svg';
       case WeatherCondition.heavyRain:
-        return 'assets/images/weather_icons/heavy_rain.png';
+        return 'assets/icons/rain.svg';
       case WeatherCondition.snow:
-        return 'assets/images/weather_icons/snow.png';
+        return 'assets/icons/snow.svg';
       case WeatherCondition.thunderstorm:
-        return 'assets/images/weather_icons/thunderstorm.png';
+        return 'assets/icons/thunderstorms-rain.svg';
     }
   }
 }
