@@ -1,18 +1,50 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:material_ui/material_ui.dart';
+import 'package:screenshot/screenshot.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../models/mood.dart';
 import '../services/mood_log_service.dart';
-import '../services/weekly_report.dart';
+import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
+import '../widgets/glass_card.dart';
 import '../widgets/placeholder_card.dart';
-import '../widgets/weekly_report_card.dart';
+import '../widgets/report_summary_card.dart';
 
-/// Weekly report page (v2) — the full report.
+/// Report page (v1.1 analytics) — deep mood analytics, charts and
+/// mood–weather insights, all computed from the user's REAL logged
+/// entries ([MoodLogService.allRichEntries]).
 ///
-/// The 7-day report on top, then the same breakdown for the last
-/// 30 days, so longer patterns show up too. Empty weeks show the
-/// honest empty state — never zeros dressed up as data.
-class ReportScreen extends StatelessWidget {
+/// * Timeframe switcher (7 days / 30 days / all time) — everything
+///   below recomputes for the selected range.
+/// * Mood distribution donut (custom animated [CustomPainter] —
+///   no chart package, so no new dependency or version risk),
+///   tap a slice or legend row to spotlight that mood.
+/// * Intensity trend line: one point per day = that day's AVERAGE
+///   intensity; entries without an intensity are skipped, never
+///   treated as 0. Trend = first-half vs second-half average.
+/// * Weather vs. mood: buckets Sunny / Rainy / Cloudy-Foggy /
+///   Night (see [_bucketFor]); insight cards only fire when the
+///   numbers support them — otherwise an honest "log a few more
+///   days" state. No percentage is ever shown that was not
+///   computed from the entries in range.
+/// * Top triggers & activity tags: positive moods (Khush +
+///   Pur-Sukoon) vs stressful moods (Ghussa + Pareshan + Udaas);
+///   Thaka Hua is neutral and counted in neither column.
+/// * Time-of-day pattern: Morning 5–11 / Afternoon 11–17 /
+///   Evening 17–21 / Night 21–5.
+/// * Shareable summary card (PNG via the screenshot package) +
+///   CSV export of the entries in range.
+///
+/// Sample entries count in the charts like any other entry —
+/// they are the seed data that makes the charts alive; the Log
+/// page already explains (and removes) them, so there is no
+/// second remove-samples button here.
+class ReportScreen extends StatefulWidget {
   const ReportScreen({
     super.key,
     required this.logService,
@@ -23,6 +55,9 @@ class ReportScreen extends StatelessWidget {
   });
 
   final MoodLogService? logService;
+
+  /// Kept for constructor compatibility with AppShell — the
+  /// analytics read the rich entries from [logService] instead.
   final List<MoodLogDay>? logDays;
   final bool logUnavailable;
 
@@ -34,10 +69,631 @@ class ReportScreen extends StatelessWidget {
   final MoodTheme? theme;
 
   @override
+  State<ReportScreen> createState() => _ReportScreenState();
+}
+
+enum _ReportRange { seven, thirty, all }
+
+extension _ReportRangeLabel on _ReportRange {
+  String get label {
+    switch (this) {
+      case _ReportRange.seven:
+        return '7 Days';
+      case _ReportRange.thirty:
+        return '30 Days';
+      case _ReportRange.all:
+        return 'All Time';
+    }
+  }
+
+  /// "Last 7 days" style label for the share card + file names.
+  String get cardLabel {
+    switch (this) {
+      case _ReportRange.seven:
+        return 'Last 7 days';
+      case _ReportRange.thirty:
+        return 'Last 30 days';
+      case _ReportRange.all:
+        return 'All time';
+    }
+  }
+
+  String get fileTag {
+    switch (this) {
+      case _ReportRange.seven:
+        return '7d';
+      case _ReportRange.thirty:
+        return '30d';
+      case _ReportRange.all:
+        return 'all';
+    }
+  }
+
+  /// Days back from today (inclusive), or null for all time.
+  int? get days {
+    switch (this) {
+      case _ReportRange.seven:
+        return 7;
+      case _ReportRange.thirty:
+        return 30;
+      case _ReportRange.all:
+        return null;
+    }
+  }
+}
+
+/// Weather bucket for the correlation section.
+///
+/// Sunny = clear/partlyCloudy with isDay true; Rainy =
+/// drizzle/rain/heavyRain/thunderstorm; Cloudy-Foggy =
+/// cloudy/overcast/fog/snow; Night = isDay false (any condition).
+/// Night wins over the condition (a clear night is Night, not
+/// Sunny); an entry with no weather snapshot at all belongs to no
+/// bucket and is counted separately.
+enum _WeatherBucket { sunny, rainy, cloudyFoggy, night }
+
+extension _WeatherBucketLabel on _WeatherBucket {
+  String get label {
+    switch (this) {
+      case _WeatherBucket.sunny:
+        return 'Sunny';
+      case _WeatherBucket.rainy:
+        return 'Rainy';
+      case _WeatherBucket.cloudyFoggy:
+        return 'Cloudy · Foggy';
+      case _WeatherBucket.night:
+        return 'Night';
+    }
+  }
+
+  IconData get icon {
+    switch (this) {
+      case _WeatherBucket.sunny:
+        return Icons.wb_sunny;
+      case _WeatherBucket.rainy:
+        return Icons.umbrella;
+      case _WeatherBucket.cloudyFoggy:
+        return Icons.cloud;
+      case _WeatherBucket.night:
+        return Icons.nightlight_round;
+    }
+  }
+
+  /// Bar colour: the mood accent that best matches the bucket.
+  Color get color {
+    switch (this) {
+      case _WeatherBucket.sunny:
+        return MoodTheme.byMood[Mood.khush]!.accent;
+      case _WeatherBucket.rainy:
+        return MoodTheme.byMood[Mood.udaas]!.accent;
+      case _WeatherBucket.cloudyFoggy:
+        return MoodTheme.byMood[Mood.pareshan]!.accent;
+      case _WeatherBucket.night:
+        return MoodTheme.byMood[Mood.thakaHua]!.accent;
+    }
+  }
+}
+
+_WeatherBucket? _bucketFor(MoodLogEntry entry) {
+  final WeatherCondition? cond = entry.weatherCondition;
+  if (cond == null) return null;
+  if (entry.isDay == false) return _WeatherBucket.night;
+  switch (cond) {
+    case WeatherCondition.clear:
+    case WeatherCondition.partlyCloudy:
+      return _WeatherBucket.sunny;
+    case WeatherCondition.drizzle:
+    case WeatherCondition.rain:
+    case WeatherCondition.heavyRain:
+    case WeatherCondition.thunderstorm:
+      return _WeatherBucket.rainy;
+    case WeatherCondition.cloudy:
+    case WeatherCondition.overcast:
+    case WeatherCondition.fog:
+    case WeatherCondition.snow:
+      return _WeatherBucket.cloudyFoggy;
+  }
+}
+
+/// Time-of-day slot from an entry's hour (local time).
+enum _TimeSlot { morning, afternoon, evening, night }
+
+extension _TimeSlotLabel on _TimeSlot {
+  String get label {
+    switch (this) {
+      case _TimeSlot.morning:
+        return 'Morning';
+      case _TimeSlot.afternoon:
+        return 'Afternoon';
+      case _TimeSlot.evening:
+        return 'Evening';
+      case _TimeSlot.night:
+        return 'Night';
+    }
+  }
+
+  String get hours {
+    switch (this) {
+      case _TimeSlot.morning:
+        return '5 – 11 AM';
+      case _TimeSlot.afternoon:
+        return '11 AM – 5 PM';
+      case _TimeSlot.evening:
+        return '5 – 9 PM';
+      case _TimeSlot.night:
+        return '9 PM – 5 AM';
+    }
+  }
+}
+
+_TimeSlot _slotFor(DateTime timestamp) {
+  final int h = timestamp.hour;
+  if (h >= 5 && h < 11) return _TimeSlot.morning;
+  if (h >= 11 && h < 17) return _TimeSlot.afternoon;
+  if (h >= 17 && h < 21) return _TimeSlot.evening;
+  return _TimeSlot.night;
+}
+
+bool _isPositive(Mood mood) =>
+    mood == Mood.khush || mood == Mood.purSukoon;
+
+bool _isStressful(Mood mood) =>
+    mood == Mood.ghussa ||
+    mood == Mood.pareshan ||
+    mood == Mood.udaas;
+
+/// One day's average intensity, for the trend line.
+class _DayPoint {
+  const _DayPoint({required this.day, required this.average});
+
+  final DateTime day;
+  final double average;
+}
+
+/// All analytics for the selected range, computed once per build
+/// from the entries in range — nothing here is hardcoded.
+class _ReportData {
+  _ReportData({
+    required this.entries,
+    required this.counts,
+    required this.total,
+    required this.dominant,
+    required this.averageIntensity,
+    required this.intensityPoints,
+    required this.trend,
+    required this.buckets,
+    required this.noWeatherCount,
+    required this.insights,
+    required this.tagPositive,
+    required this.tagStressful,
+    required this.tagNeutralCount,
+    required this.slots,
+    required this.bestSlotLine,
+    required this.topMoods,
+  });
+
+  final List<MoodLogEntry> entries;
+  final Map<Mood, int> counts;
+  final int total;
+
+  /// Most-logged mood in range, or null when there are no entries.
+  final Mood? dominant;
+
+  /// Mean intensity over entries that have one, or null.
+  final double? averageIntensity;
+
+  /// Per-day average intensities, oldest first (days with no
+  /// intensity data have no point — they are skipped, never 0).
+  final List<_DayPoint> intensityPoints;
+
+  /// 'Rising' / 'Falling' / 'Stable', or null when fewer than
+  /// 4 daily points exist to compare halves.
+  final String? trend;
+
+  final Map<_WeatherBucket, List<MoodLogEntry>> buckets;
+
+  /// Entries in range with no weather snapshot at all.
+  final int noWeatherCount;
+
+  /// Insight lines that passed their data gates (0–3). Empty
+  /// means the honest unlock state is shown instead.
+  final List<String> insights;
+
+  /// Tag → count, split by the mood side the entry was logged
+  /// with. Thaka Hua (neutral) tags are in neither map.
+  final Map<String, int> tagPositive;
+  final Map<String, int> tagStressful;
+
+  /// Tagged entries whose mood is Thaka Hua (neutral) — counted
+  /// in neither column, stated in the section note.
+  final int tagNeutralCount;
+
+  final Map<_TimeSlot, List<MoodLogEntry>> slots;
+
+  /// "You feel best … / toughest …" line, or null when the slots
+  /// are too thin (fewer than 3 entries in the compared slots).
+  final String? bestSlotLine;
+
+  /// Top moods by count, most first (max 3), for the share card.
+  final List<ReportTopMood> topMoods;
+}
+
+String _pct(double share) {
+  final double value = share * 100;
+  return value % 1 == 0
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(1);
+}
+
+double _mean(List<double> values) =>
+    values.reduce((a, b) => a + b) / values.length;
+
+double? _avgIntensityOf(List<MoodLogEntry> entries) {
+  final List<double> values = entries
+      .where((e) => e.intensity != null)
+      .map((e) => e.intensity!.toDouble())
+      .toList();
+  if (values.isEmpty) return null;
+  return _mean(values);
+}
+
+/// The most common mood in [entries] (ties: the most recent
+/// entry's mood wins), or null when empty.
+Mood? _dominantOf(List<MoodLogEntry> entries) {
+  if (entries.isEmpty) return null;
+  final Map<Mood, int> counts = <Mood, int>{};
+  for (final MoodLogEntry e in entries) {
+    counts[e.mood] = (counts[e.mood] ?? 0) + 1;
+  }
+  int bestCount = -1;
+  Mood? best;
+  for (final MoodLogEntry e in entries) {
+    // Entries arrive newest-first, so the first entry to reach a
+    // strictly higher count is the most recent of the tied moods.
+    final int c = counts[e.mood]!;
+    if (c > bestCount) {
+      bestCount = c;
+      best = e.mood;
+    }
+  }
+  return best;
+}
+
+/// Computes every number on the page from [entries] (already
+/// filtered to the selected range, newest first).
+_ReportData _compute(List<MoodLogEntry> entries) {
+  final int total = entries.length;
+  final Map<Mood, int> counts = <Mood, int>{
+    for (final Mood m in Mood.values) m: 0,
+  };
+  for (final MoodLogEntry e in entries) {
+    counts[e.mood] = counts[e.mood]! + 1;
+  }
+  final Mood? dominant = _dominantOf(entries);
+  final double? averageIntensity = _avgIntensityOf(entries);
+
+  // --- Intensity trend: per-day average, oldest first. ---
+  final Map<String, List<double>> byDay = <String, List<double>>{};
+  final Map<String, DateTime> dayOf = <String, DateTime>{};
+  for (final MoodLogEntry e in entries) {
+    if (e.intensity == null) continue;
+    final String key = MoodLogService.dateKey(e.timestamp);
+    byDay.putIfAbsent(key, () => <double>[]).add(e.intensity!.toDouble());
+    dayOf[key] = MoodLogService.dayOf(e.timestamp);
+  }
+  final List<_DayPoint> points = byDay.keys
+      .map((key) => _DayPoint(day: dayOf[key]!, average: _mean(byDay[key]!)))
+      .toList()
+    ..sort((a, b) => a.day.compareTo(b.day));
+  String? trend;
+  if (points.length >= 4) {
+    final int half = points.length ~/ 2;
+    final double first = _mean(
+        points.sublist(0, half).map((p) => p.average).toList());
+    final double second = _mean(
+        points.sublist(half).map((p) => p.average).toList());
+    final double diff = second - first;
+    trend = diff >= 0.5
+        ? 'Rising'
+        : diff <= -0.5
+            ? 'Falling'
+            : 'Stable';
+  }
+
+  // --- Weather buckets. ---
+  final Map<_WeatherBucket, List<MoodLogEntry>> buckets =
+      <_WeatherBucket, List<MoodLogEntry>>{
+    for (final _WeatherBucket b in _WeatherBucket.values)
+      b: <MoodLogEntry>[],
+  };
+  int noWeatherCount = 0;
+  for (final MoodLogEntry e in entries) {
+    final _WeatherBucket? bucket = _bucketFor(e);
+    if (bucket == null) {
+      noWeatherCount++;
+    } else {
+      buckets[bucket]!.add(e);
+    }
+  }
+
+  // --- Smart insights (each gated on real numbers). ---
+  final List<String> insights = <String>[];
+  // 1. Pleasant evenings: Pur-Sukoon lift at 15–22°C, 5–9 PM.
+  final List<MoodLogEntry> pleasantEvenings = entries.where((e) {
+    final double? temp = e.temperatureC;
+    if (temp == null) return false;
+    final int hour = e.timestamp.hour;
+    return temp >= 15 && temp <= 22 && hour >= 17 && hour < 21;
+  }).toList();
+  final double overallCalmShare =
+      total > 0 ? counts[Mood.purSukoon]! / total : 0;
+  if (pleasantEvenings.length >= 5 &&
+      total >= 10 &&
+      overallCalmShare > 0) {
+    final int calmHere = pleasantEvenings
+        .where((e) => e.mood == Mood.purSukoon)
+        .length;
+    final double groupShare = calmHere / pleasantEvenings.length;
+    if (groupShare > overallCalmShare) {
+      final double lift =
+          (groupShare - overallCalmShare) / overallCalmShare * 100;
+      if (lift >= 10) {
+        insights.add(
+          'You feel Pur-Sukoon ${lift.round()}% more often on '
+          'pleasant evenings (15–22°C) — $calmHere of '
+          '${pleasantEvenings.length} evening entries, vs '
+          '${_pct(overallCalmShare)}% overall.',
+        );
+      }
+    }
+  }
+  // 2. Rainy days: dominant mood, when the bucket is big enough.
+  final List<MoodLogEntry> rainy = buckets[_WeatherBucket.rainy]!;
+  if (rainy.length >= 5) {
+    final Mood? rainyDominant = _dominantOf(rainy);
+    if (rainyDominant != null) {
+      final int n =
+          rainy.where((e) => e.mood == rainyDominant).length;
+      final double share = n / rainy.length;
+      if (share >= 0.4) {
+        insights.add(
+          'On rainy days you most often feel '
+          '${rainyDominant.labelRoman} — $n of ${rainy.length} '
+          'rainy entries (${_pct(share)}%).',
+        );
+      }
+    }
+  }
+  // 3. Sunny days: positive-mood share.
+  final List<MoodLogEntry> sunny = buckets[_WeatherBucket.sunny]!;
+  if (sunny.length >= 5) {
+    final int positive =
+        sunny.where((e) => _isPositive(e.mood)).length;
+    final double share = positive / sunny.length;
+    if (share >= 0.6) {
+      insights.add(
+        'On sunny days you feel Khush or Pur-Sukoon '
+        '${_pct(share)}% of the time '
+        '($positive of ${sunny.length}).',
+      );
+    }
+  }
+  // 4. Brightest time slot (from the time-of-day breakdown).
+  final Map<_TimeSlot, List<MoodLogEntry>> slots =
+      <_TimeSlot, List<MoodLogEntry>>{
+    for (final _TimeSlot s in _TimeSlot.values) s: <MoodLogEntry>[],
+  };
+  for (final MoodLogEntry e in entries) {
+    slots[_slotFor(e.timestamp)]!.add(e);
+  }
+  _TimeSlot? bestSlot;
+  double bestPositiveShare = 0;
+  for (final _TimeSlot s in _TimeSlot.values) {
+    final List<MoodLogEntry> slot = slots[s]!;
+    if (slot.length < 5) continue;
+    final double share =
+        slot.where((e) => _isPositive(e.mood)).length / slot.length;
+    if (share >= 0.6 && share > bestPositiveShare) {
+      bestPositiveShare = share;
+      bestSlot = s;
+    }
+  }
+  if (bestSlot != null && insights.length < 3) {
+    insights.add(
+      'Your ${bestSlot.label.toLowerCase()} is your brightest '
+      'time — ${_pct(bestPositiveShare)}% of '
+      '${bestSlot.label.toLowerCase()} entries are Khush or '
+      'Pur-Sukoon.',
+    );
+  }
+
+  // --- Tags: positive vs stressful sides. ---
+  final Map<String, int> tagPositive = <String, int>{};
+  final Map<String, int> tagStressful = <String, int>{};
+  int tagNeutralCount = 0;
+  for (final MoodLogEntry e in entries) {
+    if (e.tags.isEmpty) continue;
+    if (_isPositive(e.mood)) {
+      for (final String t in e.tags) {
+        tagPositive[t] = (tagPositive[t] ?? 0) + 1;
+      }
+    } else if (_isStressful(e.mood)) {
+      for (final String t in e.tags) {
+        tagStressful[t] = (tagStressful[t] ?? 0) + 1;
+      }
+    } else {
+      tagNeutralCount++;
+    }
+  }
+
+  // --- Time-of-day best vs toughest line. ---
+  String? bestSlotLine;
+  _TimeSlot? best;
+  _TimeSlot? toughest;
+  double bestShare = -1;
+  double toughestShare = -1;
+  double bestAvg = 0;
+  double toughestAvg = 0;
+  for (final _TimeSlot s in _TimeSlot.values) {
+    final List<MoodLogEntry> slot = slots[s]!;
+    if (slot.length < 3) continue;
+    final double posShare =
+        slot.where((e) => _isPositive(e.mood)).length / slot.length;
+    final double stressShare =
+        slot.where((e) => _isStressful(e.mood)).length / slot.length;
+    final double avg = _avgIntensityOf(slot) ?? 0;
+    if (posShare > bestShare ||
+        (posShare == bestShare && avg > bestAvg)) {
+      bestShare = posShare;
+      bestAvg = avg;
+      best = s;
+    }
+    if (stressShare > toughestShare ||
+        (stressShare == toughestShare && avg < toughestAvg)) {
+      toughestShare = stressShare;
+      toughestAvg = avg;
+      toughest = s;
+    }
+  }
+  if (best != null && toughest != null) {
+    final String bestPart =
+        'You feel best in the ${best.label.toLowerCase()} — '
+        '${_pct(bestShare)}% positive moods.';
+    if (toughest != best && toughestShare > 0) {
+      bestSlotLine = '$bestPart Your ${toughest.label.toLowerCase()} '
+          'is the toughest slot — ${_pct(toughestShare)}% stressful moods.';
+    } else {
+      bestSlotLine = bestPart;
+    }
+  }
+
+  // --- Top moods for the share card. ---
+  final List<Mood> ranked = Mood.values.toList()
+    ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+  final List<ReportTopMood> topMoods = ranked
+      .where((m) => counts[m]! > 0)
+      .take(3)
+      .map((m) => ReportTopMood(
+            mood: m,
+            count: counts[m]!,
+            share: total > 0 ? counts[m]! / total : 0,
+          ))
+      .toList();
+
+  return _ReportData(
+    entries: entries,
+    counts: counts,
+    total: total,
+    dominant: dominant,
+    averageIntensity: averageIntensity,
+    intensityPoints: points,
+    trend: trend,
+    buckets: buckets,
+    noWeatherCount: noWeatherCount,
+    insights: insights,
+    tagPositive: tagPositive,
+    tagStressful: tagStressful,
+    tagNeutralCount: tagNeutralCount,
+    slots: slots,
+    bestSlotLine: bestSlotLine,
+    topMoods: topMoods,
+  );
+}
+
+/// One donut arc, for painting + tap hit-testing.
+class _DonutArc {
+  const _DonutArc({
+    required this.mood,
+    required this.start,
+    required this.sweep,
+  });
+
+  final Mood mood;
+  final double start;
+  final double sweep;
+}
+
+class _ReportScreenState extends State<ReportScreen>
+    with SingleTickerProviderStateMixin {
+  _ReportRange _range = _ReportRange.seven;
+  Mood? _selectedMood;
+  late final AnimationController _anim;
+  bool _sharing = false;
+  bool _exporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+    _anim.forward();
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  void _setRange(_ReportRange range) {
+    if (range == _range) return;
+    setState(() {
+      _range = range;
+      _selectedMood = null;
+    });
+    _anim.forward(from: 0);
+  }
+
+  /// Entries in the selected range, newest first.
+  List<MoodLogEntry> _entriesInRange() {
+    final MoodLogService? service = widget.logService;
+    if (service == null) return <MoodLogEntry>[];
+    final List<MoodLogEntry> all = service.allRichEntries();
+    final int? days = _range.days;
+    if (days == null) return all;
+    final DateTime start = MoodLogService.dayOf(DateTime.now())
+        .subtract(Duration(days: days - 1));
+    return all
+        .where((e) => !e.timestamp.isBefore(start))
+        .toList();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final List<MoodLogDay>? last30 = logService?.lastDays(30);
-    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
-    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
+    final Color ink = widget.theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkSoft =
+        widget.theme?.textSecondary ?? MoodTheme.inkSoft;
+    final Color inkFaint = widget.theme?.textFaint ?? MoodTheme.inkFaint;
+
+    if (widget.logService == null) {
+      return SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(ink, inkSoft, null),
+              const SizedBox(height: 18),
+              PlaceholderCard(
+                icon: Icons.bar_chart_outlined,
+                title: 'MOOD REPORT',
+                message: widget.logUnavailable
+                    ? 'The report needs the mood log, which could not be '
+                        'opened on this device.'
+                    : 'Opening your mood log…',
+                theme: widget.theme,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final List<MoodLogEntry> entries = _entriesInRange();
+    final _ReportData data = _compute(entries);
 
     return SafeArea(
       top: false,
@@ -46,64 +702,1206 @@ class ReportScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Weekly Report',
-              textAlign: TextAlign.center,
-              style: AppFonts.jakarta(
-                color: ink,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'How your week felt — as shares of the days you logged.',
-              textAlign: TextAlign.center,
-              style: AppFonts.jakarta(
-                color: inkSoft,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 18),
-            _weekCard(),
+            _header(ink, inkSoft, data),
             const SizedBox(height: 16),
-            if (last30 != null)
-              WeeklyReportCard(
-                report: WeeklyReport(last30),
-                title: 'LAST 30 DAYS',
-                accent: accent,
-                theme: theme,
+            _rangeSwitcher(ink, inkSoft),
+            const SizedBox(height: 18),
+            if (data.total == 0) ...[
+              PlaceholderCard(
+                icon: Icons.bar_chart_outlined,
+                title: 'NO ENTRIES IN THIS RANGE',
+                message:
+                    'No entries in this range yet — log a mood on Home '
+                    'or with + on the Log page.',
+                theme: widget.theme,
               ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
+            ] else ...[
+              _statRow(data, ink, inkSoft),
+              const SizedBox(height: 16),
+              _donutCard(data, ink, inkSoft, inkFaint),
+              const SizedBox(height: 16),
+              _trendCard(data, ink, inkSoft, inkFaint),
+              const SizedBox(height: 16),
+              _weatherCard(data, ink, inkSoft, inkFaint),
+              const SizedBox(height: 16),
+              _tagsCard(data, ink, inkSoft, inkFaint),
+              const SizedBox(height: 16),
+              _timeOfDayCard(data, ink, inkSoft, inkFaint),
+              const SizedBox(height: 16),
+              _shareCard(data, ink, inkSoft),
+              const SizedBox(height: 24),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _weekCard() {
-    if (logDays != null) {
-      return WeeklyReportCard(
-        report: WeeklyReport(logDays!),
-        accent: accent,
-        theme: theme,
-      );
-    }
-    if (logUnavailable) {
-      return PlaceholderCard(
-        icon: Icons.bar_chart_outlined,
-        title: 'WEEKLY REPORT',
-        message:
-            'The weekly report needs the mood log, which could not be '
-            'opened on this device.',
-        theme: theme,
-      );
-    }
-    return PlaceholderCard(
-      icon: Icons.bar_chart_outlined,
-      title: 'WEEKLY REPORT',
-      message: 'Opening your mood log…',
-      theme: theme,
+  Widget _header(Color ink, Color inkSoft, _ReportData? data) {
+    return Column(
+      children: [
+        Text(
+          'Mood Report',
+          textAlign: TextAlign.center,
+          style: AppFonts.jakarta(
+            color: ink,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          data == null
+              ? 'Your moods, turned into patterns.'
+              : '${data.total} ${data.total == 1 ? 'entry' : 'entries'} · '
+                  '${_range.cardLabel}',
+          textAlign: TextAlign.center,
+          style: AppFonts.jakarta(
+            color: inkSoft,
+            fontSize: 13,
+          ),
+        ),
+      ],
     );
   }
+
+  Widget _rangeSwitcher(Color ink, Color inkSoft) {
+    final Color fill =
+        widget.theme?.cardFill ?? Colors.white.withValues(alpha: 0.28);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: _ReportRange.values.map((range) {
+          final bool selected = range == _range;
+          return Expanded(
+            child: GestureDetector(
+              onTap: () => _setRange(range),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? widget.accent
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  range.label,
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(
+                    color: selected ? Colors.white : inkSoft,
+                    fontSize: 13,
+                    fontWeight:
+                        selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title, Color ink, [String? sub]) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: AppFonts.jakarta(
+            color: ink,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.2,
+          ),
+        ),
+        if (sub != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            sub,
+            style: AppFonts.jakarta(
+              color: widget.theme?.textSecondary ?? MoodTheme.inkSoft,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _statRow(_ReportData data, Color ink, Color inkSoft) {
+    final int streak = widget.logService!.currentStreak();
+    return Row(
+      children: [
+        _statChip('${data.total}', 'entries', ink, inkSoft),
+        const SizedBox(width: 10),
+        _statChip('$streak', 'day streak', ink, inkSoft),
+        const SizedBox(width: 10),
+        _statChip(
+          data.averageIntensity == null
+              ? '—'
+              : data.averageIntensity!.toStringAsFixed(1),
+          'avg intensity',
+          ink,
+          inkSoft,
+        ),
+      ],
+    );
+  }
+
+  Widget _statChip(String value, String label, Color ink, Color inkSoft) {
+    return Expanded(
+      child: GlassCard(
+        accent: widget.accent,
+        theme: widget.theme,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+        child: Column(
+          children: [
+            Text(
+              value,
+              style: AppFonts.jakarta(
+                color: ink,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: AppFonts.jakarta(
+                color: inkSoft,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ----- Mood distribution donut -----
+
+  List<_DonutArc> _donutArcs(_ReportData data) {
+    final List<_DonutArc> arcs = <_DonutArc>[];
+    double start = -math.pi / 2;
+    for (final Mood mood in Mood.values) {
+      final int count = data.counts[mood]!;
+      if (count == 0 || data.total == 0) continue;
+      final double sweep = count / data.total * math.pi * 2;
+      // A hairline gap between slices (never a full gap — a 1-entry
+      // slice in a small total still needs to read as a slice).
+      final double gap = sweep > 0.12 ? 0.03 : 0.0;
+      arcs.add(_DonutArc(
+        mood: mood,
+        start: start + gap / 2,
+        sweep: sweep - gap,
+      ));
+      start += sweep;
+    }
+    return arcs;
+  }
+
+  Widget _donutCard(
+      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+    final List<_DonutArc> arcs = _donutArcs(data);
+    final Mood? spotlight = _selectedMood ?? data.dominant;
+    final int spotlightCount =
+        spotlight == null ? 0 : data.counts[spotlight]!;
+    final double spotlightShare =
+        data.total > 0 ? spotlightCount / data.total : 0;
+
+    return GlassCard(
+      accent: widget.accent,
+      theme: widget.theme,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle('MOOD DISTRIBUTION', ink,
+              'Share of the ${data.total} entries in this range. Tap a slice or a row to spotlight a mood.'),
+          const SizedBox(height: 16),
+          Center(
+            child: SizedBox(
+              width: 220,
+              height: 220,
+              child: GestureDetector(
+                onTapUp: (details) {
+                  final Offset local = details.localPosition;
+                  final Offset center = const Offset(110, 110);
+                  final Offset d = local - center;
+                  final double radius = d.distance;
+                  // Only the ring itself is tappable (not the hole).
+                  if (radius < 60 || radius > 112) return;
+                  double angle =
+                      (math.atan2(d.dy, d.dx) + math.pi / 2) %
+                          (math.pi * 2);
+                  for (final _DonutArc arc in arcs) {
+                    final double end = arc.start + arc.sweep;
+                    // Arcs are stored from -pi/2; normalise to 0..2pi.
+                    final double s =
+                        (arc.start + math.pi / 2) % (math.pi * 2);
+                    final double e =
+                        (end + math.pi / 2) % (math.pi * 2);
+                    final bool inside = s <= e
+                        ? angle >= s && angle <= e
+                        : angle >= s || angle <= e;
+                    if (inside) {
+                      setState(() {
+                        _selectedMood = _selectedMood == arc.mood
+                            ? null
+                            : arc.mood;
+                      });
+                      return;
+                    }
+                  }
+                },
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    AnimatedBuilder(
+                      animation: _anim,
+                      builder: (context, _) => CustomPaint(
+                        size: const Size(220, 220),
+                        painter: _DonutPainter(
+                          arcs: arcs,
+                          progress: _anim.value,
+                          selected: _selectedMood,
+                        ),
+                      ),
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          spotlight == null
+                              ? '—'
+                              : spotlight.labelRoman,
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          spotlight == null
+                              ? 'No entries'
+                              : '${_pct(spotlightShare)}% · $spotlightCount '
+                                  '${spotlightCount == 1 ? 'entry' : 'entries'}',
+                          style: AppFonts.jakarta(
+                            color: inkSoft,
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _selectedMood == null
+                              ? 'DOMINANT MOOD'
+                              : 'TAP AGAIN TO CLEAR',
+                          style: AppFonts.jakarta(
+                            color: inkFaint,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          ...Mood.values.map((mood) {
+            final int count = data.counts[mood]!;
+            final double share =
+                data.total > 0 ? count / data.total : 0;
+            final Color color = MoodTheme.byMood[mood]!.accent;
+            final bool selected = _selectedMood == mood;
+            final bool dimmed =
+                _selectedMood != null && !selected;
+            return GestureDetector(
+              onTap: count == 0
+                  ? null
+                  : () => setState(() {
+                        _selectedMood =
+                            selected ? null : mood;
+                      }),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: count == 0
+                            ? color.withValues(alpha: 0.25)
+                            : color.withValues(
+                                alpha: dimmed ? 0.4 : 1.0),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        mood.labelRoman,
+                        style: AppFonts.jakarta(
+                          color: ink.withValues(
+                              alpha: dimmed ? 0.45 : 1.0),
+                          fontSize: 14,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '$count',
+                      style: AppFonts.jakarta(
+                        color: inkSoft,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        '${_pct(share)}%',
+                        textAlign: TextAlign.right,
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  // ----- Intensity trend line -----
+
+  Widget _trendCard(
+      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+    final List<_DayPoint> points = data.intensityPoints;
+    final String note;
+    if (points.isEmpty) {
+      note = 'No intensity logged in this range yet — add an '
+          'intensity when you log a mood and the trend appears here.';
+    } else if (data.trend == null) {
+      note = 'Average intensity '
+          '${data.averageIntensity!.toStringAsFixed(1)} / 10 across '
+          '${points.length} ${points.length == 1 ? 'day' : 'days'} '
+          'with intensity data. Log a few more days to see the trend direction.';
+    } else {
+      note = 'Average intensity '
+          '${data.averageIntensity!.toStringAsFixed(1)} / 10 — trend '
+          '${data.trend!.toLowerCase()} (second half of the range vs '
+          'the first half).';
+    }
+
+    return GlassCard(
+      accent: widget.accent,
+      theme: widget.theme,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle('INTENSITY TREND', ink,
+              'One point per day = that day’s average intensity (1–10). Days without an intensity are skipped, never counted as 0.'),
+          const SizedBox(height: 16),
+          if (points.isEmpty)
+            Text(
+              'No intensity data in this range yet.',
+              style: AppFonts.jakarta(color: inkSoft, fontSize: 13),
+            )
+          else ...[
+            SizedBox(
+              height: 150,
+              width: double.infinity,
+              child: AnimatedBuilder(
+                animation: _anim,
+                builder: (context, _) => CustomPaint(
+                  painter: _TrendLinePainter(
+                    points: points,
+                    progress: _anim.value,
+                    lineColor: widget.accent,
+                    labelColor: inkFaint,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  _shortDate(points.first.day),
+                  style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                ),
+                if (points.length > 2)
+                  Text(
+                    _shortDate(points[points.length ~/ 2].day),
+                    style:
+                        AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                  ),
+                Text(
+                  _shortDate(points.last.day),
+                  style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          Text(
+            note,
+            style: AppFonts.jakarta(
+              color: inkSoft,
+              fontSize: 13,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _shortDate(DateTime day) =>
+      '${day.day} ${_monthShort[day.month - 1]}';
+
+  // ----- Weather vs. mood correlation -----
+
+  Widget _weatherCard(
+      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+    final int maxBucket = _WeatherBucket.values
+        .map((b) => data.buckets[b]!.length)
+        .fold(0, math.max);
+
+    return GlassCard(
+      accent: widget.accent,
+      theme: widget.theme,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle('WEATHER & MOOD', ink,
+              'How the weather on your logged days lines up with how you felt. Sunny = clear / partly cloudy by day · Rainy = drizzle / rain / heavy rain / storm · Cloudy–Foggy = cloudy / overcast / fog / snow · Night = after dark, any weather.'),
+          const SizedBox(height: 14),
+          if (data.insights.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: (widget.theme?.cardFill ??
+                        Colors.white.withValues(alpha: 0.28))
+                    .withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                'Log a few more days to unlock this insight — insights '
+                'need at least 10 entries in this range, with 5 or more '
+                'in the group being compared.',
+                style: AppFonts.jakarta(
+                  color: inkSoft,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+            )
+          else
+            ...data.insights.map((line) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.auto_awesome,
+                        color: widget.accent,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          line,
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 13,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+          const SizedBox(height: 6),
+          ..._WeatherBucket.values.map((bucket) {
+            final List<MoodLogEntry> entries = data.buckets[bucket]!;
+            final Mood? dominant = _dominantOf(entries);
+            final double? avg = _avgIntensityOf(entries);
+            final double fraction =
+                maxBucket > 0 ? entries.length / maxBucket : 0;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(bucket.icon, color: bucket.color, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          bucket.label,
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        dominant == null
+                            ? '—'
+                            : '${dominant.labelRoman} · ${entries.length} '
+                                '${entries.length == 1 ? 'entry' : 'entries'}'
+                                '${avg == null ? '' : ' · avg ${avg.toStringAsFixed(1)}'}',
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: fraction.clamp(0.0, 1.0),
+                      minHeight: 7,
+                      backgroundColor:
+                          inkFaint.withValues(alpha: 0.25),
+                      valueColor:
+                          AlwaysStoppedAnimation<Color>(bucket.color),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 10),
+          Text(
+            data.noWeatherCount == 0
+                ? 'Every entry in this range has a weather snapshot.'
+                : '${data.noWeatherCount} '
+                    '${data.noWeatherCount == 1 ? 'entry' : 'entries'} '
+                    'in this range had no weather snapshot and are '
+                    'excluded from this section.',
+            style: AppFonts.jakarta(
+              color: inkFaint,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ----- Top triggers & activity tags -----
+
+  Widget _tagsCard(
+      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+    final bool hasTags =
+        data.tagPositive.isNotEmpty || data.tagStressful.isNotEmpty;
+    final List<MapEntry<String, int>> positive =
+        data.tagPositive.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
+    final List<MapEntry<String, int>> stressful =
+        data.tagStressful.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
+
+    return GlassCard(
+      accent: widget.accent,
+      theme: widget.theme,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle('TOP TRIGGERS & ACTIVITIES', ink,
+              'Which tags show up most with positive moods (Khush, Pur-Sukoon) vs stressful moods (Ghussa, Pareshan, Udaas).'),
+          const SizedBox(height: 14),
+          if (!hasTags)
+            Text(
+              'No tagged entries in this range yet — add a tag when '
+              'you log a mood and the patterns appear here.',
+              style: AppFonts.jakarta(
+                color: inkSoft,
+                fontSize: 13,
+                height: 1.45,
+              ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _tagColumn(
+                    'WITH POSITIVE MOODS',
+                    positive,
+                    MoodTheme.byMood[Mood.khush]!.accent,
+                    ink,
+                    inkSoft,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: _tagColumn(
+                    'WITH STRESSFUL MOODS',
+                    stressful,
+                    MoodTheme.byMood[Mood.ghussa]!.accent,
+                    ink,
+                    inkSoft,
+                  ),
+                ),
+              ],
+            ),
+          if (data.tagNeutralCount > 0) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Thaka Hua is neutral — ${data.tagNeutralCount} tagged '
+              '${data.tagNeutralCount == 1 ? 'entry' : 'entries'} with '
+              'Thaka Hua are counted in neither column.',
+              style: AppFonts.jakarta(
+                color: inkFaint,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _tagColumn(String title, List<MapEntry<String, int>> rows,
+      Color color, Color ink, Color inkSoft) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: AppFonts.jakarta(
+            color: color,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.8,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (rows.isEmpty)
+          Text(
+            '—',
+            style: AppFonts.jakarta(color: inkSoft, fontSize: 13),
+          )
+        else
+          ...rows.take(5).map((row) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        row.key,
+                        style: AppFonts.jakarta(
+                          color: ink,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '×${row.value}',
+                      style: AppFonts.jakarta(
+                        color: inkSoft,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              )),
+      ],
+    );
+  }
+
+  // ----- Time-of-day pattern -----
+
+  Widget _timeOfDayCard(
+      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+    final int maxSlot = _TimeSlot.values
+        .map((s) => data.slots[s]!.length)
+        .fold(0, math.max);
+
+    return GlassCard(
+      accent: widget.accent,
+      theme: widget.theme,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle('TIME OF DAY', ink,
+              'When each mood shows up most — by the hour the entry was logged.'),
+          const SizedBox(height: 14),
+          ..._TimeSlot.values.map((slot) {
+            final List<MoodLogEntry> entries = data.slots[slot]!;
+            final Mood? dominant = _dominantOf(entries);
+            final double fraction =
+                maxSlot > 0 ? entries.length / maxSlot : 0;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 88,
+                        child: Text(
+                          slot.label,
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        slot.hours,
+                        style: AppFonts.jakarta(
+                          color: inkFaint,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        dominant == null
+                            ? '—'
+                            : '${dominant.labelRoman} · ${entries.length}',
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: fraction.clamp(0.0, 1.0),
+                      minHeight: 7,
+                      backgroundColor:
+                          inkFaint.withValues(alpha: 0.25),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        dominant == null
+                            ? inkFaint
+                            : MoodTheme.byMood[dominant]!.accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 10),
+          Text(
+            data.bestSlotLine ??
+                'Log a few more days to unlock this — the best vs '
+                    'toughest time needs at least 3 entries in each '
+                    'compared slot.',
+            style: AppFonts.jakarta(
+              color: inkSoft,
+              fontSize: 13,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ----- Share card + CSV export -----
+
+  Widget _shareCard(_ReportData data, Color ink, Color inkSoft) {
+    return GlassCard(
+      accent: widget.accent,
+      theme: widget.theme,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionTitle('SHARE YOUR REPORT', ink,
+              'A clean summary card for ${_range.cardLabel.toLowerCase()} — or the full entries as a spreadsheet.'),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _sharing ? null : () => _shareSummaryCard(data),
+            icon: _sharing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.share_outlined, size: 18),
+            label: Text(
+              _sharing ? 'Making your card…' : 'Share Summary Card',
+              style: AppFonts.jakarta(fontWeight: FontWeight.w700),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: widget.accent,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _exporting ? null : () => _exportCsv(data),
+            icon: _exporting
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.download_outlined, size: 18),
+            label: Text(
+              _exporting ? 'Preparing CSV…' : 'Export CSV (${data.total})',
+              style: AppFonts.jakarta(fontWeight: FontWeight.w700),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: ink,
+              side: BorderSide(color: ink.withValues(alpha: 0.35)),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _shareSummaryCard(_ReportData data) async {
+    final Mood? dominant = data.dominant;
+    if (dominant == null) return;
+    setState(() => _sharing = true);
+    try {
+      final String insightLine = data.insights.isNotEmpty
+          ? data.insights.first
+          : 'Every mood logged is a step toward knowing yourself.';
+      final ScreenshotController controller = ScreenshotController();
+      final Uint8List png = await controller.captureFromWidget(
+        ReportSummaryCard(
+          dominantMood: dominant,
+          timeframeLabel: _range.cardLabel,
+          totalEntries: data.total,
+          streak: widget.logService!.currentStreak(),
+          averageIntensity: data.averageIntensity,
+          topMoods: data.topMoods,
+          insightLine: insightLine,
+        ),
+        context: context,
+        pixelRatio: 2.0,
+      );
+      final String fileName =
+          'mood-weather-report-${_range.fileTag}.png';
+      await Share.shareXFiles(
+        <XFile>[
+          XFile.fromData(
+            png,
+            name: fileName,
+            mimeType: 'image/png',
+          ),
+        ],
+        text: 'My mood report (${_range.cardLabel}): mostly '
+            '${dominant.labelRoman}, ${data.total} entries, '
+            '${widget.logService!.currentStreak()}-day streak.',
+        subject: 'Mood Weather report',
+        fileNameOverrides: <String>[fileName],
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not share the card ($e).')),
+      );
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  Future<void> _exportCsv(_ReportData data) async {
+    setState(() => _exporting = true);
+    try {
+      final String csv = _buildCsv(data.entries);
+      final String fileName =
+          'mood-weather-report-${_range.fileTag}.csv';
+      final File file =
+          File('${Directory.systemTemp.path}/$fileName');
+      await file.writeAsString(csv);
+      await Share.shareXFiles(
+        <XFile>[XFile(file.path)],
+        subject: 'Mood Weather report (${_range.cardLabel})',
+        text: 'My mood entries — ${_range.cardLabel} '
+            '(${data.total} entries).',
+        fileNameOverrides: <String>[fileName],
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not export the CSV ($e).')),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  String _buildCsv(List<MoodLogEntry> entries) {
+    String cell(Object? value) {
+      final String text = value?.toString() ?? '';
+      if (text.contains(',') ||
+          text.contains('"') ||
+          text.contains('\n')) {
+        return '"${text.replaceAll('"', '""')}"';
+      }
+      return text;
+    }
+
+    final StringBuffer out = StringBuffer();
+    out.writeln(
+        'Date,Time,Mood,Intensity (1-10),Tags,Note,Weather condition,'
+        'Temperature (C),Humidity (%),Wind (km/h),City,Day or Night,Sample');
+    // Oldest first — a spreadsheet reads top to bottom.
+    for (final MoodLogEntry e in entries.reversed) {
+      final DateTime ts = e.timestamp;
+      out.writeln([
+        cell(MoodLogService.dateKey(ts)),
+        cell(
+            '${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}'),
+        cell(e.mood.labelRoman),
+        cell(e.intensity),
+        cell(e.tags.join('; ')),
+        cell(e.note),
+        cell(e.weatherCondition?.label),
+        cell(e.temperatureC),
+        cell(e.humidity),
+        cell(e.windKmh),
+        cell(e.city),
+        cell(e.isDay == null
+            ? ''
+            : e.isDay!
+                ? 'Day'
+                : 'Night'),
+        cell(e.isSample ? 'Yes' : 'No'),
+      ].join(','));
+    }
+    return out.toString();
+  }
+}
+
+const List<String> _monthShort = <String>[
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// Animated mood-distribution donut: one arc per mood with a
+/// count, coloured by the mood's theme accent. The sweep grows
+/// with [progress]; the selected slice draws thicker and the rest
+/// fade, so a tap spotlights one mood.
+class _DonutPainter extends CustomPainter {
+  _DonutPainter({
+    required this.arcs,
+    required this.progress,
+    required this.selected,
+  });
+
+  final List<_DonutArc> arcs;
+  final double progress;
+  final Mood? selected;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = Offset(size.width / 2, size.height / 2);
+    const double radius = 78;
+    for (final _DonutArc arc in arcs) {
+      final bool isSelected = selected == arc.mood;
+      final bool dimmed = selected != null && !isSelected;
+      final Paint paint = Paint()
+        ..color = MoodTheme.byMood[arc.mood]!.accent
+            .withValues(alpha: dimmed ? 0.35 : 1.0)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isSelected ? 34 : 26
+        ..strokeCap = StrokeCap.butt;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        arc.start,
+        arc.sweep * progress.clamp(0.0, 1.0),
+        false,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DonutPainter old) =>
+      old.arcs != arcs ||
+      old.progress != progress ||
+      old.selected != selected;
+}
+
+/// Smooth intensity trend line: one point per day (that day's
+/// average intensity), joined with a Catmull-Rom curve, with a
+/// soft area fill underneath. The line draws in from the left
+/// with [progress]; days without intensity data have no point.
+class _TrendLinePainter extends CustomPainter {
+  _TrendLinePainter({
+    required this.points,
+    required this.progress,
+    required this.lineColor,
+    required this.labelColor,
+  });
+
+  final List<_DayPoint> points;
+  final double progress;
+  final Color lineColor;
+  final Color labelColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.isEmpty) return;
+    const double topPad = 12;
+    const double bottomPad = 10;
+    const double sidePad = 10;
+    final double plotHeight = size.height - topPad - bottomPad;
+    final double plotWidth = size.width - sidePad * 2;
+
+    double yFor(double value) =>
+        topPad + (1 - (value - 1) / 9) * plotHeight;
+
+    // Gridlines at 1 / 5 / 10 with tiny labels.
+    final Paint gridPaint = Paint()
+      ..color = labelColor.withValues(alpha: 0.35)
+      ..strokeWidth = 1;
+    for (final double level in <double>[1, 5, 10]) {
+      final double y = yFor(level);
+      canvas.drawLine(
+        Offset(sidePad, y),
+        Offset(size.width - sidePad, y),
+        gridPaint,
+      );
+      final TextPainter tp = TextPainter(
+        text: TextSpan(
+          text: level.toInt().toString(),
+          style: TextStyle(color: labelColor, fontSize: 10),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(0, y - 5));
+    }
+
+    Offset pointAt(int i) {
+      final double x = points.length == 1
+          ? sidePad + plotWidth / 2
+          : sidePad + plotWidth * i / (points.length - 1);
+      return Offset(x, yFor(points[i].average.clamp(1.0, 10.0)));
+    }
+
+    // Smooth path through the points (Catmull-Rom → cubic).
+    final Path linePath = Path();
+    linePath.moveTo(pointAt(0).dx, pointAt(0).dy);
+    for (int i = 0; i < points.length - 1; i++) {
+      final Offset p0 = pointAt(i == 0 ? 0 : i - 1);
+      final Offset p1 = pointAt(i);
+      final Offset p2 = pointAt(i + 1);
+      final Offset p3 =
+          pointAt(i + 2 < points.length ? i + 2 : points.length - 1);
+      linePath.cubicTo(
+        p1.dx + (p2.dx - p0.dx) / 6,
+        p1.dy + (p2.dy - p0.dy) / 6,
+        p2.dx - (p3.dx - p1.dx) / 6,
+        p2.dy - (p3.dy - p1.dy) / 6,
+        p2.dx,
+        p2.dy,
+      );
+    }
+
+    final double revealWidth = size.width * progress.clamp(0.0, 1.0);
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, revealWidth, size.height));
+
+    // Soft area fill under the line.
+    final Path fillPath = Path.from(linePath)
+      ..lineTo(pointAt(points.length - 1).dx, size.height - bottomPad)
+      ..lineTo(pointAt(0).dx, size.height - bottomPad)
+      ..close();
+    canvas.drawPath(
+      fillPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            lineColor.withValues(alpha: 0.25),
+            lineColor.withValues(alpha: 0.02),
+          ],
+        ).createShader(
+            Rect.fromLTWH(0, topPad, size.width, plotHeight))
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawPath(
+      linePath,
+      Paint()
+        ..color = lineColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    for (int i = 0; i < points.length; i++) {
+      final Offset p = pointAt(i);
+      canvas.drawCircle(p, 4.5, Paint()..color = lineColor);
+      canvas.drawCircle(
+          p, 4.5, Paint()..color = Colors.white..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrendLinePainter old) =>
+      old.points != points ||
+      old.progress != progress ||
+      old.lineColor != lineColor;
 }
