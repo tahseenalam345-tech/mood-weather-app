@@ -61,6 +61,13 @@ import '../models/mood.dart';
 /// wisps only. The Feeling card fill is deepened to black
 /// 0.55 so the crisp white pill text stays readable over the
 /// bright lava art.
+/// v4.13.4 — Pareshan is a dark scene now: the twilight fog
+/// forest is a generated photorealistic painting
+/// (`assets/images/bg_pareshan.png`) with two soft drifting
+/// mist layers + a dim moonlight pulse + tiny mist motes.
+/// The v4.3 tiled fog-bank marquee is DELETED. Labels are
+/// crisp off-white (#F4F1FA) on dark-violet frosted glass
+/// (black 0.40 + 1px white 0.22).
 class MoodTheme {
   /// Ink colours for text on the light pastel backgrounds — dark
   /// charcoal, as in the reference image. These are the light
@@ -455,35 +462,38 @@ class MoodTheme {
       navBorder: Color(0x38FFFFFF),
       isDarkScene: true,
     ),
-    // Pareshan — soft lavender, muted orchid, misty lilac.
-    // Light scene: dark charcoal text on light frosted glass.
+    // Pareshan — twilight fog forest (v4.13.4).
+    // Dark scene now: deep slate-indigo / muted lavender dusk
+    // matching the generated bg_pareshan.png artwork. Crisp
+    // off-white (#F4F1FA) text on dark-violet frosted glass
+    // (black 0.40 + 1px white 0.22). The v4.3 tiled fog-bank
+    // marquee is DELETED — no ambientOverlay PNG anymore.
     Mood.pareshan: MoodTheme(
       meshColors: <Color>[
-        Color(0xFFE5D9F2),
-        Color(0xFFC5B3E6),
-        Color(0xFFA28EC7),
-        Color(0xFFD5C6EC),
+        Color(0xFF1E1B33),
+        Color(0xFF3A3357),
+        Color(0xFF6B5B8A),
+        Color(0xFF2A2547),
       ],
-      gradientTop: Color(0xFFE5D9F2),
-      gradientMiddle: Color(0xFFC5B3E6),
-      gradientBottom: Color(0xFFA28EC7),
-      blobOne: Color(0xFFBFA8E0),
-      blobTwo: Color(0xFF8F7BB8),
+      gradientTop: Color(0xFF1E1B33),
+      gradientMiddle: Color(0xFF3A3357),
+      gradientBottom: Color(0xFF2A2547),
+      blobOne: Color(0xFF6B5B8A),
+      blobTwo: Color(0xFF4A3F6E),
       orbBase: Color(0xFF8B6FC0),
       orbGlow: Color(0xFFC9B3EA),
-      accent: Color(0xFF7A5FB8),
-      ambientOverlay: 'assets/overlays/fog_bank.png',
-      cardFill: Color(0x47FFFFFF),
-      cardBorder: Color(0xBFFFFFFF),
-      chipFill: Color(0x47FFFFFF),
-      chipBorder: Color(0xBFFFFFFF),
-      textPrimary: MoodTheme.ink,
-      textSecondary: MoodTheme.inkSoft,
-      textFaint: MoodTheme.inkFaint,
-      headerTextColor: MoodTheme.ink,
-      navFill: Color(0x99FFFFFF),
-      navBorder: Color(0xBFFFFFFF),
-      isDarkScene: false,
+      accent: Color(0xFFC9B3EA),
+      cardFill: Color(0x66000000),
+      cardBorder: Color(0x38FFFFFF),
+      chipFill: Color(0x66000000),
+      chipBorder: Color(0x38FFFFFF),
+      textPrimary: Color(0xFFF4F1FA),
+      textSecondary: Color(0xC0F4F1FA),
+      textFaint: Color(0x8CF4F1FA),
+      headerTextColor: Color(0xFFF4F1FA),
+      navFill: Color(0x66000000),
+      navBorder: Color(0x38FFFFFF),
+      isDarkScene: true,
     ),
     // Pur-Sukoon — soft blush pink, pastel rose, creamy peach.
     // Light scene: dark charcoal text on light frosted glass.

@@ -69,10 +69,21 @@ import 'cosmos_night.dart';
 ///   realistic crescent (16% of the screen width, top-left below
 ///   the status bar) in a silver-blue halo, and a distant ringed
 ///   planet hangs near the upper-right horizon at ~25% opacity.
-/// * Pareshan — three translucent fog banks slide continuously in
-///   opposite directions at different speeds (an infinite
-///   marquee of two mirrored copies, so the drift never jumps),
-///   with dim diffused light beams behind them.
+/// * Pareshan — a photorealistic twilight fog forest painting
+///   (`assets/images/bg_pareshan.png`, 9:16, v4.13.4): deep
+///   slate-indigo / muted lavender dusk sky, dim moonlight
+///   beams through dense mist, pine ridges half-submerged in
+///   thick rolling silver-violet valley fog, winding misty
+///   paths below — no text, no orb inside the image. It
+///   breathes with a slow hypnotic zoom + gentle sway
+///   (scale 1.03 → 1.08, moveX -6 → +6 over 14 s), plus two
+///   soft painter-based mist layers (Dhundh) drifting in
+///   OPPOSING directions, a dim pulsing silver-lavender
+///   light beam from the upper sky, and tiny softly blurred
+///   mist motes on curved paths. The v4.3 tiled fog-bank
+///   marquee is DELETED: its fog_bank.png tiles rendered as
+///   flat cartoon mist shapes with visible vertical cut
+///   lines. Zero tiles, zero cut lines, zero straight lines.
 /// * Pur-Sukoon — PERFECT as it is (sakura branch + drifting
 ///   petals). Not touched.
 ///
@@ -553,176 +564,111 @@ class _AmbientLayerState extends State<AmbientLayer>
     ];
   }
 
-  // -- Pareshan: layered drifting fog + dim light beams. --
+  // -- Pareshan: photorealistic twilight fog forest artwork (v4.13.4). --
   //
-  // v4.3 — three fog banks slide CONTINUOUSLY in opposite
-  // directions at different speeds (an infinite marquee of two
-  // identical copies, so the drift never jumps or snaps back),
-  // instead of the old small back-and-forth sway. Each bank's
-  // edges are faded with a horizontal ShaderMask, so the mist
-  // melts into the screen instead of ending in a hard strip.
+  // The v4.3 tiled fog-bank marquee is DELETED — the
+  // fog_bank.png tiles rendered as flat cartoon mist shapes
+  // with visible vertical cut lines where the copies met.
+  // The scene is now a generated photorealistic painting
+  // (`assets/images/bg_pareshan.png`, 9:16, no text, no orb
+  // inside the image): deep slate-indigo / muted lavender
+  // dusk sky, dim diffused moonlight beams piercing faintly
+  // through dense mist, silhouetted pine ridges
+  // half-submerged in thick rolling silver-violet valley
+  // fog, winding misty paths below. It breathes with a slow
+  // hypnotic zoom + gentle sway (scale 1.03 → 1.08,
+  // moveX -6 → +6 over 14 s, infinite reverse). On top of the
+  // artwork: two soft painter-based mist layers (Dhundh)
+  // drifting slowly in OPPOSING directions across the mid
+  // and lower screen, a dim pulsing silver-lavender light
+  // beam from the upper sky, and tiny softly blurred mist
+  // motes floating on curved paths. No straight lines, no
+  // hard circles, no tiles — everything is soft radial
+  // mist. Everything sits behind the center purple liquid
+  // orb and the UI cards.
   List<Widget> _pareshanLayers(double t, double w, double h) {
     return <Widget>[
-      // Dim diffused light beams behind the fog.
+      // 1. The generated artwork, full-screen, breathing with
+      // a slow hypnotic zoom + gentle sway. If the PNG is
+      // missing the dark violet mesh gradient underneath still
+      // shows — never a crash, never a black screen.
+      _breathingBackground(
+        'assets/images/bg_pareshan.png',
+        'pareshan_artwork',
+        scaleEnd: 1.08,
+        durationMs: 14000,
+        moveX: 6.0,
+      ),
+      // 2. Dim diffused moonlight pulse from the upper sky —
+      // a soft silver-lavender radial glow (BlendMode.screen)
+      // breathing slowly on the 60 s drift clock.
+      Positioned.fill(
+        child: CustomPaint(
+          painter: _PareshanLightPainter(t: t),
+        ),
+      ),
+      // 3. Living drifting foreground mist (Dhundh) — two
+      // soft mist layers rolling in OPPOSING directions past
+      // the center purple orb: one across the mid screen
+      // drifting right, one across the lower screen drifting
+      // left. Soft radial-gradient mist blobs
+      // (BlendMode.screen, opacity ~0.25) with a vertical
+      // ShaderMask fade so the banks dissolve at their edges.
       Positioned(
-        top: -h * 0.1,
-        left: w * 0.18,
-        width: 90,
-        height: h * 1.2,
-        child: Transform.rotate(
-          angle: 0.42,
-          child: Opacity(
-            opacity: 0.08 +
-                0.06 *
-                    (0.5 + 0.5 * math.sin(t * math.pi * 2 * 2)),
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    Color(0xFFFFFFFF),
-                    Color(0x00FFFFFF),
-                  ],
-                ),
-              ),
-            ),
+        top: h * 0.34,
+        left: 0,
+        right: 0,
+        height: h * 0.34,
+        child: ShaderMask(
+          shaderCallback: (Rect bounds) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Color(0x00FFFFFF),
+              Color(0xFFFFFFFF),
+              Color(0xFFFFFFFF),
+              Color(0x00FFFFFF),
+            ],
+            stops: <double>[0.0, 0.25, 0.75, 1.0],
+          ).createShader(bounds),
+          blendMode: BlendMode.dstIn,
+          child: CustomPaint(
+            painter: _FogDriftPainter(t: t, reverse: false),
           ),
         ),
       ),
       Positioned(
-        top: -h * 0.1,
-        left: w * 0.58,
-        width: 70,
-        height: h * 1.2,
-        child: Transform.rotate(
-          angle: 0.42,
-          child: Opacity(
-            opacity: 0.06 +
-                0.05 *
-                    (1.0 -
-                        (0.5 +
-                            0.5 * math.sin(t * math.pi * 2 * 2))),
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    Color(0xFFFFFFFF),
-                    Color(0x00FFFFFF),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-      // Three fog banks, sliding continuously at different
-      // speeds and in opposite directions.
-      _fogMarquee(
-        t: t,
-        w: w,
-        top: h * 0.06,
+        top: h * 0.62,
+        left: 0,
+        right: 0,
         height: h * 0.30,
-        speed: 1.0,
-        phase: 0.0,
-        opacity: 0.50,
+        child: ShaderMask(
+          shaderCallback: (Rect bounds) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Color(0x00FFFFFF),
+              Color(0xFFFFFFFF),
+              Color(0xFFFFFFFF),
+              Color(0x00FFFFFF),
+            ],
+            stops: <double>[0.0, 0.25, 0.75, 1.0],
+          ).createShader(bounds),
+          blendMode: BlendMode.dstIn,
+          child: CustomPaint(
+            painter: _FogDriftPainter(t: t, reverse: true),
+          ),
+        ),
       ),
-      _fogMarquee(
-        t: t,
-        w: w,
-        top: h * 0.36,
-        height: h * 0.36,
-        speed: 1.7,
-        phase: 0.4,
-        opacity: 0.42,
-        reverse: true,
-      ),
-      _fogMarquee(
-        t: t,
-        w: w,
-        top: h * 0.64,
-        height: h * 0.28,
-        speed: 2.4,
-        phase: 0.7,
-        opacity: 0.35,
+      // 4. Tiny softly blurred mist motes drifting gently on
+      // curved paths (sin/cos) — no straight lines, no hard
+      // circles.
+      Positioned.fill(
+        child: CustomPaint(
+          painter: _MistMotePainter(t: t),
+        ),
       ),
     ];
-  }
-
-  /// One fog bank sliding continuously across the screen.
-  ///
-  /// Two identical copies of the fog PNG sit side by side (3
-  /// screen-widths total); the row slides by one copy-width per
-  /// cycle and wraps, so the drift is seamless — the mist never
-  /// snaps back. The fog PNG itself is horizontally tileable
-  /// (its left/right edges were crossfaded in the image file),
-  /// so the two copies meet with no visible seam. A horizontal
-  /// ShaderMask fades the bank's left and right edges into the
-  /// screen. [speed] is cycles per 60 s clock; [reverse] slides
-  /// it the other way.
-  Widget _fogMarquee({
-    required double t,
-    required double w,
-    required double top,
-    required double height,
-    required double speed,
-    required double phase,
-    required double opacity,
-    bool reverse = false,
-  }) {
-    final double progress = (t * speed + phase) % 1.0;
-    final double shift = (reverse ? 1.0 - progress : progress) * w * 1.5;
-    return Positioned(
-      top: top,
-      left: 0,
-      right: 0,
-      height: height,
-      child: ShaderMask(
-        shaderCallback: (Rect bounds) => const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: <Color>[
-            Colors.transparent,
-            Colors.white,
-            Colors.white,
-            Colors.transparent,
-          ],
-          stops: <double>[0.0, 0.18, 0.82, 1.0],
-        ).createShader(bounds),
-        blendMode: BlendMode.dstIn,
-        child: Stack(
-          children: <Widget>[
-            Positioned(
-              left: -shift,
-              top: 0,
-              width: w * 3.0,
-              height: height,
-              child: Opacity(
-                opacity: opacity,
-                child: Row(
-                  children: <Widget>[
-                    _overlay(
-                      widget.theme.ambientOverlay,
-                      width: w * 1.5,
-                      height: height,
-                      fit: BoxFit.cover,
-                    ),
-                    _overlay(
-                      widget.theme.ambientOverlay,
-                      width: w * 1.5,
-                      height: height,
-                      fit: BoxFit.cover,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   // -- Pur-Sukoon: sakura branch + drifting petals. --
@@ -1071,4 +1017,259 @@ class _SmokeWispPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _SmokeWispPainter oldDelegate) =>
       v != oldDelegate.v;
+}
+
+/// One drifting fog blob (v4.13.4): a soft radial-gradient
+/// mist puff rolling across the screen.
+class _FogBlob {
+  const _FogBlob({
+    required this.x,
+    required this.y,
+    required this.radius,
+    required this.speed,
+    required this.phase,
+    required this.alpha,
+  });
+
+  /// Horizontal seed, 0..1 of the width.
+  final double x;
+
+  /// Vertical center within the band, 0..1 of the band height.
+  final double y;
+
+  /// Blob radius in pixels.
+  final double radius;
+
+  /// Drift cycles per 60 s clock.
+  final double speed;
+
+  /// Start offset in the cycle, 0..1.
+  final double phase;
+
+  /// Peak opacity, 0..1.
+  final double alpha;
+}
+
+/// Living drifting foreground mist (Dhundh, v4.13.4) — soft
+/// silver-violet mist blobs rolling slowly across the mid or
+/// lower screen, in one direction ([reverse] flips it). The
+/// blobs are pure radial gradients (BlendMode.screen, opacity
+/// ~0.25): no tiles, no cut lines, no hard shapes. The layer
+/// is wrapped in a vertical ShaderMask fade (see
+/// [_pareshanLayers]) so the bank dissolves at its top and
+/// bottom edges. Driven by the 60 s drift clock [t].
+class _FogDriftPainter extends CustomPainter {
+  _FogDriftPainter({required this.t, required this.reverse});
+
+  /// 0..1 of the 60 s drift clock.
+  final double t;
+
+  /// True: the bank rolls left; false: it rolls right.
+  final bool reverse;
+
+  static final List<_FogBlob> _blobs = _buildBlobs();
+
+  static List<_FogBlob> _buildBlobs() {
+    final math.Random rand = math.Random(4134);
+    return List<_FogBlob>.generate(9, (int i) {
+      return _FogBlob(
+        x: rand.nextDouble(),
+        y: 0.15 + rand.nextDouble() * 0.7,
+        radius: 70.0 + rand.nextDouble() * 90.0,
+        speed: 0.6 + rand.nextDouble() * 0.5,
+        phase: rand.nextDouble(),
+        alpha: 0.16 + rand.nextDouble() * 0.09,
+      );
+    });
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // One full crossing per ~60-100 s: slow, hypnotic drift.
+    // The band is wider than the screen on both sides, so a
+    // blob wraps seamlessly instead of popping in at an edge.
+    final double span = size.width + 360.0;
+    for (final _FogBlob b in _blobs) {
+      final double q = (t * b.speed + b.phase) % 1.0;
+      final double dir = reverse ? 1.0 - q : q;
+      final double cx = dir * span - 180.0;
+      final double cy = b.y * size.height;
+      canvas.drawCircle(
+        Offset(cx, cy),
+        b.radius,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset(cx, cy),
+            b.radius,
+            <Color>[
+              const Color(0xFFD8CFF2).withValues(alpha: b.alpha),
+              const Color(0xFFD8CFF2).withValues(alpha: 0.0),
+            ],
+            <double>[0.0, 1.0],
+          )
+          ..blendMode = BlendMode.screen,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FogDriftPainter oldDelegate) =>
+      t != oldDelegate.t || reverse != oldDelegate.reverse;
+}
+
+/// One floating mist mote (v4.13.4): a tiny softly blurred
+/// droplet drifting on a curved path.
+class _MistMote {
+  const _MistMote({
+    required this.x,
+    required this.y,
+    required this.phase,
+    required this.speed,
+    required this.radius,
+    required this.sway,
+    required this.alpha,
+  });
+
+  /// Horizontal seed, 0..1 of the width.
+  final double x;
+
+  /// Vertical seed, 0..1 of the height.
+  final double y;
+
+  /// Start offset in the cycle, 0..1.
+  final double phase;
+
+  /// Drift cycles per 60 s clock.
+  final double speed;
+
+  /// Soft glow radius in pixels (2–5).
+  final double radius;
+
+  /// Curved-path sway amplitude in pixels.
+  final double sway;
+
+  /// Peak opacity, 0..1.
+  final double alpha;
+}
+
+/// Tiny softly blurred mist motes (v4.13.4) — silver-lavender
+/// droplets floating gently on curved (sin/cos) paths across
+/// the whole screen. Soft radial gradients only: no straight
+/// lines, no hard circles. Driven by the 60 s drift clock [t].
+class _MistMotePainter extends CustomPainter {
+  _MistMotePainter({required this.t});
+
+  /// 0..1 of the 60 s drift clock.
+  final double t;
+
+  static final List<_MistMote> _motes = _buildMotes();
+
+  static List<_MistMote> _buildMotes() {
+    final math.Random rand = math.Random(134);
+    return List<_MistMote>.generate(14, (int i) {
+      return _MistMote(
+        x: rand.nextDouble(),
+        y: rand.nextDouble(),
+        phase: rand.nextDouble(),
+        speed: 0.8 + rand.nextDouble() * 1.2,
+        radius: 2.0 + rand.nextDouble() * 3.0,
+        sway: 12.0 + rand.nextDouble() * 18.0,
+        alpha: 0.10 + rand.nextDouble() * 0.10,
+      );
+    });
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final _MistMote m in _motes) {
+      final double a = (t * m.speed + m.phase) * math.pi * 2;
+      final double cx = m.x * size.width + math.sin(a) * m.sway;
+      final double cy = m.y * size.height + math.cos(a * 0.7) * m.sway;
+      // Gentle twinkle: the mote breathes in and out as it drifts.
+      final double twinkle = 0.6 + 0.4 * math.sin(a * 2.0);
+      canvas.drawCircle(
+        Offset(cx, cy),
+        m.radius,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset(cx, cy),
+            m.radius,
+            <Color>[
+              const Color(0xFFE8E0F7)
+                  .withValues(alpha: m.alpha * twinkle),
+              const Color(0xFFE8E0F7).withValues(alpha: 0.0),
+            ],
+            <double>[0.0, 1.0],
+          )
+          ..blendMode = BlendMode.screen,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MistMotePainter oldDelegate) =>
+      t != oldDelegate.t;
+}
+
+/// Dim diffused moonlight pulse (v4.13.4) — a soft
+/// silver-lavender radial glow breathing slowly over the
+/// upper sky, so faint moonlight seems to pierce the mist.
+/// BlendMode.screen, opacity pulsing 0.10 → 0.20 on the
+/// 60 s drift clock [t]. Soft edges only — no beams with
+/// hard edges, no lines.
+class _PareshanLightPainter extends CustomPainter {
+  _PareshanLightPainter({required this.t});
+
+  /// 0..1 of the 60 s drift clock.
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double pulse = 0.5 + 0.5 * math.sin(t * math.pi * 2);
+    final double alpha = 0.10 + 0.10 * pulse;
+    // Main moonlight pool, upper-left sky.
+    _glow(
+      canvas,
+      Offset(size.width * 0.32, -size.height * 0.04),
+      size.height * 0.42,
+      const Color(0xFFC9B8E8),
+      alpha,
+    );
+    // A fainter second pool, upper-right, a breath behind.
+    final double secondPulse =
+        0.5 + 0.5 * math.sin((t + 0.35) * math.pi * 2);
+    _glow(
+      canvas,
+      Offset(size.width * 0.72, -size.height * 0.02),
+      size.height * 0.34,
+      const Color(0xFFB9A6E0),
+      0.06 + 0.06 * secondPulse,
+    );
+  }
+
+  /// One borderless radial glow, fading to fully transparent
+  /// at its edge.
+  void _glow(
+      Canvas canvas, Offset center, double radius, Color color, double alpha) {
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          center,
+          radius,
+          <Color>[
+            color.withValues(alpha: alpha),
+            color.withValues(alpha: alpha * 0.35),
+            color.withValues(alpha: 0.0),
+          ],
+          <double>[0.0, 0.55, 1.0],
+        )
+        ..blendMode = BlendMode.screen,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PareshanLightPainter oldDelegate) =>
+      t != oldDelegate.t;
 }

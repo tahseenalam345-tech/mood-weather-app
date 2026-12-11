@@ -18,7 +18,9 @@ import 'tap_ripple_layer.dart';
 /// full-screen edge-to-edge per mood, a photorealistic sunrise
 /// painting for Khush, a photorealistic storm-valley painting
 /// for Udaas, a photorealistic volcanic storm-valley painting
-/// for Ghussa (v4.13.1), a real-time GPU cosmos for Thaka Hua,
+/// for Ghussa (v4.13.1), a photorealistic twilight fog forest
+/// painting for Pareshan (v4.13.4), a real-time GPU cosmos for
+/// Thaka Hua,
 /// and the 3D liquid orb PNG in the hero area (that PNG lives in
 /// [LiquidOrbHero], on top of this layer).
 ///
@@ -161,12 +163,14 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
         // v4.13.1 — the generated volcanic storm-valley
         // artwork for Ghussa.
         'assets/images/bg_ghussa.png',
+        // v4.13.4 — the generated twilight fog forest
+        // artwork for Pareshan.
+        'assets/images/bg_pareshan.png',
         // v4.4 — the small realistic crescent moon + the distant
         // ringed planet (the old moon_3d.png and the cartoon star
         // sprite are no longer used).
         'assets/overlays/moon_crescent_3d.png',
         'assets/overlays/planet_rings.png',
-        'assets/overlays/fog_bank.png',
         'assets/overlays/sakura_branch.png',
         // v4.13.1 — no flames.png, no sprite_ember.png:
         // Ghussa's fire is the generated artwork and the

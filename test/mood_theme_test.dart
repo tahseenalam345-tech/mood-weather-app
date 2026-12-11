@@ -55,10 +55,10 @@ void main() {
       expect(
         MoodTheme.byMood[Mood.pareshan]!.meshColors,
         const <Color>[
-          Color(0xFFE5D9F2),
-          Color(0xFFC5B3E6),
-          Color(0xFFA28EC7),
-          Color(0xFFD5C6EC),
+          Color(0xFF1E1B33),
+          Color(0xFF3A3357),
+          Color(0xFF6B5B8A),
+          Color(0xFF2A2547),
         ],
       );
       expect(
@@ -77,15 +77,17 @@ void main() {
       final Set<String> overlays = <String>{};
       for (final Mood mood in Mood.values) {
         final MoodTheme theme = MoodTheme.byMood[mood]!;
-        // Khush has no overlay PNG (v4.3 — the sun is a pure
-        // gradient glow + rotating rays), Ghussa has none either
-        // (v4.5 — the fire is procedural inside the storm
-        // shader), and Udaas has none either (v4.12 — the
-        // clouds and rain are procedural inside the storm valley
-        // shader); the rest do.
+        // Khush has no overlay PNG (v4.13 — the sunrise is
+        // generated artwork), Ghussa has none either (v4.13.1
+        // — the volcano is generated artwork), Udaas has none
+        // either (v4.13 — the storm valley is generated
+        // artwork), and Pareshan has none either (v4.13.4 —
+        // the twilight fog forest is generated artwork +
+        // painter mist); the rest do.
         if (mood == Mood.khush ||
             mood == Mood.ghussa ||
-            mood == Mood.udaas) {
+            mood == Mood.udaas ||
+            mood == Mood.pareshan) {
           expect(theme.ambientOverlay, isNull);
           continue;
         }
@@ -98,15 +100,15 @@ void main() {
         expect(theme.accent.computeLuminance(), lessThan(0.55));
       }
       // The exact overlay filenames (one per mood that has one;
-      // Khush is a pure-gradient sun, no PNG; Ghussa is a GPU
-      // storm, no PNG; Udaas is a GPU storm valley, no PNG).
+      // Khush is generated artwork, no PNG; Ghussa is generated
+      // artwork, no PNG; Udaas is generated artwork, no PNG;
+      // Pareshan is generated artwork, no PNG).
       expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
           'assets/overlays/moon_crescent_3d.png');
-      expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay,
-          'assets/overlays/fog_bank.png');
+      expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
           'assets/overlays/sakura_branch.png');
       // The animated sprites: petals (Pur-Sukoon) only. Khush
@@ -114,8 +116,9 @@ void main() {
       // has none (v4.3 — the rain is a CustomPainter field),
       // Ghussa has none (v4.5 — the embers are procedural
       // inside the storm shader), Pareshan has none (the fog
-      // itself drifts), and Thaka Hua has none (v4.4 — the
-      // stars are procedural inside the cosmos shader).
+      // is generated artwork + painter mist), and Thaka Hua
+      // has none (v4.4 — the stars are procedural inside the
+      // cosmos shader).
       expect(MoodTheme.byMood[Mood.udaas]!.ambientSprite, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientSprite, isNull);
       // v4.4 — no cartoon star sprite: the stars are
@@ -143,13 +146,14 @@ void main() {
     });
   });
 
-  group('Adaptive contrast (v4.1 — the three dark scenes are dark)', () {
+  group('Adaptive contrast (v4.1 — the dark scenes are dark)', () {
     test('light scenes keep dark charcoal text on light glass', () {
       for (final Mood mood in <Mood>[
         Mood.khush,
         // v4.10 — Udaas is a dark scene now (deep rainy twilight),
         // so it left this group.
-        Mood.pareshan,
+        // v4.13.4 — Pareshan is a dark scene now (twilight fog
+        // forest artwork), so it left this group too.
         Mood.purSukoon,
       ]) {
         final MoodTheme theme = MoodTheme.byMood[mood]!;
@@ -198,6 +202,16 @@ void main() {
       expect(udaas.textFaint, const Color(0x8CF2F6FA));
       expect(udaas.cardFill, const Color(0x73000000));
       expect(udaas.accent.computeLuminance(), greaterThan(0.3));
+      // v4.13.4 — Pareshan is the fourth dark scene: crisp
+      // off-white (#F4F1FA) text on dark-violet frosted glass
+      // (black 0.40 + 1px white 0.22).
+      final MoodTheme pareshan = MoodTheme.byMood[Mood.pareshan]!;
+      expect(pareshan.isDarkScene, isTrue);
+      expect(pareshan.textPrimary, const Color(0xFFF4F1FA));
+      expect(pareshan.textSecondary, const Color(0xC0F4F1FA));
+      expect(pareshan.textFaint, const Color(0x8CF4F1FA));
+      expect(pareshan.cardFill, const Color(0x66000000));
+      expect(pareshan.accent.computeLuminance(), greaterThan(0.3));
     });
 
     test('lerp blends the text colours and flips the scene flag', () {
@@ -234,8 +248,7 @@ void main() {
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
           'assets/overlays/moon_crescent_3d.png');
-      expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay,
-          'assets/overlays/fog_bank.png');
+      expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
           'assets/overlays/sakura_branch.png');
     });
@@ -254,9 +267,12 @@ void main() {
           MoodTheme.paper);
       expect(MoodTheme.byMood[Mood.ghussa]!.headerTextColor,
           MoodTheme.paper);
+      // v4.13.4 — Pareshan is a dark scene now (twilight fog
+      // forest), so its header is crisp off-white (#F4F1FA).
+      expect(MoodTheme.byMood[Mood.pareshan]!.headerTextColor,
+          const Color(0xFFF4F1FA));
       for (final Mood mood in <Mood>[
         Mood.khush,
-        Mood.pareshan,
         Mood.purSukoon,
       ]) {
         expect(MoodTheme.byMood[mood]!.headerTextColor, MoodTheme.ink);
@@ -273,12 +289,16 @@ void main() {
       // storm valley shines through cleanly.
       for (final Mood mood in <Mood>[
         Mood.khush,
-        Mood.pareshan,
         Mood.purSukoon,
       ]) {
         expect(MoodTheme.byMood[mood]!.navFill,
             const Color(0x99FFFFFF));
       }
+      // v4.13.4 — Pareshan uses dark-violet frosted glass
+      // (black 0.40) for the bottom nav, so the twilight fog
+      // forest shines through cleanly.
+      expect(MoodTheme.byMood[Mood.pareshan]!.navFill,
+          const Color(0x66000000));
       expect(MoodTheme.byMood[Mood.ghussa]!.navFill,
           const Color(0x99000000));
       expect(MoodTheme.byMood[Mood.udaas]!.navFill,
@@ -558,7 +578,6 @@ void main() {
       expect(udaas.navBorder, const Color(0x38FFFFFF));
       for (final Mood mood in <Mood>[
         Mood.khush,
-        Mood.pareshan,
         Mood.purSukoon,
       ]) {
         final MoodTheme theme = MoodTheme.byMood[mood]!;
@@ -566,6 +585,12 @@ void main() {
         expect(theme.chipBorder, const Color(0xBFFFFFFF));
         expect(theme.navBorder, const Color(0xBFFFFFFF));
       }
+      // v4.13.4 — Pareshan uses dark-violet frosted glass
+      // (black 0.40 + 1px white 0.22) for the pill and the nav.
+      final MoodTheme pareshan = MoodTheme.byMood[Mood.pareshan]!;
+      expect(pareshan.chipFill, const Color(0x66000000));
+      expect(pareshan.chipBorder, const Color(0x38FFFFFF));
+      expect(pareshan.navBorder, const Color(0x38FFFFFF));
     });
 
     test('lerp blends the new glass fields', () {
