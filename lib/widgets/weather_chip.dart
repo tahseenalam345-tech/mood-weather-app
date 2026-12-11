@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
+import 'weather_condition_icon.dart';
 
 /// Live-weather chip (v3 — frosted glass pill).
 ///
@@ -36,7 +37,12 @@ class WeatherChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(snapshot.condition.icon, color: ink, size: 18),
+          WeatherConditionIcon(
+            condition: snapshot.condition,
+            isDay: snapshot.isDay,
+            size: 20,
+            color: ink,
+          ),
           const SizedBox(width: 6),
           Flexible(
             child: Text(

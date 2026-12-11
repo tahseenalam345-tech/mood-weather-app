@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 4.14.1+1
+version: 4.14.2+1
 
 environment:
   sdk: ^3.14.0
@@ -94,6 +94,14 @@ flutter:
     # and every widget that shows an overlay has an errorBuilder
     # fallback (mesh + gradients) so the app still runs.
     - assets/overlays/
+    # Premium 3D metallic condition icons (v4.14.2 — sun, moon,
+    # partly_cloudy, cloudy, overcast, drizzle, rain, heavy_rain,
+    # thunderstorm, snow, fog, wind). Same binary rule as above:
+    # place the delivered files in assets/images/weather_icons/
+    # and they are bundled automatically; until then
+    # WeatherConditionIcon falls back to the flat Material icon,
+    # so the app still runs.
+    - assets/images/weather_icons/
 
 flutter_launcher_icons:
   android: true

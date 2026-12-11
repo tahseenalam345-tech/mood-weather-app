@@ -16,6 +16,7 @@ enum WeatherCondition {
   fog,
   drizzle,
   rain,
+  heavyRain,
   snow,
   thunderstorm;
 
@@ -28,7 +29,7 @@ enum WeatherCondition {
     if (code >= 51 && code <= 57) return WeatherCondition.drizzle;
     if (code >= 61 && code <= 67) return WeatherCondition.rain;
     if (code >= 71 && code <= 77) return WeatherCondition.snow;
-    if (code >= 80 && code <= 82) return WeatherCondition.rain;
+    if (code >= 80 && code <= 82) return WeatherCondition.heavyRain;
     if (code >= 85 && code <= 86) return WeatherCondition.snow;
     if (code >= 95 && code <= 99) return WeatherCondition.thunderstorm;
     return WeatherCondition.cloudy;
@@ -48,6 +49,8 @@ enum WeatherCondition {
         return 'Drizzle';
       case WeatherCondition.rain:
         return 'Rainy';
+      case WeatherCondition.heavyRain:
+        return 'Heavy rain';
       case WeatherCondition.snow:
         return 'Snowy';
       case WeatherCondition.thunderstorm:
@@ -69,10 +72,41 @@ enum WeatherCondition {
         return Icons.grain;
       case WeatherCondition.rain:
         return Icons.umbrella;
+      case WeatherCondition.heavyRain:
+        return Icons.water_drop;
       case WeatherCondition.snow:
         return Icons.ac_unit;
       case WeatherCondition.thunderstorm:
         return Icons.thunderstorm;
+    }
+  }
+
+  /// Premium 3D metallic icon PNG (v4.14.2, assets/images/weather_icons/).
+  /// Clear day -> golden sun, clear night -> silver moon. The wind PNG
+  /// (wind.png) has no WMO condition of its own — it is used for breezy
+  /// conditions / the wind tile, not mapped here.
+  String iconAsset({required bool isDay}) {
+    switch (this) {
+      case WeatherCondition.clear:
+        return isDay
+            ? 'assets/images/weather_icons/sun.png'
+            : 'assets/images/weather_icons/moon.png';
+      case WeatherCondition.partlyCloudy:
+        return 'assets/images/weather_icons/partly_cloudy.png';
+      case WeatherCondition.cloudy:
+        return 'assets/images/weather_icons/cloudy.png';
+      case WeatherCondition.fog:
+        return 'assets/images/weather_icons/fog.png';
+      case WeatherCondition.drizzle:
+        return 'assets/images/weather_icons/drizzle.png';
+      case WeatherCondition.rain:
+        return 'assets/images/weather_icons/rain.png';
+      case WeatherCondition.heavyRain:
+        return 'assets/images/weather_icons/heavy_rain.png';
+      case WeatherCondition.snow:
+        return 'assets/images/weather_icons/snow.png';
+      case WeatherCondition.thunderstorm:
+        return 'assets/images/weather_icons/thunderstorm.png';
     }
   }
 }
@@ -129,6 +163,7 @@ class WeatherSnapshot {
     required this.humidity,
     required this.windKmh,
     required this.isLive,
+    this.isDay = true,
   });
 
   final double temperatureC;
@@ -144,6 +179,11 @@ class WeatherSnapshot {
   /// True only once the snapshot comes from the live Open-Meteo API.
   /// The UI shows no "live" badge while this is false.
   final bool isLive;
+
+  /// True when the snapshot was taken in daylight (v4.14.2 — drives
+  /// the sun/moon choice of the premium condition icon). Defaults to
+  /// true so older call sites keep compiling.
+  final bool isDay;
 
   String get display => '${temperatureC.round()}° $city';
 
@@ -230,7 +270,7 @@ class WeatherService {
       'latitude': latitude.toStringAsFixed(4),
       'longitude': longitude.toStringAsFixed(4),
       'current':
-          'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m',
+          'temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day',
       'timezone': 'auto',
     });
 
@@ -260,6 +300,7 @@ class WeatherService {
         humidity: (current['relative_humidity_2m'] as num).toInt(),
         windKmh: (current['wind_speed_10m'] as num).toDouble(),
         isLive: true,
+        isDay: (current['is_day'] as num?)?.toInt() == 1,
       );
     } catch (e) {
       throw WeatherException('Weather data was unreadable ($e).');
