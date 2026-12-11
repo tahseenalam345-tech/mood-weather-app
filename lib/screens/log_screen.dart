@@ -2,224 +2,1424 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../services/mood_log_service.dart';
+import '../services/user_profile_service.dart';
+import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/glass_card.dart';
-import '../widgets/mood_log_card.dart';
+import '../widgets/mood_orb.dart';
 import '../widgets/placeholder_card.dart';
+import '../widgets/weather_condition_icon.dart';
 
-/// Mood Log page (v2) — the full daily log.
+/// Mood Log page (v1.1) — the full rich log.
 ///
-/// The last-7-days card on top, then every logged day (newest
-/// first): date, mood orb and weather label. Days with no entry are
-/// simply not listed — nothing is faked.
-class LogScreen extends StatelessWidget {
+/// Streak + totals header with live search, a monthly calendar
+/// strip with coloured mood dots, mood / notes filter chips, and
+/// a rich timeline (one frosted-glass card per entry, newest
+/// first). Entries are created / edited in the entry bottom sheet
+/// and deleted by swiping, with Undo. Nothing is faked: days with
+/// no entry show no dot, and empty states say so plainly.
+class LogScreen extends StatefulWidget {
   const LogScreen({
     super.key,
     required this.logService,
-    required this.logDays,
     required this.logUnavailable,
     required this.accent,
     this.theme,
+    this.temperatureUnit = TemperatureUnit.celsius,
+    this.snapshot,
+    this.onLogChanged,
   });
 
   final MoodLogService? logService;
-  final List<MoodLogDay>? logDays;
   final bool logUnavailable;
 
-  /// Active mood's accent colour (v3.1) — card borders, today ring.
+  /// Active mood's accent colour — card borders, today ring.
   final Color accent;
 
-  /// Active mood's theme (v4) — drives the adaptive text + glass.
-  /// Without it the text stays the v3 dark ink.
+  /// Active mood's theme — drives the adaptive text + glass.
   final MoodTheme? theme;
 
+  /// Temperature unit for the weather badges (°C/°F at display
+  /// time; stored values stay Celsius).
+  final TemperatureUnit temperatureUnit;
+
+  /// The shell's current live weather snapshot, attached to new
+  /// entries from the sheet (only when live — never faked).
+  final WeatherSnapshot? snapshot;
+
+  /// Called after any add / edit / delete so the shell refreshes
+  /// the Home week card and the Report page.
+  final VoidCallback? onLogChanged;
+
   @override
-  Widget build(BuildContext context) {
-    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
-    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Your Mood Log',
-              textAlign: TextAlign.center,
-              style: AppFonts.jakarta(
-                color: ink,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'One mood per day — tap a mood on Home and it lands here.',
-              textAlign: TextAlign.center,
-              style: AppFonts.jakarta(
-                color: inkSoft,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 18),
-            _weekCard(),
-            const SizedBox(height: 16),
-            _allEntriesCard(),
-            const SizedBox(height: 24),
-          ],
+  State<LogScreen> createState() => _LogScreenState();
+}
+
+class _LogScreenState extends State<LogScreen> {
+  static const List<String> _months = <String>[
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  static const List<String> _weekdays = <String>[
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+  ];
+
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  Mood? _moodFilter;
+  bool _notesOnly = false;
+  DateTime? _selectedDay;
+  DateTime _displayMonth = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+  );
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<MoodLogEntry> get _allEntries =>
+      widget.logService?.allRichEntries() ?? <MoodLogEntry>[];
+
+  List<MoodLogEntry> get _filteredEntries {
+    final String q = _searchQuery.trim().toLowerCase();
+    return _allEntries.where((e) {
+      if (_moodFilter != null && e.mood != _moodFilter) return false;
+      if (_notesOnly && e.note.trim().isEmpty) return false;
+      if (_selectedDay != null &&
+          MoodLogService.dateKey(e.timestamp) !=
+              MoodLogService.dateKey(_selectedDay!)) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final bool inNote = e.note.toLowerCase().contains(q);
+        final bool inTags =
+            e.tags.any((t) => t.toLowerCase().contains(q));
+        if (!inNote && !inTags) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  void _notifyChanged() => widget.onLogChanged?.call();
+
+  Future<void> _deleteWithUndo(MoodLogEntry entry) async {
+    final MoodLogEntry? deleted =
+        await widget.logService?.deleteEntry(entry.id);
+    if (deleted == null) return;
+    if (!mounted) return;
+    setState(() {});
+    _notifyChanged();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${deleted.mood.labelRoman} entry deleted.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            await widget.logService?.upsertEntry(deleted);
+            if (!mounted) return;
+            setState(() {});
+            _notifyChanged();
+          },
         ),
       ),
     );
   }
 
-  Widget _weekCard() {
-    if (logDays != null) {
-      return MoodLogCard(days: logDays!, accent: accent, theme: theme);
-    }
-    if (logUnavailable) {
-      return PlaceholderCard(
-        icon: Icons.calendar_month_outlined,
-        title: 'MOOD LOG — THIS WEEK',
-        message:
-            'The mood log could not be opened on this device, so days '
-            'cannot be saved yet.',
-        theme: theme,
-      );
-    }
-    return PlaceholderCard(
-      icon: Icons.calendar_month_outlined,
-      title: 'MOOD LOG — THIS WEEK',
-      message: 'Opening your mood log…',
-      theme: theme,
+  Future<void> _removeSamples() async {
+    final int removed = await widget.logService?.removeSamples() ?? 0;
+    if (!mounted) return;
+    setState(() {});
+    _notifyChanged();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          removed == 0
+              ? 'No sample data to remove.'
+              : 'Removed $removed sample ${removed == 1 ? 'entry' : 'entries'}.',
+        ),
+      ),
     );
   }
 
-  Widget _allEntriesCard() {
-    final List<MoodLogDay> entries = logService?.allEntries() ?? <MoodLogDay>[];
-    if (logService == null || logUnavailable) {
-      return PlaceholderCard(
-        icon: Icons.history_outlined,
-        title: 'ALL ENTRIES',
-        message: 'The mood log could not be opened on this device.',
-        theme: theme,
-      );
-    }
-    if (entries.isEmpty) {
-      return PlaceholderCard(
-        icon: Icons.history_outlined,
-        title: 'ALL ENTRIES',
-        message:
-            'No moods logged yet. Pick a mood on Home each day and '
-            'your history will build up here.',
-        theme: theme,
-      );
-    }
-    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
-    return GlassCard(
-      accent: accent,
-      theme: theme,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  void _openEntrySheet({MoodLogEntry? entry}) {
+    final bool isEdit = entry != null;
+    final WeatherSnapshot? live = widget.snapshot;
+    final bool liveAvailable = live != null && live.isLive;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        Mood selectedMood = entry?.mood ?? Mood.khush;
+        double intensity =
+            (entry?.intensity ?? 5).toDouble().clamp(1, 10);
+        final Set<String> tags =
+            Set<String>.from(entry?.tags ?? <String>[]);
+        final TextEditingController noteController =
+            TextEditingController(text: entry?.note ?? '');
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final Color ink =
+                widget.theme?.textPrimary ?? MoodTheme.ink;
+            final Color inkSoft =
+                widget.theme?.textSecondary ?? MoodTheme.inkSoft;
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom,
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: widget.theme?.isDarkScene == true
+                      ? const Color(0xFF1B1F32)
+                      : Colors.white,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(28),
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: inkSoft.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        isEdit ? 'Edit Entry' : 'Log Mood Entry',
+                        textAlign: TextAlign.center,
+                        style: AppFonts.jakarta(
+                          color: ink,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      _sheetWeatherRow(entry, liveAvailable),
+                      const SizedBox(height: 20),
+                      Text(
+                        'HOW ARE YOU FEELING?',
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 8,
+                          childAspectRatio: 1.15,
+                        ),
+                        itemCount: Mood.values.length,
+                        itemBuilder: (context, i) {
+                          final Mood mood = Mood.values[i];
+                          final bool selected = mood == selectedMood;
+                          final MoodTheme moodTheme =
+                              MoodTheme.byMood[mood]!;
+                          return GestureDetector(
+                            onTap: () => setSheetState(
+                              () => selectedMood = mood,
+                            ),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? moodTheme.orbBase
+                                        .withValues(alpha: 0.18)
+                                    : inkSoft.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: selected
+                                      ? moodTheme.orbBase
+                                      : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _MiniOrb(mood: mood, size: 44),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    mood.labelRoman,
+                                    style: AppFonts.jakarta(
+                                      color: ink,
+                                      fontSize: 12,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Text(
+                            'INTENSITY',
+                            style: AppFonts.jakarta(
+                              color: inkSoft,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: MoodTheme.byMood[selectedMood]!.orbBase
+                                  .withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              '${intensity.round()}/10 • '
+                              '${MoodLogEntry.intensityLabel(intensity.round())}',
+                              style: AppFonts.jakarta(
+                                color: ink,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: intensity,
+                        min: 1,
+                        max: 10,
+                        divisions: 9,
+                        activeColor:
+                            MoodTheme.byMood[selectedMood]!.orbBase,
+                        onChanged: (v) =>
+                            setSheetState(() => intensity = v),
+                      ),
+                      Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                        children: [
+                          for (final label in <String>[
+                            'Mild 1–3',
+                            'Moderate 4–7',
+                            'Intense 8–10',
+                          ])
+                            Text(
+                              label,
+                              style: AppFonts.jakarta(
+                                color: inkSoft,
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        'CONTEXT / ACTIVITY',
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final tag in MoodLogEntry.fixedTags)
+                            FilterChip(
+                              label: Text(tag),
+                              selected: tags.contains(tag),
+                              onSelected: (selected) => setSheetState(
+                                () {
+                                  if (selected) {
+                                    tags.add(tag);
+                                  } else {
+                                    tags.remove(tag);
+                                  }
+                                },
+                              ),
+                              selectedColor:
+                                  MoodTheme.byMood[selectedMood]!.orbBase
+                                      .withValues(alpha: 0.25),
+                              checkmarkColor: ink,
+                              labelStyle: AppFonts.jakarta(
+                                color: ink,
+                                fontSize: 13,
+                                fontWeight: tags.contains(tag)
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        'JOURNAL NOTE',
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: noteController,
+                        maxLines: 4,
+                        minLines: 3,
+                        style: AppFonts.jakarta(
+                          color: ink,
+                          fontSize: 15,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: "What's on your mind?",
+                          hintStyle: AppFonts.jakarta(
+                            color: inkSoft,
+                            fontSize: 15,
+                          ),
+                          filled: true,
+                          fillColor: inkSoft.withValues(alpha: 0.07),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            final String note =
+                                noteController.text.trim();
+                            final NavigatorState sheetNavigator =
+                                Navigator.of(sheetContext);
+                            if (isEdit) {
+                              final MoodLogEntry updated =
+                                  entry.copyWith(
+                                mood: selectedMood,
+                                intensity: intensity.round(),
+                                tags: tags.toList(),
+                                note: note,
+                              );
+                              await widget.logService
+                                  ?.updateEntry(updated);
+                            } else {
+                              final WeatherSnapshot? snap =
+                                  liveAvailable ? live : null;
+                              await widget.logService?.addEntry(
+                                MoodLogEntry.fromSnapshot(
+                                  id: 'entry-${DateTime.now().microsecondsSinceEpoch}',
+                                  mood: selectedMood,
+                                  timestamp: DateTime.now(),
+                                  snapshot: snap,
+                                ).copyWith(
+                                  intensity: intensity.round(),
+                                  tags: tags.toList(),
+                                  note: note,
+                                ),
+                              );
+                            }
+                            if (!mounted) return;
+                            setState(() {});
+                            _notifyChanged();
+                            sheetNavigator.pop();
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor:
+                                MoodTheme.byMood[selectedMood]!.orbBase,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 15,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: Text(
+                            isEdit ? 'Save Changes' : 'Save Entry',
+                            style: AppFonts.jakarta(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (isEdit) ...[
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: () async {
+                            Navigator.of(sheetContext).pop();
+                            await _deleteWithUndo(entry);
+                          },
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.redAccent,
+                          ),
+                          label: Text(
+                            'Delete entry',
+                            style: AppFonts.jakarta(
+                              color: Colors.redAccent,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _sheetWeatherRow(MoodLogEntry? entry, bool liveAvailable) {
+    final Color ink = widget.theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkSoft =
+        widget.theme?.textSecondary ?? MoodTheme.inkSoft;
+    final WeatherSnapshot? live = widget.snapshot;
+    final WeatherSnapshot? liveSnap = liveAvailable ? live : null;
+    // Edits keep the entry's own stored weather; new entries show
+    // the live snapshot that will be attached (or an honest
+    // "unavailable" when there is none).
+    final WeatherCondition? cond =
+        entry?.weatherCondition ?? liveSnap?.condition;
+    final double? tempC =
+        entry?.temperatureC ?? liveSnap?.temperatureC;
+    final String? city = entry?.city ?? liveSnap?.city;
+    final bool? isDay = entry?.isDay ?? liveSnap?.isDay;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: inkSoft.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
         children: [
-          Text(
-            'ALL ENTRIES',
-            style: TextStyle(
+          if (cond != null)
+            WeatherConditionIcon(
+              condition: cond,
+              isDay: isDay ?? true,
+              size: 30,
               color: ink,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.2,
+            )
+          else
+            Icon(Icons.cloud_off_outlined, color: inkSoft, size: 26),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              cond != null && tempC != null && city != null
+                  ? '${widget.temperatureUnit.format(tempC)} $city • '
+                      '${cond.label}'
+                  : 'Weather unavailable — no snapshot will be attached.',
+              style: AppFonts.jakarta(
+                color: ink,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          for (final entry in entries)
-            _EntryRow(entry: entry, theme: theme),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Color ink = widget.theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkSoft =
+        widget.theme?.textSecondary ?? MoodTheme.inkSoft;
+    final Color inkFaint = widget.theme?.textFaint ?? MoodTheme.inkFaint;
+
+    if (widget.logService == null || widget.logUnavailable) {
+      return SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Column(
+            children: [
+              _title(ink, inkSoft),
+              const SizedBox(height: 18),
+              PlaceholderCard(
+                icon: Icons.calendar_month_outlined,
+                title: 'MOOD LOG',
+                message: 'The mood log could not be opened on this device, '
+                    'so entries cannot be saved yet.',
+                theme: widget.theme,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final List<MoodLogEntry> entries = _filteredEntries;
+    final List<MoodLogEntry> all = _allEntries;
+    final int streak = widget.logService!.currentStreak();
+    final bool hasSamples = widget.logService!.hasSamples;
+
+    return SafeArea(
+      top: false,
+      child: Stack(
+        children: [
+          SingleChildScrollView(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _title(ink, inkSoft),
+                const SizedBox(height: 18),
+                _headerCard(ink, inkSoft, inkFaint, streak, all.length),
+                if (hasSamples) ...[
+                  const SizedBox(height: 10),
+                  _sampleRow(inkSoft),
+                ],
+                const SizedBox(height: 18),
+                _monthSwitcher(ink, inkSoft),
+                const SizedBox(height: 12),
+                _calendarStrip(ink, inkSoft),
+                const SizedBox(height: 16),
+                _filterChips(ink),
+                const SizedBox(height: 18),
+                if (all.isEmpty)
+                  GlassCard(
+                    accent: widget.accent,
+                    theme: widget.theme,
+                    child: Column(
+                      children: [
+                        Icon(Icons.eco_outlined,
+                            color: inkSoft, size: 36),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No moods logged yet…',
+                          textAlign: TextAlign.center,
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Tap a mood on Home, or use the + button '
+                          'below to log your first entry.',
+                          textAlign: TextAlign.center,
+                          style: AppFonts.jakarta(
+                            color: inkSoft,
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (entries.isEmpty)
+                  GlassCard(
+                    accent: widget.accent,
+                    theme: widget.theme,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Nothing matches these filters.',
+                          style: AppFonts.jakarta(
+                            color: inkSoft,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  for (final MoodLogEntry entry in entries) ...[
+                    _EntryCard(
+                      entry: entry,
+                      accent: widget.accent,
+                      theme: widget.theme,
+                      temperatureUnit: widget.temperatureUnit,
+                      onTap: () => _openEntrySheet(entry: entry),
+                      onDelete: () => _deleteWithUndo(entry),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                // Room for the FAB + the bottom nav.
+                const SizedBox(height: 96),
+              ],
+            ),
+          ),
+          Positioned(
+            right: 20,
+            bottom: 24,
+            child: FloatingActionButton.extended(
+              onPressed: () => _openEntrySheet(),
+              backgroundColor: widget.accent,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: Text(
+                'Log Mood Entry',
+                style: AppFonts.jakarta(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _title(Color ink, Color inkSoft) {
+    return Column(
+      children: [
+        Text(
+          'Your Mood Log',
+          textAlign: TextAlign.center,
+          style: AppFonts.jakarta(
+            color: ink,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Every moment, with its weather — tap a card to edit it.',
+          textAlign: TextAlign.center,
+          style: AppFonts.jakarta(
+            color: inkSoft,
+            fontSize: 13,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _headerCard(
+    Color ink,
+    Color inkSoft,
+    Color inkFaint,
+    int streak,
+    int total,
+  ) {
+    return GlassCard(
+      accent: widget.accent,
+      theme: widget.theme,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _Stat(
+                  icon: Icons.local_fire_department,
+                  iconColor: const Color(0xFFFF8A3C),
+                  label: 'Current Streak',
+                  value: streak == 1 ? '1 Day' : '$streak Days',
+                  ink: ink,
+                  inkSoft: inkSoft,
+                ),
+              ),
+              Expanded(
+                child: _Stat(
+                  icon: Icons.history_outlined,
+                  iconColor: widget.accent,
+                  label: 'Total Entries',
+                  value: '$total',
+                  ink: ink,
+                  inkSoft: inkSoft,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: inkSoft.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _searchQuery = v),
+              style: AppFonts.jakarta(color: ink, fontSize: 15),
+              decoration: InputDecoration(
+                hintText: 'Search notes & tags…',
+                hintStyle:
+                    AppFonts.jakarta(color: inkFaint, fontSize: 14),
+                prefixIcon: Icon(Icons.search, color: inkSoft),
+                suffixIcon: _searchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: Icon(Icons.clear, color: inkSoft),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      ),
+                border: InputBorder.none,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sampleRow(Color inkSoft) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Showing sample data to explore the log.',
+            style: AppFonts.jakarta(
+              color: inkSoft,
+              fontSize: 12,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: _removeSamples,
+          child: Text(
+            'Remove sample data',
+            style: AppFonts.jakarta(
+              color: Colors.redAccent,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _monthSwitcher(Color ink, Color inkSoft) {
+    final String label =
+        '${_months[_displayMonth.month - 1]} ${_displayMonth.year}';
+    final bool isCurrentMonth = _displayMonth.year ==
+            DateTime.now().year &&
+        _displayMonth.month == DateTime.now().month;
+    return Row(
+      children: [
+        IconButton(
+          onPressed: () => setState(() {
+            _displayMonth = DateTime(
+              _displayMonth.year,
+              _displayMonth.month - 1,
+            );
+          }),
+          icon: Icon(Icons.chevron_left, color: ink),
+        ),
+        Expanded(
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: AppFonts.jakarta(
+              color: ink,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        IconButton(
+          onPressed: () => setState(() {
+            _displayMonth = DateTime(
+              _displayMonth.year,
+              _displayMonth.month + 1,
+            );
+          }),
+          icon: Icon(Icons.chevron_right, color: ink),
+        ),
+        if (_selectedDay != null)
+          TextButton(
+            onPressed: () => setState(() => _selectedDay = null),
+            child: Text(
+              'All dates',
+              style: AppFonts.jakarta(
+                color: widget.accent,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          )
+        else if (!isCurrentMonth)
+          TextButton(
+            onPressed: () => setState(() {
+              _displayMonth = DateTime(
+                DateTime.now().year,
+                DateTime.now().month,
+              );
+            }),
+            child: Text(
+              'Today',
+              style: AppFonts.jakarta(
+                color: widget.accent,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _calendarStrip(Color ink, Color inkSoft) {
+    final DateTime today = MoodLogService.dayOf(DateTime.now());
+    final int daysInMonth = DateTime(
+      _displayMonth.year,
+      _displayMonth.month + 1,
+      0,
+    ).day;
+    // Moods per day in the displayed month.
+    final Map<String, List<Mood>> moodsByDay = <String, List<Mood>>{};
+    for (final MoodLogEntry e in _allEntries) {
+      if (e.timestamp.year != _displayMonth.year ||
+          e.timestamp.month != _displayMonth.month) {
+        continue;
+      }
+      final List<Mood> list =
+          moodsByDay.putIfAbsent(MoodLogService.dateKey(e.timestamp), () => <Mood>[]);
+      if (!list.contains(e.mood)) list.add(e.mood);
+    }
+    return SizedBox(
+      height: 76,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: daysInMonth,
+        itemBuilder: (context, i) {
+          final DateTime day = DateTime(
+            _displayMonth.year,
+            _displayMonth.month,
+            i + 1,
+          );
+          final bool isToday = day == today;
+          final bool isSelected = _selectedDay != null &&
+              MoodLogService.dayOf(_selectedDay!) == day;
+          final List<Mood> moods =
+              moodsByDay[MoodLogService.dateKey(day)] ?? <Mood>[];
+          return GestureDetector(
+            onTap: () => setState(() {
+              _selectedDay = isSelected ? null : day;
+            }),
+            child: Container(
+              width: 52,
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? widget.accent
+                    : inkSoft.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isToday && !isSelected
+                      ? widget.accent
+                      : Colors.transparent,
+                  width: 1.5,
+                ),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    _weekdays[day.weekday - 1],
+                    style: AppFonts.jakarta(
+                      color: isSelected ? Colors.white : inkSoft,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${day.day}',
+                    style: AppFonts.jakarta(
+                      color: isSelected ? Colors.white : ink,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (final Mood m in moods.take(3))
+                        Container(
+                          width: 6,
+                          height: 6,
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isSelected
+                                ? Colors.white
+                                : MoodTheme.byMood[m]!.orbBase,
+                          ),
+                        ),
+                      if (moods.isEmpty)
+                        const SizedBox(width: 6, height: 6),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _filterChips(Color ink) {
+    final List<({String label, Mood? mood, bool notesOnly})> chips =
+        <({String label, Mood? mood, bool notesOnly})>[
+      (label: 'All', mood: null, notesOnly: false),
+      for (final Mood m in Mood.values)
+        (label: m.labelRoman, mood: m, notesOnly: false),
+      (label: 'With Notes Only', mood: null, notesOnly: true),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final chip in chips)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _FilterChip(
+                label: chip.label,
+                selected: chip.notesOnly
+                    ? _notesOnly
+                    : (chip.mood == null
+                        ? _moodFilter == null && !_notesOnly
+                        : _moodFilter == chip.mood),
+                color: chip.mood == null
+                    ? widget.accent
+                    : MoodTheme.byMood[chip.mood]!.orbBase,
+                ink: ink,
+                onTap: () => setState(() {
+                  if (chip.notesOnly) {
+                    _notesOnly = !_notesOnly;
+                  } else {
+                    _moodFilter =
+                        _moodFilter == chip.mood ? null : chip.mood;
+                    if (chip.mood == null) _moodFilter = null;
+                  }
+                }),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-class _EntryRow extends StatelessWidget {
-  const _EntryRow({required this.entry, this.theme});
+class _Stat extends StatelessWidget {
+  const _Stat({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.value,
+    required this.ink,
+    required this.inkSoft,
+  });
 
-  final MoodLogDay entry;
-
-  /// Active mood's theme (v4) — drives the adaptive text.
-  final MoodTheme? theme;
-
-  static const List<String> _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final String value;
+  final Color ink;
+  final Color inkSoft;
 
   @override
   Widget build(BuildContext context) {
-    final Mood mood = entry.mood!;
-    final MoodTheme theme = MoodTheme.byMood[mood]!;
-    final String date =
-        '${entry.date.day} ${_months[entry.date.month - 1]} ${entry.date.year}';
-    final Color ink = this.theme?.textPrimary ?? MoodTheme.ink;
-    final Color inkSoft = this.theme?.textSecondary ?? MoodTheme.inkSoft;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: theme.orbBase.withValues(alpha: 0.4),
-              border: Border.all(
-                color: const Color(0x59FFFFFF),
-              ),
-            ),
-            child: Icon(mood.icon, color: Colors.white, size: 20),
+    return Column(
+      children: [
+        Icon(icon, color: iconColor, size: 26),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          style: AppFonts.jakarta(
+            color: ink,
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  mood.labelRoman,
-                  style: AppFonts.jakarta(
-                    color: ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: AppFonts.jakarta(
+            color: inkSoft,
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.color,
+    required this.ink,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final Color color;
+  final Color ink;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected
+              ? color.withValues(alpha: 0.85)
+              : Colors.white.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected
+                ? Colors.transparent
+                : Colors.white.withValues(alpha: 0.6),
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppFonts.jakarta(
+            color: selected ? Colors.white : ink,
+            fontSize: 13,
+            fontWeight:
+                selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small orb image with the gradient fallback (same pattern as
+/// [MoodOrb], without the float animation — used in cards and in
+/// the entry sheet).
+class _MiniOrb extends StatelessWidget {
+  const _MiniOrb({required this.mood, required this.size});
+
+  final Mood mood;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final MoodTheme orbTheme = MoodTheme.byMood[mood]!;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Image.asset(
+        MoodOrb.assetFor(mood),
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) => Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(
+              center: const Alignment(-0.35, -0.4),
+              radius: 0.95,
+              colors: [
+                Colors.white.withValues(alpha: 0.9),
+                orbTheme.orbGlow.withValues(alpha: 0.75),
+                orbTheme.orbBase,
+              ],
+              stops: const [0.0, 0.35, 1.0],
+            ),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.65),
+              width: 1.5,
+            ),
+          ),
+          child: Icon(mood.icon, color: Colors.white, size: size * 0.4),
+        ),
+      ),
+    );
+  }
+}
+
+/// One rich timeline card: orb, mood + intensity, exact date/time,
+/// live weather badge, context tags, journal note, Sample badge.
+/// Swipe left to delete (with Undo); tap to edit.
+class _EntryCard extends StatelessWidget {
+  const _EntryCard({
+    required this.entry,
+    required this.accent,
+    required this.theme,
+    required this.temperatureUnit,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final MoodLogEntry entry;
+  final Color accent;
+  final MoodTheme? theme;
+  final TemperatureUnit temperatureUnit;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  static const List<String> _months = <String>[
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  String _timeLabel(DateTime ts) {
+    final int hour12 = ts.hour % 12 == 0 ? 12 : ts.hour % 12;
+    final String amPm = ts.hour < 12 ? 'AM' : 'PM';
+    final String mm = ts.minute.toString().padLeft(2, '0');
+    return '$hour12:$mm $amPm';
+  }
+
+  String _dateLabel(DateTime ts) {
+    final DateTime today = MoodLogService.dayOf(DateTime.now());
+    final DateTime yesterday =
+        today.subtract(const Duration(days: 1));
+    final DateTime day = MoodLogService.dayOf(ts);
+    if (day == today) return 'Today • ${_timeLabel(ts)}';
+    if (day == yesterday) return 'Yesterday • ${_timeLabel(ts)}';
+    return '${ts.day} ${_months[ts.month - 1]} • ${_timeLabel(ts)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkSoft =
+        theme?.textSecondary ?? MoodTheme.inkSoft;
+    final MoodTheme moodTheme = MoodTheme.byMood[entry.mood]!;
+    final String weatherLabel = entry.hasWeather &&
+            entry.temperatureC != null &&
+            entry.city != null
+        ? '${temperatureUnit.format(entry.temperatureC!)} '
+            '${entry.city} • ${entry.weatherCondition!.label}'
+            '${(entry.isDay == false && (entry.weatherCondition == WeatherCondition.clear || entry.weatherCondition == WeatherCondition.partlyCloudy)) ? ' Night' : ''}'
+        : '';
+
+    return Dismissible(
+      key: ValueKey<String>(entry.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: Colors.redAccent.withValues(alpha: 0.85),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: const Icon(Icons.delete_outline,
+            color: Colors.white, size: 28),
+      ),
+      onDismissed: (_) => onDelete(),
+      child: GestureDetector(
+        onTap: onTap,
+        child: GlassCard(
+          accent: accent,
+          theme: theme,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _MiniOrb(mood: entry.mood, size: 56),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                entry.mood.labelRoman,
+                                style: AppFonts.jakarta(
+                                  color: ink,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (entry.isSample)
+                              Container(
+                                padding:
+                                    const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: inkSoft.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  'Sample',
+                                  style: AppFonts.jakarta(
+                                    color: inkSoft,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _dateLabel(entry.timestamp),
+                          style: AppFonts.jakarta(
+                            color: inkSoft,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          entry.mood.feeling,
+                          style: AppFonts.jakarta(
+                            color: inkSoft,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Text(
-                  mood.weather,
-                  style: AppFonts.jakarta(
-                    color: inkSoft,
-                    fontSize: 12,
+                  if (entry.intensity != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            moodTheme.orbBase.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${entry.intensity}/10 • ${entry.intensityLabelText}',
+                        style: AppFonts.jakarta(
+                          color: ink,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              if (weatherLabel.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: inkSoft.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      WeatherConditionIcon(
+                        condition: entry.weatherCondition!,
+                        isDay: entry.isDay ?? true,
+                        size: 22,
+                        color: ink,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          weatherLabel,
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
-            ),
+              if (entry.tags.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final String tag in entry.tags)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: moodTheme.orbBase
+                              .withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          tag,
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+              if (entry.note.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  entry.note,
+                  style: AppFonts.jakarta(
+                    color: ink,
+                    fontSize: 14,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ],
           ),
-          Text(
-            date,
-            style: AppFonts.jakarta(
-              color: inkSoft,
-              fontSize: 13,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
