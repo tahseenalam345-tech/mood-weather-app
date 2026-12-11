@@ -1,14 +1,13 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../theme/mood_theme.dart';
 import 'cosmos_night.dart';
 import 'ghussa_storm.dart';
-import 'khush_sunrise.dart';
-import 'udaas_storm.dart';
 
 /// Ambient mood layer (v4.4) — the living sky behind the glass.
 ///
@@ -18,33 +17,33 @@ import 'udaas_storm.dart';
 /// as static cut-outs with rough edges.
 /// v4.4 rebuilds the Thaka Hua night as a real-time GPU cosmos:
 ///
-/// * Khush — a cinematic morning sunrise, a real-time GPU
-///   scene ([KhushSunrise], `shaders/khush_sunrise.frag`): a
-///   multi-stop dawn sky, two mist-shrouded mountain ranges
-///   with a valley notch where the sun rises, volumetric god
-///   rays, golden dust motes and a small flock of distant
-///   birds. The mountains sit in the upper-mid horizon behind
-///   the center liquid orb and never cover the mood buttons,
-///   the weather pill, or the bottom nav; the lower half stays
-///   calm creamy bronze-peach so cards and dark text stay
-///   readable.
-/// * Udaas — a dramatic dark stormy mountain valley, a
-///   real-time GPU scene ([UdaasStorm], `shaders/udaas_storm.frag`,
-///   v4.12): turbulent dark cumulonimbus clouds churning across
-///   the upper sky, a jagged branching electric-blue/white
-///   lightning bolt tearing through a cloud pocket every 5–8 s
-///   with a diffused volumetric internal glow, rain pouring
-///   strictly from inside the clouds (y >= 0.25, two depths with
-///   wind sway), mist-shrouded ridges and dark evergreen pines
-///   with drifting fog at the mid-horizon, and dark wet mossy
-///   slopes below with a winding stream reflecting the stormy
-///   sky and concentric raindrop splash ripples. The old v4.10
-///   rain canvas and the storm_clouds PNG are GONE — the rain
-///   lives inside the shader now, so there is exactly one rain
-///   implementation and no double rain. The lightning reflects
-///   on the center blue-violet liquid orb via the flash-boosted
-///   orb glow in [build], and the thunder clap fires in sync
-///   (see [LiveAtmosphereBackground.onLightningStrike]).
+/// * Khush — a photorealistic golden sunrise painting
+///   (`assets/images/bg_khush.png`, 9:16, v4.13): slate-blue
+///   dawn sky, golden-rimmed clouds, sun on the left horizon
+///   with sunbeams, hazy mountains, golden valley mist and
+///   sunlit green-gold meadow hills — no text, no orb, no
+///   birds inside the image. It breathes with a slow zoom
+///   (scale 1.03 → 1.08 over 12 s, infinite reverse). The
+///   v4.9–v4.12.1 GPU sunrise shader is DELETED: its three
+///   textured ridge masks rendered as three horizontal brown
+///   cut lines and its V-line birds read as fake stick-birds.
+///   Zero code-drawn hills, zero code-drawn birds remain.
+/// * Udaas — a photorealistic dark storm valley painting
+///   (`assets/images/bg_udaas.png`, 9:16, v4.13): billowing
+///   silver-grey / charcoal storm clouds across the top 35%,
+///   mist-shrouded mountains and dark evergreen pines, wet
+///   dark-emerald mossy ground with a glistening winding
+///   stream — no text, no orb, no birds inside the image.
+///   Same slow breathing zoom as Khush, plus a subtle
+///   animated rain overlay falling strictly below the clouds
+///   (top: 200) and a soft lightning flash every 4–6 s (owned
+///   by [LiveAtmosphereBackground], in sync with the thunder
+///   clap). The v4.12–v4.12.1 GPU storm shader is DELETED,
+///   so there is no bolt, no shader rain, no double rain.
+///   The lightning reflects on the center blue-violet liquid
+///   orb via the flash-boosted orb glow in [build], and the
+///   thunder clap fires in sync (see
+///   [LiveAtmosphereBackground.onLightningStrike]).
 /// * Ghussa — the sky is now a real-time GPU volcanic storm
 ///   ([GhussaStorm], `shaders/ghussa_storm.frag`): dark
 ///   crimson-charcoal sky, fast diagonal wind and smoke, a
@@ -80,24 +79,17 @@ class AmbientLayer extends StatefulWidget {
     required this.mood,
     required this.theme,
     this.lightningFlash,
-    this.lightningBoltX = 0.5,
   });
 
   final Mood mood;
   final MoodTheme theme;
 
   /// Udaas lightning flash (0.0 → 0.25 → 0.0 double-blink),
-  /// owned by [LiveAtmosphereBackground]. The storm shader and
-  /// the orb glow read this, so the bolt, the internal cloud
-  /// glow and the orb reflection fire in perfect sync with the
-  /// thunder clap. Null for every other mood (and in tests that
-  /// pump this layer alone).
+  /// owned by [LiveAtmosphereBackground]. The orb glow reads
+  /// this, so the orb brightens in perfect sync with the
+  /// flash and the thunder clap. Null for every other mood
+  /// (and in tests that pump this layer alone).
   final Animation<double>? lightningFlash;
-
-  /// 0..1 bolt x position for the current Udaas lightning
-  /// strike, picked by [LiveAtmosphereBackground] — every
-  /// strike tears through a different cloud pocket.
-  final double lightningBoltX;
 
   @override
   State<AmbientLayer> createState() => _AmbientLayerState();
@@ -224,7 +216,7 @@ class _AmbientLayerState extends State<AmbientLayer>
           final double t = _drift.value;
           // Udaas lightning reflects on the center blue-violet
           // liquid orb: the orb glow brightens in sync with the
-          // storm flash (v4.12). The drift clock ticks every
+          // storm flash (v4.13). The drift clock ticks every
           // frame, so the boost updates live without a second
           // AnimatedBuilder.
           final double flashBoost =
@@ -273,66 +265,93 @@ class _AmbientLayerState extends State<AmbientLayer>
     }
   }
 
-  // -- Khush: cinematic morning sunrise (v4.9). --
+  // -- Khush: photorealistic golden sunrise artwork (v4.13). --
   //
-  // The sky is a real-time GPU sunrise ([KhushSunrise],
-  // `shaders/khush_sunrise.frag`): a multi-stop dawn sky, two
-  // mist-shrouded mountain ranges with a valley notch where the
-  // sun rises, volumetric god rays, golden dust motes and a
-  // small flock of distant birds — 100% procedural, zero
-  // static PNGs. The old pure-gradient sun glow + rotating
-  // rays + bokeh are GONE — the user called the pale peach
-  // flat. The mountains sit in the upper-mid horizon behind
-  // the center liquid orb and never cover the mood buttons,
-  // the weather pill, or the bottom nav. If the shader cannot
-  // load on this platform, KhushSunrise renders nothing and
-  // the dawn mesh gradient underneath still shows — never a
-  // crash, never a black screen.
+  // The v4.9–v4.12.1 GPU sunrise shader is DELETED — its three
+  // textured ridge masks rendered as three horizontal brown cut
+  // lines and its V-line birds read as fake stick-birds. The
+  // sky is now a generated photorealistic painting
+  // (`assets/images/bg_khush.png`, 9:16, no text, no orb, no
+  // birds inside the image): slate-blue dawn sky, golden-rimmed
+  // clouds, sun on the left horizon with sunbeams, hazy
+  // mountains, golden valley mist, sunlit green-gold meadow
+  // hills. It breathes with a slow zoom (scale 1.03 → 1.08
+  // over 12 s, infinite reverse). If the PNG is missing the
+  // mesh gradient underneath still shows — never a crash,
+  // never a black screen.
   List<Widget> _khushLayers(double t, double w, double h) {
     return <Widget>[
-      // 1. The GPU sunrise shader, full-screen, behind
-      // everything.
-      Positioned.fill(
-        key: const ValueKey<String>('khush_sunrise'),
-        child: KhushSunrise(time: t),
-      ),
+      _breathingBackground('assets/images/bg_khush.png', 'khush_sunrise'),
     ];
   }
 
-  // -- Udaas: dramatic dark stormy mountain valley (v4.12). --
+  // -- Udaas: photorealistic dark storm valley artwork (v4.13). --
   //
-  // The scene is a real-time GPU storm valley ([UdaasStorm],
-  // `shaders/udaas_storm.frag`): turbulent dark cumulonimbus
-  // clouds churning across the upper sky, a jagged branching
-  // electric-blue/white bolt tearing through a cloud pocket
-  // every 5–8 s with a diffused volumetric internal glow, rain
-  // pouring strictly from inside the clouds (y >= 0.25, two
-  // depths with wind sway), mist-shrouded ridges and dark
-  // evergreen pines with drifting fog at the mid-horizon, and
-  // dark wet mossy slopes below with a winding stream reflecting
-  // the stormy sky and concentric raindrop splash ripples. The
-  // old v4.10 rain canvas (rain under the cloud PNG, top
-  // h*0.22) and the storm_clouds PNG are GONE — the rain lives
-  // inside the shader now, so there is exactly one rain
-  // implementation and no double rain. The bolt, the cloud glow
-  // and the orb reflection all read the same flash envelope, so
-  // they fire in perfect sync with the thunder clap.
+  // The v4.12–v4.12.1 GPU storm shader is DELETED. The scene
+  // is now a generated photorealistic painting
+  // (`assets/images/bg_udaas.png`, 9:16, no text, no orb, no
+  // birds inside the image): billowing silver-grey / charcoal
+  // storm clouds across the top 35%, mist-shrouded mountains
+  // and dark evergreen pines, wet dark-emerald mossy ground
+  // with a glistening winding stream. It breathes with the
+  // same slow zoom as Khush. A subtle animated rain overlay
+  // falls strictly below the clouds (top: 200), and the soft
+  // lightning flash (owned by [LiveAtmosphereBackground],
+  // synced with the thunder clap) still brightens the orb
+  // glow through [lightningFlash].
   List<Widget> _udaasLayers(double t, double w, double h) {
     return <Widget>[
-      // 1. The GPU storm valley shader, full-screen, behind
-      // everything. If the shader cannot load on this platform,
-      // UdaasStorm renders nothing and the dark storm mesh
-      // gradient underneath still shows — never a crash, never
-      // a black screen.
-      Positioned.fill(
-        key: const ValueKey<String>('udaas_storm'),
-        child: UdaasStorm(
-          time: t,
-          flash: widget.lightningFlash?.value ?? 0.0,
-          boltX: widget.lightningBoltX,
+      _breathingBackground('assets/images/bg_udaas.png', 'udaas_storm'),
+      _rainOverlay(t),
+    ];
+  }
+
+  /// Full-screen generated artwork with a slow breathing zoom
+  /// (v4.13) — scale 1.03 → 1.08 over 12 s, easeInOut,
+  /// infinite reverse. The image IS the whole scene now: no
+  /// shader, no code-drawn hills, no code-drawn birds. If the
+  /// PNG is missing (fresh pull before the delivered artwork
+  /// is placed) the errorBuilder renders nothing and the mesh
+  /// gradient underneath still shows — never a crash, never a
+  /// black screen. The scale never drops below 1.03, so the
+  /// cover-fit image always overhangs the screen edges and no
+  /// gap can appear while it breathes.
+  Widget _breathingBackground(String asset, String key) {
+    return Positioned.fill(
+      key: ValueKey<String>(key),
+      child: Image.asset(
+        asset,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) =>
+            const SizedBox.shrink(),
+      )
+          .animate(onPlay: (controller) => controller.repeat(reverse: true))
+          .scale(
+            begin: const Offset(1.03, 1.03),
+            end: const Offset(1.08, 1.08),
+            duration: 12000.ms,
+            curve: Curves.easeInOut,
+          ),
+    );
+  }
+
+  /// Subtle animated rain (v4.13) — thin diagonal streaks
+  /// falling below the cloud band only (top: 200, so rain
+  /// never overlaps the clouds in the artwork). Driven by the
+  /// layer's 60 s drift clock. Streaks only: no mountains, no
+  /// birds, nothing else code-drawn.
+  Widget _rainOverlay(double t) {
+    return Positioned(
+      top: 200.0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: ClipRect(
+        child: CustomPaint(
+          painter: _RainPainter(t: t),
         ),
       ),
-    ];
+    );
   }
 
   // -- Ghussa: real-time GPU volcanic storm (v4.5). --
@@ -713,4 +732,94 @@ class _FallSpec {
 
   /// Horizontal drift per fall, as a fraction of the width.
   final double driftX;
+}
+
+/// One rain streak (v4.13): a thin diagonal line falling
+/// below the Udaas cloud band. [speed] is cycles per 60 s
+/// clock — a near streak at ~65 falls once every ~0.9 s,
+/// a far one at ~40 once every ~1.5 s.
+class _RainStreak {
+  const _RainStreak({
+    required this.x,
+    required this.phase,
+    required this.speed,
+    required this.length,
+    required this.alpha,
+    required this.width,
+  });
+
+  /// Horizontal start, 0..1 of the width.
+  final double x;
+
+  /// Start offset in the cycle, 0..1.
+  final double phase;
+
+  /// Cycles per 60 s clock.
+  final double speed;
+
+  /// Streak length in pixels.
+  final double length;
+
+  /// Streak opacity, 0..1.
+  final double alpha;
+
+  /// Streak width in pixels.
+  final double width;
+}
+
+/// Thin falling rain streaks (v4.13) — the only code-drawn
+/// element on the Udaas scene: no mountains, no birds, no
+/// clouds. Two depths (fast crisp foreground, slow faint
+/// background mist rain) with a slight wind slant. Subtle
+/// by design: low alpha, short streaks.
+class _RainPainter extends CustomPainter {
+  _RainPainter({required this.t});
+
+  /// 0..1 of the 60 s drift clock.
+  final double t;
+
+  static final List<_RainStreak> _streaks = _buildStreaks();
+
+  static List<_RainStreak> _buildStreaks() {
+    final math.Random rand = math.Random(413);
+    return List<_RainStreak>.generate(36, (int i) {
+      final bool near = i % 3 != 0;
+      return _RainStreak(
+        x: rand.nextDouble(),
+        phase: rand.nextDouble(),
+        speed: near
+            ? 62.0 + rand.nextDouble() * 8.0
+            : 36.0 + rand.nextDouble() * 6.0,
+        length: near
+            ? 16.0 + rand.nextDouble() * 10.0
+            : 9.0 + rand.nextDouble() * 6.0,
+        alpha: near ? 0.22 : 0.12,
+        width: near ? 1.4 : 1.0,
+      );
+    });
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Gentle wind drift across one fall, in pixels.
+    final double slant = size.width * 0.02;
+    for (final _RainStreak s in _streaks) {
+      final double p = (t * s.speed + s.phase) % 1.0;
+      final double y = p * (size.height + s.length) - s.length;
+      final double x = s.x * size.width - p * slant;
+      final Paint paint = Paint()
+        ..color = const Color(0xFFDCE8FF).withValues(alpha: s.alpha)
+        ..strokeWidth = s.width
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(x - slant * 0.12, y + s.length),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RainPainter oldDelegate) =>
+      t != oldDelegate.t;
 }

@@ -15,28 +15,28 @@ import 'tap_ripple_layer.dart';
 ///
 /// The atmosphere is fully illustrated — a soft pastel mesh
 /// gradient, realistic 3D transparent PNG overlays animated
-/// full-screen edge-to-edge per mood, a pure-gradient golden sun
-/// for Khush, a real-time GPU storm valley for Udaas, a real-time
-/// GPU cosmos for Thaka Hua, a real-time GPU volcanic storm for
-/// Ghussa, and the 3D liquid orb PNG in the hero area (that PNG
-/// lives in [LiquidOrbHero], on top of this layer).
+/// full-screen edge-to-edge per mood, a photorealistic sunrise
+/// painting for Khush, a photorealistic storm-valley painting
+/// for Udaas, a real-time GPU cosmos for Thaka Hua, a real-time
+/// GPU volcanic storm for Ghussa, and the 3D liquid orb PNG in
+/// the hero area (that PNG lives in [LiquidOrbHero], on top of
+/// this layer).
 ///
 /// Layer order, bottom to top:
 /// 1. the animated pastel mesh gradient — the base, morphing over
 ///    600 ms when the mood changes;
-/// 2. [AmbientLayer] — the mood's 3D overlay atmosphere (sun
-///    glow + rotating rays, GPU storm valley + rain, GPU storm +
+/// 2. [AmbientLayer] — the mood's 3D overlay atmosphere (sunrise
+///    artwork, storm-valley artwork + rain, GPU storm +
 ///    fire glow + embers, moon + stars, drifting fog, sakura +
 ///    petals) in a non-interactive [IgnorePointer] layer, with
 ///    a gentle tilt parallax so the sky has depth;
 /// 3. the Udaas lightning flash — a soft diffused bluish-white
 ///    glow from the top sky (a radial gradient, never a harsh
-///    full-screen white box), double-blinking every 4–6 s (v4.12.1),
-///    synced with the jagged bolt and the volumetric glow
-///    *inside* the clouds (the flash animation is passed down
-///    to [AmbientLayer]) so the frosted glass cards catch the
-///    lightning glow — and with the thunder clap, fired through
-///    [onLightningStrike] at the exact moment the flash starts;
+///    full-screen white box), double-blinking every 4–6 s
+///    (v4.13) from a fresh cloud pocket each time, so the
+///    frosted glass cards catch the lightning glow — and with
+///    the thunder clap, fired through [onLightningStrike] at
+///    the exact moment the flash starts;
 /// 4. [TapRippleLayer] — the Phase 4 tap ripples on the open sky;
 /// 5. the app content.
 ///
@@ -91,16 +91,15 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
   StreamSubscription<AccelerometerEvent>? _tiltSub;
 
   /// Udaas lightning flash: a 400 ms double-blink driven by a
-  /// [TweenSequence], triggered by a timer every 4–6 s (v4.12.1).
+  /// [TweenSequence], triggered by a timer every 4–6 s (v4.13).
   late final AnimationController _flashController;
   late final Animation<double> _flashAnimation;
   Timer? _flashTimer;
   final math.Random _random = math.Random();
 
-  /// 0..1 bolt x position for the current Udaas strike, picked
-  /// fresh on every flash so each bolt tears through a different
-  /// cloud pocket. Passed down to [AmbientLayer] (and from
-  /// there to the storm shader).
+  /// 0..1 horizontal position of the current Udaas lightning
+  /// glow, picked fresh on every flash so each flash blooms
+  /// from a different cloud pocket.
   double _boltX = 0.5;
 
   @override
@@ -155,8 +154,10 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       for (final String asset in <String>{
-        // v4.12 — no storm_clouds.png: Udaas's clouds and rain
-        // are procedural inside the storm shader now.
+        // v4.13 — the generated photorealistic backgrounds
+        // (Khush sunrise + Udaas storm valley artwork).
+        'assets/images/bg_khush.png',
+        'assets/images/bg_udaas.png',
         // v4.4 — the small realistic crescent moon + the distant
         // ringed planet (the old moon_3d.png and the cartoon star
         // sprite are no longer used).
@@ -248,12 +249,12 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
   }
 
   /// Schedules the next Udaas lightning flash (4–6 s out,
-  /// v4.12), or cancels the flash when the mood is not Udaas.
+  /// v4.13), or cancels the flash when the mood is not Udaas.
   /// The flash itself is the 400 ms double-blink on
-  /// [_flashController]. On every strike a fresh bolt x is
-  /// picked (0.15..0.85, so the bolt never hugs the screen
+  /// [_flashController]. On every flash a fresh glow x is
+  /// picked (0.15..0.85, so the glow never hugs the screen
   /// edge) and [onLightningStrike] fires at the exact same
-  /// moment — the thunder clap lands in sync with the bolt.
+  /// moment — the thunder clap lands in sync with the flash.
   void _scheduleFlash() {
     _flashTimer?.cancel();
     _flashTimer = null;
@@ -310,21 +311,21 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
                       key: ValueKey<String>(widget.mood.name),
                       mood: widget.mood,
                       theme: widget.theme,
-                      // The flash animation drives the bolt and
-                      // the volumetric glow *inside* the Udaas
-                      // clouds, in sync with the screen-wide
-                      // flash below and the thunder clap.
+                      // The flash animation drives the orb glow
+                      // in [AmbientLayer], in sync with the
+                      // screen-wide flash below and the thunder
+                      // clap.
                       lightningFlash: _flashAnimation,
-                      lightningBoltX: _boltX,
                     ),
                   ),
                 ),
               ),
-              // Udaas lightning flash (v4.12) — a SOFT diffused
+              // Udaas lightning flash (v4.13) — a SOFT diffused
               // bluish-white glow from the top sky, not a harsh
               // full-screen white box: a radial gradient fading
               // to nothing, behind the glass cards so they catch
-              // the glow through the blur.
+              // the glow through the blur. It blooms from a
+              // fresh cloud pocket on every flash (_boltX).
               if (widget.mood == Mood.udaas)
                 Positioned.fill(
                   child: IgnorePointer(
@@ -336,7 +337,7 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
                         return Container(
                           decoration: BoxDecoration(
                             gradient: RadialGradient(
-                              center: const Alignment(0.2, -0.9),
+                              center: Alignment(_boltX * 2 - 1, -0.9),
                               radius: 1.4,
                               colors: <Color>[
                                 const Color(0xFFDCE8FF)
