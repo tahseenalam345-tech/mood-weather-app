@@ -10,6 +10,12 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // Required by flutter_local_notifications (it uses java.time):
+        // core library desugaring brings java.time APIs to older
+        // Android versions. The plugin's minimum is API 21; this app's
+        // minSdk is 24 (flutter.minSdkVersion default in Flutter 3.50),
+        // so no multiDex flag or minSdk change is needed.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -46,4 +52,12 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Core library desugaring for flutter_local_notifications (java.time).
+    // 2.1.4 is the version the plugin itself uses and its README
+    // prescribes; AGP here is 9.3.1, above the plugin's stated
+    // minimum AGP 8.11.1.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
