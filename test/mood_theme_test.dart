@@ -102,12 +102,12 @@ void main() {
       // The exact overlay filenames (one per mood that has one;
       // Khush is generated artwork, no PNG; Ghussa is generated
       // artwork, no PNG; Udaas is generated artwork, no PNG;
-      // Pareshan is generated artwork, no PNG).
+      // Pareshan is generated artwork, no PNG; Thaka Hua is
+      // generated artwork, no PNG).
       expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay, isNull);
-      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
-          'assets/overlays/moon_crescent_3d.png');
+      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
           'assets/overlays/sakura_branch.png');
@@ -117,12 +117,12 @@ void main() {
       // Ghussa has none (v4.5 — the embers are procedural
       // inside the storm shader), Pareshan has none (the fog
       // is generated artwork + painter mist), and Thaka Hua
-      // has none (v4.4 — the stars are procedural inside the
-      // cosmos shader).
+      // has none (v4.13.5 — the stars are twinkling painter
+      // sparkles + a shooting star).
       expect(MoodTheme.byMood[Mood.udaas]!.ambientSprite, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientSprite, isNull);
-      // v4.4 — no cartoon star sprite: the stars are
-      // procedural inside the cosmos shader.
+      // v4.13.5 — no cartoon star sprite: the stars are
+      // twinkling painter sparkles + a shooting star.
       expect(MoodTheme.byMood[Mood.thakaHua]!.ambientSprite, isNull);
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientSprite,
           'assets/overlays/sprite_petal.png');
@@ -243,11 +243,12 @@ void main() {
       // either — the fire is the generated artwork + a
       // particle overlay (v4.13.1). Udaas has none either —
       // the storm valley is generated artwork (v4.13).
+      // Thaka Hua has none either — the cosmic night is
+      // generated artwork (v4.13.5).
       expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay, isNull);
-      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay,
-          'assets/overlays/moon_crescent_3d.png');
+      expect(MoodTheme.byMood[Mood.thakaHua]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.pareshan]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.purSukoon]!.ambientOverlay,
           'assets/overlays/sakura_branch.png');
@@ -263,8 +264,11 @@ void main() {
       // dark charcoal header.
       expect(MoodTheme.byMood[Mood.udaas]!.headerTextColor,
           const Color(0xFFF2F6FA));
+      // v4.13.5 — Thaka Hua is generated artwork now (deep
+      // cosmic night), so its header is luminous silver-white
+      // (#F5F3FA).
       expect(MoodTheme.byMood[Mood.thakaHua]!.headerTextColor,
-          MoodTheme.paper);
+          const Color(0xFFF5F3FA));
       expect(MoodTheme.byMood[Mood.ghussa]!.headerTextColor,
           MoodTheme.paper);
       // v4.13.4 — Pareshan is a dark scene now (twilight fog
@@ -283,8 +287,9 @@ void main() {
       // White 0.60 on light scenes, black 0.60 on the dark
       // scenes — with the BackdropFilter blur, the Ghussa fire
       // glow reads as a warm haze behind the bar, never a wash
-      // over the icons. Thaka Hua is the exception: black 0.35,
-      // so the deep space background shines through cleanly.
+      // over the icons. Thaka Hua (v4.13.5) uses dark-obsidian
+      // frosted glass black 0.45, so the deep cosmic night
+      // shines through cleanly.
       // Udaas (v4.12) uses dark frosted glass black 0.45 so the
       // storm valley shines through cleanly.
       for (final Mood mood in <Mood>[
@@ -304,7 +309,7 @@ void main() {
       expect(MoodTheme.byMood[Mood.udaas]!.navFill,
           const Color(0x73000000));
       expect(MoodTheme.byMood[Mood.thakaHua]!.navFill,
-          const Color(0x59000000));
+          const Color(0x73000000));
     });
 
     test('lerp blends the header colour and the nav fill', () {
@@ -527,36 +532,36 @@ void main() {
     });
   });
 
-  group('Deep Universe — Thaka Hua (v4.4)', () {
-    test('Thaka Hua is the obsidian cosmos, not the old flat purple', () {
+  group('Deep Cosmic Night — Thaka Hua (v4.13.5)', () {
+    test('Thaka Hua is the obsidian cosmic night, not the old flat purple', () {
       final MoodTheme theme = MoodTheme.byMood[Mood.thakaHua]!;
       expect(theme.gradientTop, const Color(0xFF04040A));
       expect(theme.gradientMiddle, const Color(0xFF120E24));
       expect(theme.gradientBottom, const Color(0xFF1E173B));
-      // The mesh gradient is the shader's static twin, so the
-      // fallback (shader unavailable) is the same night.
+      // The mesh gradient is the artwork's static twin, so the
+      // fallback (PNG missing) is the same night.
       expect(theme.meshColors.first, const Color(0xFF04040A));
     });
 
-    test('the moon is a small realistic crescent + a distant planet', () {
+    test('the moon + planet live inside the generated artwork', () {
       final MoodTheme theme = MoodTheme.byMood[Mood.thakaHua]!;
-      expect(theme.ambientOverlay,
-          'assets/overlays/moon_crescent_3d.png');
-      expect(theme.ambientPlanet, 'assets/overlays/planet_rings.png');
-      // No cartoon star sprite — the stars are procedural inside
-      // the cosmos shader.
+      // No overlay PNGs anymore (v4.13.5) — the crescent moon
+      // and the ringed planet are painted inside bg_thaka.png.
+      expect(theme.ambientOverlay, isNull);
+      expect(theme.ambientPlanet, isNull);
+      // No cartoon star sprite — the stars are twinkling
+      // painter sparkles + a shooting star.
       expect(theme.ambientSprite, isNull);
       for (final Mood mood in Mood.values) {
-        if (mood == Mood.thakaHua) continue;
         expect(MoodTheme.byMood[mood]!.ambientPlanet, isNull);
       }
     });
 
     test('the pill + nav use dark-obsidian glass on the dark scenes', () {
       final MoodTheme thaka = MoodTheme.byMood[Mood.thakaHua]!;
-      expect(thaka.chipFill, const Color(0x59000000));
+      expect(thaka.chipFill, const Color(0x73000000));
       expect(thaka.chipBorder, const Color(0x38FFFFFF));
-      expect(thaka.navFill, const Color(0x59000000));
+      expect(thaka.navFill, const Color(0x73000000));
       expect(thaka.navBorder, const Color(0x38FFFFFF));
       // v4.5 — Ghussa uses the same dark-obsidian pill glass
       // (black 0.35 + 1px white 0.22) and nav border, but its

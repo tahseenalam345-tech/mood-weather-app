@@ -39,6 +39,16 @@ import '../models/mood.dart';
 /// weather pill and bottom nav use dark-obsidian frosted glass
 /// (black 0.35 + 1px white 0.22 specular border, [chipFill] /
 /// [chipBorder] / [navBorder]) on the Thaka scene only.
+/// v4.13.5 — the Thaka shader is DELETED: the sky is now a
+/// generated photorealistic deep cosmic night painting
+/// (`assets/images/bg_thaka.png`) with a soft silver-indigo
+/// moonlit halo, ultra-fine twinkling starlight sparkles and a
+/// shooting star every ~6 s. The moon/planet overlay PNGs are
+/// DELETED too — the artwork already contains the crescent moon
+/// and the ringed planet inside the image. The pill + nav use
+/// dark-obsidian frosted glass (black 0.45 + 1px white 0.22
+/// specular border) and the labels are luminous silver-white
+/// (#F5F3FA).
 ///
 /// v4.5 — Ghussa is a real-time GPU volcanic storm
 /// (`shaders/ghussa_storm.frag`): dark crimson-charcoal sky
@@ -146,14 +156,15 @@ class MoodTheme {
   /// for Khush (the sun glow and golden bokeh are pure gradients),
   /// Udaas (v4.3 — the rain is a CustomPainter field, the old
   /// sprite was too faint to see), Pareshan (the fog itself
-  /// drifts), and Thaka Hua (v4.4 — the stars are procedural
-  /// inside the cosmos shader, zero icons).
+  /// drifts), and Thaka Hua (v4.13.5 — the stars are twinkling
+  /// painter sparkles + a shooting star, zero icons).
   final String? ambientSprite;
 
   /// Distant ringed planet for Thaka Hua (v4.4 — a realistic 3D
   /// transparent PNG, `planet_rings.png`, rendered near the
-  /// upper-right horizon at ~25% opacity for depth). Null for
-  /// every other mood.
+  /// upper-right horizon at ~25% opacity for depth). v4.13.5 —
+  /// DELETED: the ringed planet lives inside the generated
+  /// bg_thaka.png artwork now, so this is null for every mood.
   final String? ambientPlanet;
 
   /// Frosted-glass card fill and border. Light scenes: white
@@ -414,15 +425,19 @@ class MoodTheme {
       navBorder: Color(0x38FFFFFF),
       isDarkScene: true,
     ),
-    // Thaka Hua — deep obsidian cosmos (v4.4). The sky is a
-    // real-time GPU fragment shader (`shaders/cosmos_night.frag`):
-    // pitch obsidian black (#04040A) at the top/edges, deep
-    // midnight indigo-violet (#120E24, #1E173B) behind the orb.
-    // The mesh gradient below is the shader's static twin, so the
-    // fallback (shader unavailable) is the same night, never the
-    // old flat purple. THE dark scene: white text on
-    // dark-obsidian glass, so the moon, planet and stars read
-    // against the night.
+    // Thaka Hua — photorealistic deep cosmic night (v4.13.5).
+    // The sky is a generated painting (`assets/images/
+    // bg_thaka.png`): pitch obsidian black (#04040A) at the
+    // top/edges, deep midnight indigo-violet (#120E24, #1E173B)
+    // behind the orb, with a soft violet-blue nebula. The mesh
+    // gradient below is the artwork's static twin, so the
+    // fallback (PNG missing) is the same night, never the old
+    // flat purple. THE dark scene: luminous silver-white
+    // (#F5F3FA) text on dark-obsidian glass, so the moon,
+    // planet and stars read against the night. The v4.4 GPU
+    // cosmos shader is DELETED, and the moon/planet overlay
+    // PNGs are DELETED too — the artwork already contains
+    // them inside the image.
     Mood.thakaHua: MoodTheme(
       meshColors: <Color>[
         Color(0xFF04040A),
@@ -438,27 +453,26 @@ class MoodTheme {
       orbBase: Color(0xFF6E6390),
       orbGlow: Color(0xFFA99BD6),
       accent: Color(0xFFB3A5E0),
-      // v4.4 — a small realistic crescent moon (16% of screen
-      // width, top-left below the status bar); the cartoon star
-      // sprites are gone — the stars are procedural inside the
-      // cosmos shader.
-      ambientOverlay: 'assets/overlays/moon_crescent_3d.png',
+      // v4.13.5 — no overlay PNG anymore: the crescent moon
+      // and the ringed planet live inside the generated
+      // bg_thaka.png artwork. No cartoon star sprite either —
+      // the stars are twinkling painter sparkles + a shooting
+      // star.
+      ambientOverlay: null,
       ambientSprite: null,
-      // v4.4 — a distant ringed planet near the upper-right
-      // horizon at ~25% opacity, for depth.
-      ambientPlanet: 'assets/overlays/planet_rings.png',
+      ambientPlanet: null,
       cardFill: Color(0x40000000),
       cardBorder: Color(0xE6FFFFFF),
-      // v4.4 — dark-obsidian frosted glass for the weather pill
-      // and bottom nav: black 0.35 fill + 1px crisp white 0.22
-      // specular border.
-      chipFill: Color(0x59000000),
+      // v4.13.5 — dark-obsidian frosted glass for the weather
+      // pill and bottom nav: black 0.45 fill + 1px crisp white
+      // 0.22 specular border.
+      chipFill: Color(0x73000000),
       chipBorder: Color(0x38FFFFFF),
-      textPrimary: MoodTheme.paper,
-      textSecondary: MoodTheme.paperSoft,
-      textFaint: MoodTheme.paperFaint,
-      headerTextColor: MoodTheme.paper,
-      navFill: Color(0x59000000),
+      textPrimary: Color(0xFFF5F3FA),
+      textSecondary: Color(0xC0F5F3FA),
+      textFaint: Color(0x8CF5F3FA),
+      headerTextColor: Color(0xFFF5F3FA),
+      navFill: Color(0x73000000),
       navBorder: Color(0x38FFFFFF),
       isDarkScene: true,
     ),

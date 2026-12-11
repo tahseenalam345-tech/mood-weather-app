@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../theme/mood_theme.dart';
-import 'cosmos_night.dart';
 
 /// Ambient mood layer (v4.4) — the living sky behind the glass.
 ///
@@ -14,7 +13,9 @@ import 'cosmos_night.dart';
 /// 3D transparent PNG overlays placed FULL-SCREEN edge-to-edge.
 /// v4.3 blends them in properly, because the overlays still read
 /// as static cut-outs with rough edges.
-/// v4.4 rebuilds the Thaka Hua night as a real-time GPU cosmos:
+/// v4.13–v4.13.5 rebuild every mood on generated photorealistic
+/// artwork + soft organic painter overlays (no shaders, no
+/// cartoon icons):
 ///
 /// * Khush — a photorealistic golden sunrise painting
 ///   (`assets/images/bg_khush.png`, 9:16, v4.13): slate-blue
@@ -61,14 +62,25 @@ import 'cosmos_night.dart';
 ///   DELETED, so there is no flat brown/red shader sky. The
 ///   fire glow rises *behind* the solid frosted-glass bottom
 ///   nav (see [_BottomNav]), never over the icons.
-/// * Thaka Hua — the night is now a real-time GPU cosmos
-///   ([CosmosNight], `shaders/cosmos_night.frag`): deep obsidian
-///   gradient, drifting nebula dust, a 3-layer procedural
-///   starfield and a shooting star every ~4.2 s — 100%
-///   procedural, zero cartoon icons. The moon is a small
-///   realistic crescent (16% of the screen width, top-left below
-///   the status bar) in a silver-blue halo, and a distant ringed
-///   planet hangs near the upper-right horizon at ~25% opacity.
+/// * Thaka Hua — a photorealistic deep cosmic night painting
+///   (`assets/images/bg_thaka.png`, 9:16, v4.13.5): pitch
+///   obsidian-black space blending into deep midnight indigo
+///   and soft violet-blue nebula stardust, a realistic
+///   silver-white crescent moon glowing softly in the
+///   upper-left sky, a distant softly blurred ringed planet
+///   on the right horizon, thousands of crisp pinpoint stars,
+///   and serene dark mountain silhouettes at the very bottom
+///   reflecting faint starlight — no text, no orb inside the
+///   image. It breathes with a slow peaceful zoom
+///   (scale 1.02 → 1.07 over 16 s, infinite reverse), plus a
+///   soft silver-indigo moonlit halo pulsing gently over the
+///   crescent moon, ultra-fine twinkling starlight sparkles
+///   and a sleek shooting star every ~6 s. The v4.4 GPU
+///   cosmos shader is DELETED, and so are the
+///   moon_crescent_3d.png crescent overlay and the
+///   planet_rings.png planet overlay — the artwork already
+///   contains the moon and the planet inside the image, so
+///   the overlays would double them.
 /// * Pareshan — a photorealistic twilight fog forest painting
 ///   (`assets/images/bg_pareshan.png`, 9:16, v4.13.4): deep
 ///   slate-indigo / muted lavender dusk sky, dim moonlight
@@ -349,9 +361,12 @@ class _AmbientLayerState extends State<AmbientLayer>
   ///
   /// Ghussa (v4.13.1) breathes harder: scale 1.03 → 1.09 with
   /// a horizontal wind sway (moveX -8 → +8) over 8 s.
+  /// Thaka Hua (v4.13.5) breathes softer: scale 1.02 → 1.07
+  /// over 16 s, no sway.
   Widget _breathingBackground(
     String asset,
     String key, {
+    double scaleBegin = 1.03,
     double scaleEnd = 1.08,
     int durationMs = 12000,
     double moveX = 0.0,
@@ -369,7 +384,7 @@ class _AmbientLayerState extends State<AmbientLayer>
     final animated = image
         .animate(onPlay: (controller) => controller.repeat(reverse: true))
         .scale(
-          begin: const Offset(1.03, 1.03),
+          begin: Offset(scaleBegin, scaleBegin),
           end: Offset(scaleEnd, scaleEnd),
           duration: durationMs.ms,
           curve: Curves.easeInOut,
@@ -486,79 +501,59 @@ class _AmbientLayerState extends State<AmbientLayer>
     ];
   }
 
-  // -- Thaka Hua: real-time GPU deep universe (v4.4). --
+  // -- Thaka Hua: photorealistic deep cosmic night artwork (v4.13.5). --
   //
-  // The sky is a fragment shader (CosmosNight): deep obsidian
-  // cosmos, drifting nebula dust, a 3-layer procedural starfield
-  // and a periodic shooting star — 100% procedural, zero cartoon
-  // icons. The old moon_3d.png (rendered at 62% of the screen
-  // width) and the literal 5-point star sprites are gone. The
-  // moon is now a small realistic crescent (16% of the screen
-  // width, top-left below the status bar with SafeArea padding)
-  // and a distant ringed planet hangs near the upper-right
-  // horizon at ~25% opacity. The moon PNG has verified-clean
-  // alpha (0.32% green fringe), so no dark box edges show — the
-  // clean alpha does the work the spec's BlendMode.screen was
-  // guarding — and the silver-blue halo behind it gives the
-  // rim-light glow.
+  // The v4.4 GPU cosmos shader is DELETED — `shaders/cosmos_night.frag`
+  // is gone, and so are the moon_crescent_3d.png crescent overlay
+  // and the planet_rings.png planet overlay (the new artwork
+  // already contains the crescent moon and the ringed planet
+  // inside the image, so the overlays would double them). The
+  // scene is now a generated photorealistic painting
+  // (`assets/images/bg_thaka.png`, 9:16, no text, no orb inside
+  // the image): pitch obsidian-black space blending into deep
+  // midnight indigo and soft violet-blue nebula stardust, a
+  // realistic silver-white crescent moon glowing softly in the
+  // upper-left sky, a distant softly blurred ringed planet on
+  // the right horizon, thousands of crisp pinpoint stars, and
+  // serene dark mountain silhouettes at the very bottom
+  // reflecting faint starlight. It breathes with a slow
+  // peaceful zoom (scale 1.02 → 1.07 over 16 s, infinite
+  // reverse). On top of the artwork: a soft silver-indigo
+  // moonlit halo pulsing gently over the crescent moon,
+  // ultra-fine twinkling starlight sparkles, and a sleek
+  // shooting star streaking gracefully across the upper sky
+  // every ~6 s. No cartoon shapes, no thick lines, no
+  // shaders. Everything sits behind the center orb and the
+  // UI cards. If the PNG is missing the obsidian mesh
+  // gradient underneath still shows — never a crash, never
+  // a black screen.
   List<Widget> _thakaLayers(double t, double w, double h) {
-    // SafeArea top inset (status bar / notch) — the moon sits
-    // below the app bar (whose leading music button occupies the
-    // top-left corner), so nothing collides with it.
-    final double topInset = MediaQuery.paddingOf(context).top;
-    final double moonWidth = w * 0.16;
-    // The crescent PNG is 1024x683 (1.5:1).
-    final double moonHeight = moonWidth / 1.5;
-    final double moonTop = topInset + 64.0;
-    final double moonLeft = 16.0;
-    // Gentle floating motion: ±4 px on a 30 s period.
-    final double floatY = 4.0 * math.sin(t * math.pi * 2 * 2);
-    final double planetWidth = w * 0.22;
-    final double planetHeight = planetWidth / 1.5;
-    final double glowSize = moonWidth * 2.4;
     return <Widget>[
-      // 1. The GPU cosmos shader, full-screen, behind everything.
-      // If the shader cannot load on this platform, CosmosNight
-      // renders nothing and the obsidian mesh gradient underneath
-      // still shows — never a crash, never a black screen.
+      // 1. The generated artwork, full-screen, breathing with
+      // a slow peaceful zoom.
+      _breathingBackground(
+        'assets/images/bg_thaka.png',
+        'thaka_artwork',
+        scaleBegin: 1.02,
+        scaleEnd: 1.07,
+        durationMs: 16000,
+      ),
+      // 2. Soft silver-indigo moonlit halo over the crescent
+      // moon in the upper-left — a borderless radial glow
+      // (BlendMode.screen, opacity 0.15 → 0.30) breathing
+      // slowly on the 60 s drift clock.
       Positioned.fill(
-        key: const ValueKey<String>('thaka_cosmos'),
-        child: CosmosNight(time: t),
+        child: CustomPaint(
+          painter: _ThakaMoonHaloPainter(t: t),
+        ),
       ),
-      // 2. Soft silver-blue halo behind the moon — the rim-light
-      // glow that melts the crescent into the night sky.
-      _radialGlow(
-        color: const Color(0xFFBFD4FF),
-        size: glowSize,
-        opacity: 0.25,
-        top: moonTop + moonHeight / 2 - glowSize / 2 + floatY,
-        left: moonLeft + moonWidth / 2 - glowSize / 2,
-      ),
-      // 3. The realistic 3D crescent moon, small and properly
-      // scaled: 16% of the screen width.
-      Positioned(
-        key: const ValueKey<String>('thaka_moon'),
-        top: moonTop + floatY,
-        left: moonLeft,
-        width: moonWidth,
-        height: moonHeight,
-        child: _overlay(widget.theme.ambientOverlay),
-      ),
-      // 4. A distant ringed planet near the upper-right horizon,
-      // softly blurred and at ~25% opacity, for depth — it must
-      // never distract from the center liquid orb.
-      Positioned(
-        key: const ValueKey<String>('thaka_planet'),
-        top: h * 0.11,
-        right: 16.0,
-        width: planetWidth,
-        height: planetHeight,
-        child: ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 1.5, sigmaY: 1.5),
-          child: Opacity(
-            opacity: 0.25,
-            child: _overlay(widget.theme.ambientPlanet),
-          ),
+      // 3. Twinkling starlight sparkles + a shooting star
+      // every ~6 s across the upper sky. Ultra-fine 1–2 px
+      // soft radial glows only — no cartoon shapes, no thick
+      // lines.
+      Positioned.fill(
+        child: CustomPaint(
+          painter: _ThakaStarlightPainter(t: t),
         ),
       ),
     ];
@@ -1271,5 +1266,229 @@ class _PareshanLightPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PareshanLightPainter oldDelegate) =>
+      t != oldDelegate.t;
+}
+
+/// Soft silver-indigo moonlit halo (v4.13.5) — a borderless
+/// radial glow breathing gently over the crescent moon in the
+/// upper-left of the generated Thaka artwork, so the moon
+/// seems to glow. BlendMode.screen, opacity pulsing 0.15 →
+/// 0.30 on the 60 s drift clock [t]. Soft edges only — no
+/// beams with hard edges, no lines.
+class _ThakaMoonHaloPainter extends CustomPainter {
+  _ThakaMoonHaloPainter({required this.t});
+
+  /// 0..1 of the 60 s drift clock.
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double pulse = 0.5 + 0.5 * math.sin(t * math.pi * 2);
+    final double alpha = 0.15 + 0.15 * pulse;
+    // The crescent moon in the artwork sits in the
+    // upper-left sky (around 0.25w, 0.26h).
+    _glow(
+      canvas,
+      Offset(size.width * 0.25, size.height * 0.26),
+      size.height * 0.30,
+      const Color(0xFFBFD4FF),
+      alpha,
+    );
+    // A fainter second pool lower in the sky, a breath
+    // behind the moon, so the halo never looks like a
+    // single hard disc.
+    final double secondPulse =
+        0.5 + 0.5 * math.sin((t + 0.4) * math.pi * 2);
+    _glow(
+      canvas,
+      Offset(size.width * 0.38, size.height * 0.42),
+      size.height * 0.22,
+      const Color(0xFF9FA8E8),
+      0.06 + 0.06 * secondPulse,
+    );
+  }
+
+  /// One borderless radial glow, fading to fully transparent
+  /// at its edge.
+  void _glow(
+      Canvas canvas, Offset center, double radius, Color color, double alpha) {
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          center,
+          radius,
+          <Color>[
+            color.withValues(alpha: alpha),
+            color.withValues(alpha: alpha * 0.35),
+            color.withValues(alpha: 0.0),
+          ],
+          <double>[0.0, 0.55, 1.0],
+        )
+        ..blendMode = BlendMode.screen,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ThakaMoonHaloPainter oldDelegate) =>
+      t != oldDelegate.t;
+}
+
+/// One twinkling starlight sparkle (v4.13.5): an ultra-fine
+/// soft starlight dot drifting nowhere — it only twinkles
+/// in place, so the night sky shimmers without any motion
+/// that could read as a cartoon shape.
+class _ThakaSparkle {
+  const _ThakaSparkle({
+    required this.x,
+    required this.y,
+    required this.phase,
+    required this.speed,
+    required this.radius,
+    required this.alpha,
+  });
+
+  /// Horizontal seed, 0..1 of the width.
+  final double x;
+
+  /// Vertical seed, 0..1 of the height (upper sky biased).
+  final double y;
+
+  /// Start offset in the cycle, 0..1.
+  final double phase;
+
+  /// Twinkle cycles per 60 s clock.
+  final double speed;
+
+  /// Soft glow radius in pixels (1–2).
+  final double radius;
+
+  /// Peak opacity, 0..1.
+  final double alpha;
+}
+
+/// Twinkling starlight + shooting star (v4.13.5) — ultra-fine
+/// 1–2 px softly pulsing starlight sparkles scattered across
+/// the upper sky, plus one sleek diagonal shooting star
+/// streaking gracefully every ~6 s. The streak is a thin,
+/// soft-edged, fading diagonal with a glowing head (a
+/// linear-gradient line with a round cap, never a thick bar,
+/// never a hard straight line). Driven by the 60 s drift
+/// clock [t]: 10 shooting-star windows per clock, one star
+/// per window, so a star falls about every 6 s. No cartoon
+/// shapes, no thick lines.
+class _ThakaStarlightPainter extends CustomPainter {
+  _ThakaStarlightPainter({required this.t});
+
+  /// 0..1 of the 60 s drift clock.
+  final double t;
+
+  static final List<_ThakaSparkle> _sparkles = _buildSparkles();
+
+  static List<_ThakaSparkle> _buildSparkles() {
+    final math.Random rand = math.Random(4135);
+    return List<_ThakaSparkle>.generate(36, (int i) {
+      return _ThakaSparkle(
+        x: rand.nextDouble(),
+        // Upper two-thirds of the sky, where the stars are.
+        y: rand.nextDouble() * 0.66,
+        phase: rand.nextDouble(),
+        speed: 0.8 + rand.nextDouble() * 1.6,
+        radius: 1.0 + rand.nextDouble() * 1.0,
+        alpha: 0.12 + rand.nextDouble() * 0.18,
+      );
+    });
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // 1. Twinkling sparkles — soft radial glows that breathe
+    // in and out in place.
+    for (final _ThakaSparkle s in _sparkles) {
+      final double a = (t * s.speed + s.phase) * math.pi * 2;
+      final double twinkle = 0.55 + 0.45 * math.sin(a);
+      final Offset c = Offset(s.x * size.width, s.y * size.height);
+      canvas.drawCircle(
+        c,
+        s.radius,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            c,
+            s.radius,
+            <Color>[
+              const Color(0xFFE8ECFF)
+                  .withValues(alpha: s.alpha * twinkle),
+              const Color(0xFFE8ECFF).withValues(alpha: 0.0),
+            ],
+            <double>[0.0, 1.0],
+          )
+          ..blendMode = BlendMode.screen,
+      );
+    }
+
+    // 2. Shooting star — one per ~6 s window. The window
+    // index seeds a slight variation in the start point, so
+    // no two falls trace the exact same line.
+    const double windowsPerClock = 10.0;
+    final double window = t * windowsPerClock;
+    final int k = window.floor();
+    final double p = window - k;
+    // Visible only during the first ~22% of each window
+    // (~1.3 s), fading in fast and out gently.
+    if (p > 0.22) return;
+    final double envelope = math.sin((p / 0.22) * math.pi);
+    if (envelope <= 0.02) return;
+    final double jitter =
+        (math.sin(k * 12.9898) * 43758.5453) % 1.0 * 0.10;
+    final double startX = size.width * (0.72 + jitter);
+    final double startY = size.height * (0.06 + jitter * 0.5);
+    // The head travels diagonally down-left across the upper
+    // sky as the window progresses.
+    final double travel = p / 0.22;
+    final double headX = startX - travel * size.width * 0.38;
+    final double headY = startY + travel * size.height * 0.20;
+    // The tail trails up-right behind the head.
+    final double tailLen = size.width * 0.16;
+    final double tailX = headX + tailLen * 0.82;
+    final double tailY = headY - tailLen * 0.55;
+    final Paint streakPaint = Paint()
+      ..shader = ui.Gradient.linear(
+        Offset(tailX, tailY),
+        Offset(headX, headY),
+        <Color>[
+          const Color(0xFFDCE8FF).withValues(alpha: 0.0),
+          const Color(0xFFDCE8FF)
+              .withValues(alpha: 0.55 * envelope),
+          const Color(0xFFFFFFFF).withValues(alpha: 0.85 * envelope),
+        ],
+        <double>[0.0, 0.75, 1.0],
+      )
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..blendMode = BlendMode.screen;
+    canvas.drawLine(Offset(tailX, tailY), Offset(headX, headY), streakPaint);
+    // Glowing head — a soft radial glow, not a hard dot.
+    final Offset head = Offset(headX, headY);
+    canvas.drawCircle(
+      head,
+      3.0,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          head,
+          3.0,
+          <Color>[
+            const Color(0xFFFFFFFF)
+                .withValues(alpha: 0.9 * envelope),
+            const Color(0xFFFFFFFF).withValues(alpha: 0.0),
+          ],
+          <double>[0.0, 1.0],
+        )
+        ..blendMode = BlendMode.screen,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ThakaStarlightPainter oldDelegate) =>
       t != oldDelegate.t;
 }

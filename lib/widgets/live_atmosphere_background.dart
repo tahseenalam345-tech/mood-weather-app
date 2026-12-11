@@ -19,8 +19,8 @@ import 'tap_ripple_layer.dart';
 /// painting for Khush, a photorealistic storm-valley painting
 /// for Udaas, a photorealistic volcanic storm-valley painting
 /// for Ghussa (v4.13.1), a photorealistic twilight fog forest
-/// painting for Pareshan (v4.13.4), a real-time GPU cosmos for
-/// Thaka Hua,
+/// painting for Pareshan (v4.13.4), a photorealistic deep cosmic
+/// night painting for Thaka Hua (v4.13.5),
 /// and the 3D liquid orb PNG in the hero area (that PNG lives in
 /// [LiquidOrbHero], on top of this layer).
 ///
@@ -28,9 +28,9 @@ import 'tap_ripple_layer.dart';
 /// 1. the animated pastel mesh gradient — the base, morphing over
 ///    600 ms when the mood changes;
 /// 2. [AmbientLayer] — the mood's 3D overlay atmosphere (sunrise
-///    artwork, storm-valley artwork + rain, GPU storm +
-///    fire glow + embers, moon + stars, drifting fog, sakura +
-///    petals) in a non-interactive [IgnorePointer] layer, with
+///    artwork, storm-valley artwork + rain, volcanic artwork +
+///    lava glow + smoke, cosmic night artwork + starlight,
+///    drifting fog, sakura + petals) in a non-interactive [IgnorePointer] layer, with
 ///    a gentle tilt parallax so the sky has depth;
 /// 3. the Udaas lightning flash — a soft diffused bluish-white
 ///    glow from the top sky (a radial gradient, never a harsh
@@ -166,11 +166,11 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
         // v4.13.4 — the generated twilight fog forest
         // artwork for Pareshan.
         'assets/images/bg_pareshan.png',
-        // v4.4 — the small realistic crescent moon + the distant
-        // ringed planet (the old moon_3d.png and the cartoon star
-        // sprite are no longer used).
-        'assets/overlays/moon_crescent_3d.png',
-        'assets/overlays/planet_rings.png',
+        // v4.13.5 — the generated deep cosmic night artwork
+        // for Thaka Hua. The old moon_crescent_3d.png +
+        // planet_rings.png overlays are DELETED — the moon
+        // and planet live inside the artwork now.
+        'assets/images/bg_thaka.png',
         'assets/overlays/sakura_branch.png',
         // v4.13.1 — no flames.png, no sprite_ember.png:
         // Ghussa's fire is the generated artwork and the
