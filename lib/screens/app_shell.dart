@@ -428,11 +428,15 @@ class _AppShellState extends State<AppShell>
     // Follow the mood with the ambient soundscape too (v4.10):
     // a 600 ms cross-fade to the new loop; a no-op when muted.
     await _ambientService.setMood(mood);
-    // Log the pick for today — one entry per calendar day, replaced
-    // if the mood is changed again later today. A storage failure
-    // never blocks the mood change itself.
+    // Log the pick for today — v1.1: one auto entry per calendar
+    // day (id `auto-yyyy-MM-dd`), with the exact timestamp and the
+    // live weather snapshot when one is live. A later tap the same
+    // day updates that auto entry (mood + timestamp + fresh
+    // weather) and keeps any intensity / tags / note the user
+    // added by editing it. A storage failure never blocks the
+    // mood change itself.
     try {
-      await _logService?.logMood(mood);
+      await _logService?.logAutoMood(mood, snapshot: _snapshot);
     } catch (_) {
       // The log and report simply keep showing the last loaded days.
     }
@@ -791,10 +795,12 @@ class _AppShellState extends State<AppShell>
                   ),
                   LogScreen(
                     logService: _logService,
-                    logDays: _logDays,
                     logUnavailable: _logUnavailable,
                     accent: theme.accent,
                     theme: theme,
+                    temperatureUnit: _tempUnit,
+                    snapshot: _snapshot,
+                    onLogChanged: _refreshLog,
                   ),
                   ReportScreen(
                     logService: _logService,
