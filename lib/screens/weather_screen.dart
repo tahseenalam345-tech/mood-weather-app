@@ -78,7 +78,9 @@ class WeatherScreen extends StatefulWidget {
 
   /// Fired whenever the mapped weather mood changes. The shell
   /// mirrors it for the whole-screen background + nav theme only
-  /// while this tab is active; it NEVER writes the Home mood.
+  /// while this tab is active, and (v4.14.3) switches the ambient
+  /// soundscape to it while this tab is active; it NEVER writes
+  /// the Home mood.
   final ValueChanged<Mood>? onWeatherMoodChanged;
 
   @override
@@ -675,7 +677,6 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
   Widget _hourlyCard(WeatherDetail d, MoodTheme theme) {
     final Color ink = theme.textPrimary;
-    final Color inkSoft = theme.textSecondary;
     return GlassCard(
       theme: theme,
       child: Column(
@@ -694,72 +695,189 @@ class _WeatherScreenState extends State<WeatherScreen> {
           const SizedBox(height: 12),
           SizedBox(
             height: 116,
-            child: ListView.builder(
+            child: ListView(
               scrollDirection: Axis.horizontal,
-              itemCount: d.hourly.length,
-              itemBuilder: (context, index) {
-                final HourlyWeather h = d.hourly[index];
-                return Container(
-                  width: 62,
-                  margin: const EdgeInsets.only(right: 8),
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                  decoration: BoxDecoration(
-                    color: index == 0
-                        ? theme.accent.withValues(alpha: 0.25)
-                        : theme.cardFill.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: index == 0
-                          ? theme.accent
-                          : theme.cardBorder,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        index == 0 ? 'Now' : _formatHour(h.time),
-                        style: AppFonts.jakarta(
-                          color: ink,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          shadows: _textShadow(theme),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      WeatherConditionIcon(
-                        condition: h.condition,
-                        isDay: h.isDay,
-                        size: 30,
-                        color: ink,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        h.precipProbability > 0
-                            ? '${h.precipProbability}%'
-                            : '—',
-                        style: AppFonts.jakarta(
-                          color: const Color(0xFF7FB8FF),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          shadows: _textShadow(theme),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${h.temperatureC.round()}°',
-                        style: AppFonts.jakarta(
-                          color: inkSoft,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          shadows: _textShadow(theme),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+              // v4.14.3 — hourly cards plus a Sunrise / Sunset card
+              // inserted at its matching hour slot (see
+              // [_hourlyStripItems]); same 62-wide layout and 30px
+              // icon as the hourly cards, so the 116px strip height
+              // from the v4.14.1 overflow fix still fits.
+              children: _hourlyStripItems(d, theme),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Next 24 Hours strip contents (v4.14.3): the hourly cards in
+  /// order, plus a Sunrise / Sunset card inserted at its matching
+  /// hour slot, in chronological order among them.
+  ///
+  /// An event is shown ONLY when it falls inside the displayed
+  /// 24h window (after the first hourly slot, before the last
+  /// slot + 1h). Sunrise/sunset come from today's forecast, so a
+  /// sunrise that already passed — or a sunset after the window
+  /// ends — is simply omitted, never shown with a wrong time.
+  List<Widget> _hourlyStripItems(WeatherDetail d, MoodTheme theme) {
+    final List<_StripSlot> slots = _hourlySlots(d);
+    final List<Widget> items = <Widget>[];
+    int hourIndex = 0;
+    for (final _StripSlot slot in slots) {
+      if (slot.isSunrise != null) {
+        items.add(_sunEventCard(slot.time, slot.isSunrise!, theme));
+      } else {
+        items.add(_hourCard(slot.hour!, hourIndex, theme));
+        hourIndex++;
+      }
+    }
+    return items;
+  }
+
+  /// Merges the hourly cards with the sunrise/sunset events that
+  /// fall inside the displayed window, in chronological order.
+  List<_StripSlot> _hourlySlots(WeatherDetail d) {
+    final List<HourlyWeather> hours = d.hourly;
+    final List<_StripSlot> slots =
+        hours.map(_StripSlot.hour).toList();
+    if (hours.isEmpty) return slots;
+    final DateTime windowStart = hours.first.time;
+    final DateTime windowEnd =
+        hours.last.time.add(const Duration(hours: 1));
+    final List<_StripSlot> events = <_StripSlot>[
+      if (d.sunrise != null) _StripSlot.sun(d.sunrise!, true),
+      if (d.sunset != null) _StripSlot.sun(d.sunset!, false),
+    ];
+    for (final _StripSlot event in events) {
+      // Outside the window: omit, never show a wrong time.
+      if (!event.time.isAfter(windowStart) ||
+          !event.time.isBefore(windowEnd)) {
+        continue;
+      }
+      int at = slots.indexWhere(
+          (_StripSlot s) => s.time.isAfter(event.time));
+      if (at < 0) at = slots.length;
+      slots.insert(at, event);
+    }
+    return slots;
+  }
+
+  /// One hourly card (unchanged from v4.14.1 — extracted so the
+  /// strip can interleave sun-event cards). Index 0 is the "Now"
+  /// card and gets the accent tint.
+  Widget _hourCard(HourlyWeather h, int index, MoodTheme theme) {
+    final Color ink = theme.textPrimary;
+    final Color inkSoft = theme.textSecondary;
+    return Container(
+      width: 62,
+      margin: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      decoration: BoxDecoration(
+        color: index == 0
+            ? theme.accent.withValues(alpha: 0.25)
+            : theme.cardFill.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: index == 0 ? theme.accent : theme.cardBorder,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            index == 0 ? 'Now' : _formatHour(h.time),
+            style: AppFonts.jakarta(
+              color: ink,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              shadows: _textShadow(theme),
+            ),
+          ),
+          const SizedBox(height: 6),
+          WeatherConditionIcon(
+            condition: h.condition,
+            isDay: h.isDay,
+            size: 30,
+            color: ink,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            h.precipProbability > 0 ? '${h.precipProbability}%' : '—',
+            style: AppFonts.jakarta(
+              color: const Color(0xFF7FB8FF),
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              shadows: _textShadow(theme),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${h.temperatureC.round()}°',
+            style: AppFonts.jakarta(
+              color: inkSoft,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              shadows: _textShadow(theme),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Sunrise / Sunset card (v4.14.3) — same 62-wide layout and
+  /// 30px icon as the hourly cards, so the 116px strip height
+  /// still fits: hour label, sun PNG, "Sunrise"/"Sunset", and the
+  /// exact time (e.g. "6:52 AM"). Accent tint + border mark it as
+  /// an event, like the "Now" card.
+  Widget _sunEventCard(DateTime time, bool isSunrise, MoodTheme theme) {
+    final Color ink = theme.textPrimary;
+    final Color inkSoft = theme.textSecondary;
+    return Container(
+      width: 62,
+      margin: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      decoration: BoxDecoration(
+        color: theme.accent.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.accent),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _formatHour(time),
+            style: AppFonts.jakarta(
+              color: ink,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              shadows: _textShadow(theme),
+            ),
+          ),
+          const SizedBox(height: 6),
+          _SunEventIcon(
+            isSunrise: isSunrise,
+            size: 30,
+            color: ink,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isSunrise ? 'Sunrise' : 'Sunset',
+            style: AppFonts.jakarta(
+              color: ink,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              shadows: _textShadow(theme),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            _formatHHMM(time),
+            style: AppFonts.jakarta(
+              color: inkSoft,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              shadows: _textShadow(theme),
             ),
           ),
         ],
@@ -1195,6 +1313,14 @@ class _WeatherScreenState extends State<WeatherScreen> {
     return '$h ${t.hour < 12 ? 'AM' : 'PM'}';
   }
 
+  /// Exact clock time with minutes (v4.14.3 — the sunrise/sunset
+  /// cards show e.g. "6:52 AM").
+  String _formatHHMM(DateTime t) {
+    final int h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    final String m = t.minute.toString().padLeft(2, '0');
+    return '$h:$m ${t.hour < 12 ? 'AM' : 'PM'}';
+  }
+
   String _formatLocalTime(DateTime t) {
     final String day = _weekdays[t.weekday - 1];
     final String month = _months[t.month - 1];
@@ -1219,6 +1345,64 @@ class _WeatherScreenState extends State<WeatherScreen> {
     if (uv < 8) return 'High';
     if (uv < 11) return 'Very high';
     return 'Extreme';
+  }
+}
+
+/// One slot in the Next 24 Hours strip (v4.14.3): an hourly card
+/// ([isSunrise] null) or a sunrise / sunset card.
+class _StripSlot {
+  // Not const: `h.time` is not a constant expression.
+  _StripSlot.hour(HourlyWeather h)
+      : hour = h,
+        time = h.time,
+        isSunrise = null;
+
+  _StripSlot.sun(this.time, this.isSunrise) : hour = null;
+
+  final HourlyWeather? hour;
+  final DateTime time;
+
+  /// Null = hourly card, true = sunrise, false = sunset.
+  final bool? isSunrise;
+}
+
+/// Sunrise / sunset PNG (v4.14.3, assets/images/weather_icons/
+/// sunrise.png + sunset.png) with the same never-crash fallback
+/// as [WeatherConditionIcon]: a flat Material icon when the PNG
+/// is not placed yet, so a fresh pull without the icons ZIP still
+/// runs.
+class _SunEventIcon extends StatelessWidget {
+  const _SunEventIcon({
+    required this.isSunrise,
+    required this.size,
+    required this.color,
+  });
+
+  final bool isSunrise;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Image.asset(
+        isSunrise
+            ? 'assets/images/weather_icons/sunrise.png'
+            : 'assets/images/weather_icons/sunset.png',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        errorBuilder: (context, _, _) => Icon(
+          isSunrise
+              ? Icons.wb_twilight_outlined
+              : Icons.nights_stay_outlined,
+          color: color,
+          size: size,
+        ),
+      ),
+    );
   }
 }
 
