@@ -6,10 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import '../services/audio_coordinator.dart';
 import '../theme/mood_theme.dart';
 
-/// Header audio pill (v1.2.0) — the single audio control in the top
-/// bar, replacing the old standalone music button. Lives in the
-/// AppBar's bottom row on the Home and Weather tabs (see
-/// [AudioPillBar]).
+/// Header audio pill (v1.2.0; v1.2.1 pill-overflow fix) — the single
+/// audio control in the top bar, replacing the old standalone music
+/// button. Lives in the AppBar's bottom row on the Home and Weather
+/// tabs (see [AudioPillBar]).
+///
+/// v1.2.1 — the pill's Row overflowed on narrow phones (the
+/// 'Sounds & Tilawat' button ran past the pill's right edge and
+/// Flutter's debug overflow banner painted inside the pill). The
+/// studio button is now a compact icon + 'Sounds', paddings are
+/// tightened, and the track name stays in an [Expanded] with
+/// ellipsis, so the whole row fits with room to spare.
 ///
 /// Shows the TRUE current state, driven by the coordinator — never
 /// a fake "playing" display:
@@ -145,7 +152,7 @@ class _AudioPillState extends State<AudioPill>
                     onTap: () => widget.coordinator.togglePill(),
                     customBorder: const CircleBorder(),
                     child: Padding(
-                      padding: const EdgeInsets.all(6),
+                      padding: const EdgeInsets.all(4),
                       child: Icon(
                         audioState.playing
                             ? Icons.pause_circle_filled
@@ -161,7 +168,7 @@ class _AudioPillState extends State<AudioPill>
                     borderRadius: BorderRadius.circular(14),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
+                          horizontal: 6, vertical: 6),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -172,7 +179,13 @@ class _AudioPillState extends State<AudioPill>
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            'Sounds & Tilawat',
+                            // v1.2.1 — short label: the full
+                            // 'Sounds & Tilawat' overflowed the pill
+                            // on narrow phones.
+                            'Sounds',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: textColor,
                               fontSize: 11,
@@ -210,7 +223,9 @@ class _Equalizer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 19,
+      // v1.2.1 — 20, not 19: the four bars + gaps are 19.5 wide
+      // and the 19 box overflowed by half a pixel of its own.
+      width: 20,
       height: 16,
       child: AnimatedBuilder(
         animation: controller,

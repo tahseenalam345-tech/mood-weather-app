@@ -171,7 +171,17 @@ class _LogScreenState extends State<LogScreen> {
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(context).viewInsets.bottom,
               ),
-              child: Container(
+              // v1.2.1 — the sheet is capped at ~55% of the screen
+              // height (it was full-screen) and the content scrolls
+              // internally, so every field plus Save/Delete stays
+              // reachable without the sheet covering the whole
+              // screen.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight:
+                      MediaQuery.of(context).size.height * 0.55,
+                ),
+                child: Container(
                 decoration: BoxDecoration(
                   color: widget.theme?.isDarkScene == true
                       ? const Color(0xFF1B1F32)
@@ -197,14 +207,36 @@ class _LogScreenState extends State<LogScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Text(
-                        isEdit ? 'Edit Entry' : 'Log Mood Entry',
-                        textAlign: TextAlign.center,
-                        style: AppFonts.jakarta(
-                          color: ink,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      // v1.2.1 — header row with a close (X) button
+                      // at the top-right; the 40px spacer on the
+                      // left keeps the title visually centred.
+                      Row(
+                        children: [
+                          const SizedBox(width: 40),
+                          Expanded(
+                            child: Text(
+                              isEdit ? 'Edit Entry' : 'Log Mood Entry',
+                              textAlign: TextAlign.center,
+                              style: AppFonts.jakarta(
+                                color: ink,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () =>
+                                Navigator.of(context).pop(),
+                            tooltip: 'Close',
+                            iconSize: 22,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 40,
+                              height: 40,
+                            ),
+                            icon: Icon(Icons.close, color: ink),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 16),
                       _sheetWeatherRow(entry, liveAvailable),
@@ -365,12 +397,28 @@ class _LogScreenState extends State<LogScreen> {
                                   }
                                 },
                               ),
-                              selectedColor:
-                                  MoodTheme.byMood[selectedMood]!.orbBase
-                                      .withValues(alpha: 0.25),
-                              checkmarkColor: ink,
+                              // v1.2.1 — explicit chip colours: the
+                              // default FilterChip background is the
+                              // light theme surface, so on the dark
+                              // sheet unselected chips were solid
+                              // white boxes with a white label
+                              // (invisible). Unselected is now a dark
+                              // frosted glass with the sheet's ink
+                              // text; selected is a solid mood-accent
+                              // fill with white text + checkmark.
+                              backgroundColor:
+                                  inkSoft.withValues(alpha: 0.12),
+                              selectedColor: MoodTheme.byMood[
+                                      selectedMood]!
+                                  .orbBase,
+                              checkmarkColor: Colors.white,
+                              side: BorderSide(
+                                color: inkSoft.withValues(alpha: 0.25),
+                              ),
                               labelStyle: AppFonts.jakarta(
-                                color: ink,
+                                color: tags.contains(tag)
+                                    ? Colors.white
+                                    : ink,
                                 fontSize: 13,
                                 fontWeight: tags.contains(tag)
                                     ? FontWeight.w700
@@ -496,6 +544,7 @@ class _LogScreenState extends State<LogScreen> {
                     ],
                   ),
                 ),
+              ),
               ),
             );
           },
