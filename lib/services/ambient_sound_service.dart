@@ -92,10 +92,20 @@ class AmbientSoundService {
       remoteUrl:
           'https://assets.mixkit.co/active_storage/sfx/1789/1789-preview.mp3',
     ),
+    // v4.13.6 — was Mixkit "Deep cinematic wind hum" #1177.
+    // That file is a deep sub-300 Hz drone (measured: full-band
+    // mean -13.6 dB but only -41.2 dB above 300 Hz, -61.8 dB
+    // above 1 kHz) — on a phone speaker, which reproduces
+    // almost nothing below ~300 Hz, it plays but sounds like
+    // silence. Replaced with Mixkit "Wind blowing ambience"
+    // #2658 (62 s, loop-trimmed to a seamless 54 s): full-band
+    // -21.5 dB, -26.5 dB above 300 Hz — clearly audible on a
+    // phone speaker. Same filename, same asset-first fallback
+    // chain; only the remote target changed.
     Mood.pareshan: AudioTrack(
       assetPath: 'assets/audio/pareshan_wind.mp3',
       remoteUrl:
-          'https://assets.mixkit.co/active_storage/sfx/1177/1177-preview.mp3',
+          'https://assets.mixkit.co/active_storage/sfx/2658/2658-preview.mp3',
     ),
     Mood.purSukoon: AudioTrack(
       assetPath: 'assets/audio/sukoon_breeze.mp3',

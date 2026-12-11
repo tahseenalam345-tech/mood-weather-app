@@ -574,13 +574,15 @@ class _AmbientLayerState extends State<AmbientLayer>
   // hypnotic zoom + gentle sway (scale 1.03 → 1.08,
   // moveX -6 → +6 over 14 s, infinite reverse). On top of the
   // artwork: two soft painter-based mist layers (Dhundh)
-  // drifting slowly in OPPOSING directions across the mid
-  // and lower screen, a dim pulsing silver-lavender light
-  // beam from the upper sky, and tiny softly blurred mist
-  // motes floating on curved paths. No straight lines, no
-  // hard circles, no tiles — everything is soft radial
-  // mist. Everything sits behind the center purple liquid
-  // orb and the UI cards.
+  // drifting slowly in OPPOSING directions across the full
+  // screen (v4.13.6 — full-screen, NOT two fixed banks: the
+  // banks drew visible horizontal cut lines on device, so
+  // the mist now has no mid-screen edge at all), a dim
+  // pulsing silver-lavender light beam from the upper sky,
+  // and tiny softly blurred mist motes floating on curved
+  // paths. No straight lines, no hard circles, no tiles —
+  // everything is soft radial mist. Everything sits behind
+  // the center purple liquid orb and the UI cards.
   List<Widget> _pareshanLayers(double t, double w, double h) {
     return <Widget>[
       // 1. The generated artwork, full-screen, breathing with
@@ -603,55 +605,79 @@ class _AmbientLayerState extends State<AmbientLayer>
         ),
       ),
       // 3. Living drifting foreground mist (Dhundh) — two
-      // soft mist layers rolling in OPPOSING directions past
-      // the center purple orb: one across the mid screen
-      // drifting right, one across the lower screen drifting
-      // left. Soft radial-gradient mist blobs
-      // (BlendMode.screen, opacity ~0.25) with a vertical
-      // ShaderMask fade so the banks dissolve at their edges.
-      Positioned(
-        top: h * 0.34,
-        left: 0,
-        right: 0,
-        height: h * 0.34,
+      // FULL-SCREEN soft mist layers rolling in OPPOSING
+      // directions past the center purple orb (v4.13.6).
+      //
+      // WHY FULL-SCREEN: the v4.13.4 two fixed banks (mid
+      // 0.34h–0.68h, lower 0.62h–0.92h) showed visible
+      // straight horizontal cut lines on device — the
+      // ShaderMask fade kinks (Mach bands) and the
+      // uncorrelated blob fields at the bank edges read as
+      // seams behind the weather pill and the orb row. A
+      // full-screen layer has NO mid-screen edge at all:
+      // every blob is a radial gradient fading to
+      // transparent, so the mist can never draw a line.
+      // The layers are weighted differently (one
+      // mid-weighted, one lower-weighted) so the mid/lower
+      // drift character is kept, but they overlap heavily
+      // and dissolve into each other — no boundary
+      // anywhere. Each layer only fades at the extreme
+      // top/bottom of the SCREEN (0–10% / 90–100%,
+      // multi-stop smoothstep-like ramp, so no kink reads
+      // as a line) so no blob is ever clipped hard by the
+      // screen edge. Soft radial-gradient mist blobs
+      // (BlendMode.screen, opacity ~0.20).
+      Positioned.fill(
         child: ShaderMask(
           shaderCallback: (Rect bounds) => const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: <Color>[
               Color(0x00FFFFFF),
+              Color(0x8CFFFFFF),
               Color(0xFFFFFFFF),
               Color(0xFFFFFFFF),
+              Color(0x8CFFFFFF),
               Color(0x00FFFFFF),
             ],
-            stops: <double>[0.0, 0.25, 0.75, 1.0],
+            stops: <double>[0.0, 0.05, 0.10, 0.90, 0.95, 1.0],
           ).createShader(bounds),
           blendMode: BlendMode.dstIn,
           child: CustomPaint(
-            painter: _FogDriftPainter(t: t, reverse: false),
+            painter: _FogDriftPainter(
+              t: t,
+              reverse: false,
+              seed: 4134,
+              yMin: 0.05,
+              yMax: 0.80,
+            ),
           ),
         ),
       ),
-      Positioned(
-        top: h * 0.62,
-        left: 0,
-        right: 0,
-        height: h * 0.30,
+      Positioned.fill(
         child: ShaderMask(
           shaderCallback: (Rect bounds) => const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: <Color>[
               Color(0x00FFFFFF),
+              Color(0x8CFFFFFF),
               Color(0xFFFFFFFF),
               Color(0xFFFFFFFF),
+              Color(0x8CFFFFFF),
               Color(0x00FFFFFF),
             ],
-            stops: <double>[0.0, 0.25, 0.75, 1.0],
+            stops: <double>[0.0, 0.05, 0.10, 0.90, 0.95, 1.0],
           ).createShader(bounds),
           blendMode: BlendMode.dstIn,
           child: CustomPaint(
-            painter: _FogDriftPainter(t: t, reverse: true),
+            painter: _FogDriftPainter(
+              t: t,
+              reverse: true,
+              seed: 134,
+              yMin: 0.20,
+              yMax: 0.95,
+            ),
           ),
         ),
       ),
@@ -1045,36 +1071,60 @@ class _FogBlob {
   final double alpha;
 }
 
-/// Living drifting foreground mist (Dhundh, v4.13.4) — soft
-/// silver-violet mist blobs rolling slowly across the mid or
-/// lower screen, in one direction ([reverse] flips it). The
-/// blobs are pure radial gradients (BlendMode.screen, opacity
-/// ~0.25): no tiles, no cut lines, no hard shapes. The layer
-/// is wrapped in a vertical ShaderMask fade (see
-/// [_pareshanLayers]) so the bank dissolves at its top and
-/// bottom edges. Driven by the 60 s drift clock [t].
+/// Living drifting foreground mist (Dhundh, v4.13.4, reworked
+/// v4.13.6) — soft silver-violet mist blobs rolling slowly
+/// across the FULL screen, in one direction ([reverse] flips
+/// it). The blobs are pure radial gradients (BlendMode.screen,
+/// opacity ~0.20): no tiles, no cut lines, no hard shapes.
+/// v4.13.6: the painter no longer paints a fixed bank — the
+/// layer is full-screen (see [_pareshanLayers]) so there is no
+/// mid-screen edge to read as a line. [seed] picks the blob
+/// field (cached per seed); [yMin]/[yMax] weight the field
+/// toward the mid or lower screen. Driven by the 60 s drift
+/// clock [t].
 class _FogDriftPainter extends CustomPainter {
-  _FogDriftPainter({required this.t, required this.reverse});
+  _FogDriftPainter({
+    required this.t,
+    required this.reverse,
+    required this.seed,
+    required this.yMin,
+    required this.yMax,
+  }) : _blobs = _blobsFor(seed, yMin, yMax);
 
   /// 0..1 of the 60 s drift clock.
   final double t;
 
-  /// True: the bank rolls left; false: it rolls right.
+  /// True: the mist rolls left; false: it rolls right.
   final bool reverse;
 
-  static final List<_FogBlob> _blobs = _buildBlobs();
+  /// Blob-field seed (one field per layer, cached).
+  final int seed;
 
-  static List<_FogBlob> _buildBlobs() {
-    final math.Random rand = math.Random(4134);
-    return List<_FogBlob>.generate(9, (int i) {
-      return _FogBlob(
-        x: rand.nextDouble(),
-        y: 0.15 + rand.nextDouble() * 0.7,
-        radius: 70.0 + rand.nextDouble() * 90.0,
-        speed: 0.6 + rand.nextDouble() * 0.5,
-        phase: rand.nextDouble(),
-        alpha: 0.16 + rand.nextDouble() * 0.09,
-      );
+  /// Vertical band the blobs live in, 0..1 of the height.
+  final double yMin;
+
+  /// Vertical band the blobs live in, 0..1 of the height.
+  final double yMax;
+
+  final List<_FogBlob> _blobs;
+
+  static final Map<int, List<_FogBlob>> _cache =
+      <int, List<_FogBlob>>{};
+
+  static List<_FogBlob> _blobsFor(
+      int seed, double yMin, double yMax) {
+    return _cache.putIfAbsent(seed, () {
+      final math.Random rand = math.Random(seed);
+      return List<_FogBlob>.generate(10, (int i) {
+        return _FogBlob(
+          x: rand.nextDouble(),
+          y: yMin + rand.nextDouble() * (yMax - yMin),
+          radius: 90.0 + rand.nextDouble() * 130.0,
+          speed: 0.6 + rand.nextDouble() * 0.5,
+          phase: rand.nextDouble(),
+          alpha: 0.10 + rand.nextDouble() * 0.10,
+        );
+      });
     });
   }
 
@@ -1109,7 +1159,9 @@ class _FogDriftPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _FogDriftPainter oldDelegate) =>
-      t != oldDelegate.t || reverse != oldDelegate.reverse;
+      t != oldDelegate.t ||
+      reverse != oldDelegate.reverse ||
+      seed != oldDelegate.seed;
 }
 
 /// One floating mist mote (v4.13.4): a tiny softly blurred
