@@ -13,6 +13,7 @@ import '../services/auth_service.dart';
 import '../services/cloud_mood_log_service.dart';
 import '../services/mood_log_service.dart';
 import '../services/user_profile_service.dart';
+import '../services/weather_api_service.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
@@ -25,20 +26,27 @@ import 'home_screen.dart';
 import 'log_screen.dart';
 import 'report_screen.dart';
 import 'settings_screen.dart';
+import 'weather_screen.dart';
 
 /// App shell (v2) — the real app frame.
 ///
 /// Owns all shared state (selected mood, live weather + forecast,
 /// mood log, user profile, audio) and renders the top app bar
 /// ("Mood Weather" + music play/pause + settings) and the bottom
-/// navigation (Home, Log, Report, Settings). Each tab is its own
-/// page; the liquid background morphs with the mood across all of
-/// them. The home page is the mockup-faithful screen; Log and Report
-/// are the full Phase 5 views; Settings edits the profile.
+/// navigation (Home, Weather, Log, Report, Settings). Each tab is
+/// its own page; the liquid background morphs with the mood across
+/// all of them. The home page is the mockup-faithful screen; Log
+/// and Report are the full Phase 5 views; Settings edits the
+/// profile; Weather (v4.14) is the live-weather page.
 ///
 /// v3.1: the bottom nav's selected item is tinted with the active
 /// mood's accent colour, so the navigation visibly belongs to the
 /// current mood.
+///
+/// v4.14: the Weather tab has its OWN mood ([_weatherMood]) mapped
+/// from the selected city's live condition. It is mirrored only
+/// into the background + nav chrome while tab 1 is active — the
+/// Home mood ([_selected]) is never written by the Weather tab.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -95,6 +103,19 @@ class _AppShellState extends State<AppShell>
   Mood _selected = Mood.khush;
   int _quoteIndex = 0;
   int _tab = 0;
+
+  /// The Weather tab's OWN background mood (v4.14), mapped from
+  /// the selected city's live condition by WeatherScreen. It is
+  /// mirrored ONLY into the background + nav chrome while tab 1
+  /// is active. It is a separate field on purpose: the Weather
+  /// tab must NEVER write [_selected], so switching cities or
+  /// weather conditions can never change the Home mood.
+  Mood _weatherMood = Mood.purSukoon;
+
+  /// Live-weather client for the Weather tab (v4.14): keyed
+  /// provider with automatic Open-Meteo fallback. Created once
+  /// here so the tab keeps its own service instance.
+  late final WeatherApiService _weatherApiService;
 
   late final WeatherService _weatherService;
   WeatherSnapshot? _snapshot;
@@ -161,6 +182,9 @@ class _AppShellState extends State<AppShell>
         widget.authService?.authStateChanges.listen(_handleAuthEvent);
 
     _weatherService = widget.weatherService ?? WeatherService();
+    _weatherApiService = WeatherApiService(
+      profileService: widget.profileService,
+    );
     _audioService = widget.audioService ?? AudioService();
     _audioService.setChoice(
         widget.profileService?.audioChoice ?? AudioChoice.music);
@@ -594,13 +618,24 @@ class _AppShellState extends State<AppShell>
     final String greeting =
         widget.profileService?.greeting() ?? 'Good day';
 
+    // v4.14 — the chrome (background + nav glass + accents)
+    // follows the Weather tab's OWN mood while tab 1 is active,
+    // and the Home mood everywhere else. The AppBar stays
+    // home-themed: it sits over the home background on every tab
+    // except Weather, and on Weather it sits over the weather
+    // background — the header text colour works on both because
+    // it adapts per scene (dark ink on light scenes, luminous
+    // white on dark ones).
+    final MoodTheme chromeTheme =
+        _tab == 1 ? MoodTheme.byMood[_weatherMood]! : theme;
+
     return Stack(
       children: [
         RepaintBoundary(
           key: _sceneCaptureKey,
           child: LiveAtmosphereBackground(
-            mood: _selected,
-            theme: theme,
+            mood: _tab == 1 ? _weatherMood : _selected,
+            theme: chromeTheme,
             // v4.12 — the thunder clap fires at the exact moment
             // an Udaas lightning flash starts, so the thunder
             // lands in perfect sync with the bolt.
@@ -645,7 +680,7 @@ class _AppShellState extends State<AppShell>
                     icon: Icon(Icons.settings_outlined,
                         color: theme.headerTextColor),
                     tooltip: 'Settings',
-                    onPressed: () => setState(() => _tab = 3),
+                    onPressed: () => setState(() => _tab = 4),
                   ),
                 ],
               ),
@@ -668,6 +703,19 @@ class _AppShellState extends State<AppShell>
                     onReloadWeather: _reloadWeather,
                     onOpenCitySearch: _openCitySearch,
                     onShare: _shareMoodCard,
+                  ),
+                  // v4.14 — Weather tab. Its OWN mood mirror lives
+                  // in [_weatherMood]; the callback only ever
+                  // writes that field, never [_selected] (the
+                  // Home mood). The screen paints its own
+                  // theme from the same mood, so glass and text
+                  // always match the background behind them.
+                  WeatherScreen(
+                    apiService: _weatherApiService,
+                    profileService: widget.profileService,
+                    onWeatherMoodChanged: (Mood mood) {
+                      if (mounted) setState(() => _weatherMood = mood);
+                    },
                   ),
                   LogScreen(
                     logService: _logService,
@@ -702,8 +750,8 @@ class _AppShellState extends State<AppShell>
               bottomNavigationBar: _BottomNav(
                 currentIndex: _tab,
                 onTap: (index) => setState(() => _tab = index),
-                accent: theme.accent,
-                theme: theme,
+                accent: chromeTheme.accent,
+                theme: chromeTheme,
               ),
             ),
           ),
@@ -800,7 +848,8 @@ class _MusicButton extends StatelessWidget {
   }
 }
 
-/// Glassy bottom navigation: Home, Log, Report, Settings.
+/// Glassy bottom navigation: Home, Weather, Log, Report,
+/// Settings (v4.14 — five items).
 ///
 /// v3.1: the selected item is tinted with the active mood's accent
 /// colour, so the navigation visibly belongs to the current mood.
@@ -817,6 +866,12 @@ class _MusicButton extends StatelessWidget {
 /// plus the theme's 0.60-opaque nav fill — so the Ghussa flames
 /// and rising embers read as a warm glow *behind* the bar, never
 /// a wash over the icons and labels.
+///
+/// v4.14: five items, so the labels are compact (10.5 pt) and the
+/// font sizes are pinned — no selected-item growth, no clipping
+/// on small screens. On the Weather tab the bar follows the
+/// weather mood's theme (the shell passes the weather chrome
+/// theme); everywhere else it follows the Home mood.
 class _BottomNav extends StatelessWidget {
   const _BottomNav({
     required this.currentIndex,
@@ -865,14 +920,21 @@ class _BottomNav extends StatelessWidget {
               elevation: 0,
               selectedItemColor: accent,
               unselectedItemColor: theme.textPrimary.withValues(alpha: 0.55),
+              selectedFontSize: 10.5,
+              unselectedFontSize: 10.5,
               selectedLabelStyle: AppFonts.jakarta(
-                  fontSize: 11, fontWeight: FontWeight.w700),
-              unselectedLabelStyle: AppFonts.jakarta(fontSize: 11),
+                  fontSize: 10.5, fontWeight: FontWeight.w700),
+              unselectedLabelStyle: AppFonts.jakarta(fontSize: 10.5),
               items: [
                 BottomNavigationBarItem(
                   icon: const Icon(Icons.home_outlined),
                   activeIcon: Icon(Icons.home, color: accent),
                   label: 'Home',
+                ),
+                BottomNavigationBarItem(
+                  icon: const Icon(Icons.cloud_outlined),
+                  activeIcon: Icon(Icons.cloud, color: accent),
+                  label: 'Weather',
                 ),
                 BottomNavigationBarItem(
                   icon: const Icon(Icons.calendar_month_outlined),

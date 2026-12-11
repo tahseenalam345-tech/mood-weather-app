@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:hive/hive.dart';
+
+import 'weather_service.dart';
 
 /// Music vs Tilawat choice for background audio (v2).
 enum AudioChoice {
@@ -44,6 +48,21 @@ class UserProfileService {
   static const String _kAudioChoice = 'audioChoice';
   static const String _kAmbientMuted = 'ambientMuted';
   static const String _kOnboardingDone = 'onboardingDone';
+
+  /// Weather tab (v4.14): an optional WeatherAPI.com key pasted in
+  /// Settings. Empty means "no key" — the app runs on free
+  /// Open-Meteo. The key lives ONLY in this local Hive box, never
+  /// in the repo and never in code.
+  static const String _kWeatherApiKey = 'weatherApiKey';
+
+  /// Weather tab (v4.14): saved / recent cities, stored as one JSON
+  /// array of [CityResult] objects, most-recent first (max 6).
+  static const String _kWeatherSavedCities = 'weatherSavedCities';
+
+  /// Weather tab (v4.14): the last city opened on the Weather tab,
+  /// stored as one JSON [CityResult]. Empty when none was picked
+  /// yet — the tab then opens on Kharian.
+  static const String _kWeatherLastCity = 'weatherLastCity';
 
   static Future<UserProfileService> open() async {
     return UserProfileService(await Hive.openBox<String>(boxName));
@@ -126,6 +145,73 @@ class UserProfileService {
 
   Future<void> setAmbientMuted(bool muted) async {
     await _box.put(_kAmbientMuted, muted ? 'true' : 'false');
+  }
+
+  /// Weather tab API key (v4.14) — the WeatherAPI.com key pasted in
+  /// Settings, or '' when none was saved. Never leaves this device.
+  String get weatherApiKey => _box.get(_kWeatherApiKey) ?? '';
+
+  Future<void> setWeatherApiKey(String key) async {
+    await _box.put(_kWeatherApiKey, key.trim());
+  }
+
+  /// Weather tab saved / recent cities (v4.14), most-recent first.
+  /// A corrupt or foreign entry is dropped, never a crash.
+  List<CityResult> get weatherSavedCities {
+    final String raw = _box.get(_kWeatherSavedCities) ?? '';
+    if (raw.isEmpty) return <CityResult>[];
+    try {
+      final List<dynamic> list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((dynamic e) {
+            try {
+              return CityResult.fromJson(e as Map<String, dynamic>);
+            } catch (_) {
+              return null;
+            }
+          })
+          .whereType<CityResult>()
+          .toList();
+    } catch (_) {
+      return <CityResult>[];
+    }
+  }
+
+  Future<void> setWeatherSavedCities(List<CityResult> cities) async {
+    final String raw = jsonEncode(
+      cities.map((CityResult c) => c.toJson()).toList(),
+    );
+    await _box.put(_kWeatherSavedCities, raw);
+  }
+
+  /// Adds a city to the Weather tab recents (v4.14): most-recent
+  /// first, de-duplicated by name + coordinates, capped at 6.
+  Future<void> addWeatherSavedCity(CityResult city) async {
+    final List<CityResult> cities = weatherSavedCities
+        .where((CityResult c) =>
+            !(c.name == city.name &&
+                c.latitude == city.latitude &&
+                c.longitude == city.longitude))
+        .toList();
+    cities.insert(0, city);
+    await setWeatherSavedCities(cities.take(6).toList());
+  }
+
+  /// Weather tab last-opened city (v4.14), or null when none was
+  /// picked yet — the tab then opens on Kharian.
+  CityResult? get weatherLastCity {
+    final String raw = _box.get(_kWeatherLastCity) ?? '';
+    if (raw.isEmpty) return null;
+    try {
+      return CityResult.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> setWeatherLastCity(CityResult city) async {
+    await _box.put(_kWeatherLastCity, jsonEncode(city.toJson()));
   }
 
   /// Time-based greeting for the home screen. [now] is injectable
