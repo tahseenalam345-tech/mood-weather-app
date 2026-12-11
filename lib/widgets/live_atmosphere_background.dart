@@ -17,10 +17,10 @@ import 'tap_ripple_layer.dart';
 /// gradient, realistic 3D transparent PNG overlays animated
 /// full-screen edge-to-edge per mood, a photorealistic sunrise
 /// painting for Khush, a photorealistic storm-valley painting
-/// for Udaas, a real-time GPU cosmos for Thaka Hua, a real-time
-/// GPU volcanic storm for Ghussa, and the 3D liquid orb PNG in
-/// the hero area (that PNG lives in [LiquidOrbHero], on top of
-/// this layer).
+/// for Udaas, a photorealistic volcanic storm-valley painting
+/// for Ghussa (v4.13.1), a real-time GPU cosmos for Thaka Hua,
+/// and the 3D liquid orb PNG in the hero area (that PNG lives in
+/// [LiquidOrbHero], on top of this layer).
 ///
 /// Layer order, bottom to top:
 /// 1. the animated pastel mesh gradient — the base, morphing over
@@ -158,6 +158,9 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
         // (Khush sunrise + Udaas storm valley artwork).
         'assets/images/bg_khush.png',
         'assets/images/bg_udaas.png',
+        // v4.13.1 — the generated volcanic storm-valley
+        // artwork for Ghussa.
+        'assets/images/bg_ghussa.png',
         // v4.4 — the small realistic crescent moon + the distant
         // ringed planet (the old moon_3d.png and the cartoon star
         // sprite are no longer used).
@@ -165,9 +168,9 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
         'assets/overlays/planet_rings.png',
         'assets/overlays/fog_bank.png',
         'assets/overlays/sakura_branch.png',
-        // v4.5 — no flames.png, no sprite_ember.png: Ghussa's
-        // fire and embers are procedural inside the storm
-        // shader now.
+        // v4.13.1 — no flames.png, no sprite_ember.png:
+        // Ghussa's fire is the generated artwork and the
+        // embers are a lightweight particle overlay now.
         'assets/overlays/sprite_petal.png',
       }) {
         precacheImage(AssetImage(asset), context).catchError((_) {});

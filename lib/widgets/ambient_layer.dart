@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../models/mood.dart';
 import '../theme/mood_theme.dart';
 import 'cosmos_night.dart';
-import 'ghussa_storm.dart';
 
 /// Ambient mood layer (v4.4) — the living sky behind the glass.
 ///
@@ -44,15 +43,18 @@ import 'ghussa_storm.dart';
 ///   orb via the flash-boosted orb glow in [build], and the
 ///   thunder clap fires in sync (see
 ///   [LiveAtmosphereBackground.onLightningStrike]).
-/// * Ghussa — the sky is now a real-time GPU volcanic storm
-///   ([GhussaStorm], `shaders/ghussa_storm.frag`): dark
-///   crimson-charcoal sky, fast diagonal wind and smoke, a
-///   molten fire glow rising from the bottom edge, and
-///   procedural golden-orange embers whipping upward. The
-///   static flame PNG and the ember sprites are GONE — the
-///   fire is 100% procedural. The glow rises *behind* the
-///   solid frosted-glass bottom nav (see [_BottomNav]), never
-///   over the icons.
+/// * Ghussa — a photorealistic volcanic storm-valley painting
+///   (`assets/images/bg_ghussa.png`, 9:16, v4.13.1): turbulent
+///   dark crimson/charcoal storm clouds lit from below by fiery
+///   magma light, rugged obsidian cliffs with wind-blown smoke,
+///   glowing molten lava cracks at the bottom — no text, no orb
+///   inside the image. It breathes with an intense zoom + wind
+///   sway (scale 1.03 → 1.09, moveX -8 → +8 over 8 s), plus a
+///   subtle overlay of rising orange-gold embers and fast
+///   diagonal wind gusts. The v4.5 GPU storm shader is DELETED,
+///   so there is no flat brown/red shader sky. The fire glow
+///   rises *behind* the solid frosted-glass bottom nav (see
+///   [_BottomNav]), never over the icons.
 /// * Thaka Hua — the night is now a real-time GPU cosmos
 ///   ([CosmosNight], `shaders/cosmos_night.frag`): deep obsidian
 ///   gradient, drifting nebula dust, a 3-layer procedural
@@ -316,22 +318,45 @@ class _AmbientLayerState extends State<AmbientLayer>
   /// black screen. The scale never drops below 1.03, so the
   /// cover-fit image always overhangs the screen edges and no
   /// gap can appear while it breathes.
-  Widget _breathingBackground(String asset, String key) {
+  ///
+  /// Ghussa (v4.13.1) breathes harder: scale 1.03 → 1.09 with
+  /// a horizontal wind sway (moveX -8 → +8) over 8 s.
+  Widget _breathingBackground(
+    String asset,
+    String key, {
+    double scaleEnd = 1.08,
+    int durationMs = 12000,
+    double moveX = 0.0,
+  }) {
+    final Widget image = Image.asset(
+      asset,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) =>
+          const SizedBox.shrink(),
+    );
+    // NOTE: no `Widget` type annotation here — the inferred
+    // type is `Animate`, and the flutter_animate effect
+    // extensions (scale/moveX) live on `AnimateManager`, so
+    // annotating as `Widget` would hide `.moveX()`.
+    final animated = image
+        .animate(onPlay: (controller) => controller.repeat(reverse: true))
+        .scale(
+          begin: const Offset(1.03, 1.03),
+          end: Offset(scaleEnd, scaleEnd),
+          duration: durationMs.ms,
+          curve: Curves.easeInOut,
+        );
+    final Widget swayed = moveX == 0.0
+        ? animated
+        : animated.moveX(
+            begin: -moveX,
+            end: moveX,
+            duration: durationMs.ms,
+            curve: Curves.easeInOut,
+          );
     return Positioned.fill(
       key: ValueKey<String>(key),
-      child: Image.asset(
-        asset,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) =>
-            const SizedBox.shrink(),
-      )
-          .animate(onPlay: (controller) => controller.repeat(reverse: true))
-          .scale(
-            begin: const Offset(1.03, 1.03),
-            end: const Offset(1.08, 1.08),
-            duration: 12000.ms,
-            curve: Curves.easeInOut,
-          ),
+      child: swayed,
     );
   }
 
@@ -354,27 +379,43 @@ class _AmbientLayerState extends State<AmbientLayer>
     );
   }
 
-  // -- Ghussa: real-time GPU volcanic storm (v4.5). --
+  // -- Ghussa: photorealistic volcanic storm-valley artwork
+  // (v4.13.1). --
   //
-  // The sky is a fragment shader (GhussaStorm): dark
-  // crimson-charcoal storm sky, fast diagonal wind and smoke,
-  // a volumetric molten fire glow rising from the bottom edge,
-  // and procedural golden-orange embers whipping upward —
-  // 100% procedural, zero static PNGs. The old flames.png
-  // band (rendered at 30% of the screen height with a
-  // ShaderMask-faded top) and the 12 ember sprites are gone.
-  // The fire glow rises *behind* the solid frosted-glass
-  // bottom nav bar, never over the icons.
+  // The v4.5 GPU volcanic storm shader is DELETED — its flat
+  // brown/red sky is gone. The scene is now a generated
+  // photorealistic painting (`assets/images/bg_ghussa.png`,
+  // 9:16, no text, no orb inside the image): turbulent dark
+  // crimson/charcoal storm clouds lit from below by fiery
+  // magma light, rugged obsidian cliffs with wind-blown smoke,
+  // glowing molten lava cracks at the bottom. It breathes
+  // with an intense zoom + wind sway (scale 1.03 → 1.09,
+  // moveX -8 → +8 over 8 s, infinite reverse), plus a subtle
+  // overlay of rising orange-gold embers and fast diagonal
+  // wind gusts (a lightweight particle painter — embers and
+  // streaks only, no mountains, no flames, no birds). The
+  // fire glow rises *behind* the solid frosted-glass bottom
+  // nav bar, never over the icons.
   List<Widget> _ghussaLayers(double t, double w, double h) {
     return <Widget>[
-      // 1. The GPU storm shader, full-screen, behind everything.
-      // If the shader cannot load on this platform, GhussaStorm
-      // renders nothing and the dark crimson mesh gradient
-      // underneath still shows — never a crash, never a black
-      // screen.
+      // 1. The generated artwork, full-screen, breathing with
+      // an intense zoom + wind sway. If the PNG is missing
+      // the dark crimson mesh gradient underneath still shows
+      // — never a crash, never a black screen.
+      _breathingBackground(
+        'assets/images/bg_ghussa.png',
+        'ghussa_artwork',
+        scaleEnd: 1.09,
+        durationMs: 8000,
+        moveX: 8.0,
+      ),
+      // 2. Rising embers + fast wind gusts, behind the center
+      // red liquid orb and the UI cards (this whole layer is
+      // the background — the orb and cards sit above it).
       Positioned.fill(
-        key: const ValueKey<String>('ghussa_storm'),
-        child: GhussaStorm(time: t),
+        child: CustomPaint(
+          painter: _EmberPainter(t: t),
+        ),
       ),
     ];
   }
@@ -821,5 +862,166 @@ class _RainPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RainPainter oldDelegate) =>
+      t != oldDelegate.t;
+}
+
+/// One rising fire ember (v4.13.1): a glowing orange-gold
+/// dot rising from the lava-lit bottom toward the storm
+/// clouds. [speed] is cycles per 60 s clock — an ember at
+/// ~10 rises once every ~6 s.
+class _Ember {
+  const _Ember({
+    required this.x,
+    required this.phase,
+    required this.speed,
+    required this.size,
+    required this.alpha,
+    required this.sway,
+  });
+
+  /// Horizontal start, 0..1 of the width.
+  final double x;
+
+  /// Start offset in the cycle, 0..1.
+  final double phase;
+
+  /// Cycles per 60 s clock.
+  final double speed;
+
+  /// Core radius in pixels.
+  final double size;
+
+  /// Peak opacity, 0..1.
+  final double alpha;
+
+  /// Horizontal wobble in pixels.
+  final double sway;
+}
+
+/// One fast wind gust (v4.13.1): a long translucent
+/// diagonal streak sweeping rapidly across the screen.
+class _WindGust {
+  const _WindGust({
+    required this.y,
+    required this.phase,
+    required this.speed,
+    required this.length,
+    required this.alpha,
+  });
+
+  /// Vertical position, 0..1 of the height.
+  final double y;
+
+  /// Start offset in the cycle, 0..1.
+  final double phase;
+
+  /// Cycles per 60 s clock — a gust at ~7 crosses the
+  /// screen in ~8 s.
+  final double speed;
+
+  /// Streak length in pixels.
+  final double length;
+
+  /// Streak opacity, 0..1.
+  final double alpha;
+}
+
+/// Rising fire embers + fast wind gusts (v4.13.1) — the
+/// only code-drawn elements on the Ghussa scene: glowing
+/// dots rising and diagonal translucent streaks sweeping.
+/// No mountains, no flames, no birds. Subtle by design:
+/// low alpha, small embers, so the volcanic artwork stays
+/// the star and the UI text stays crisp.
+class _EmberPainter extends CustomPainter {
+  _EmberPainter({required this.t});
+
+  /// 0..1 of the 60 s drift clock.
+  final double t;
+
+  static final List<_Ember> _embers = _buildEmbers();
+  static final List<_WindGust> _gusts = _buildGusts();
+
+  static List<_Ember> _buildEmbers() {
+    final math.Random rand = math.Random(4131);
+    return List<_Ember>.generate(22, (_) {
+      return _Ember(
+        x: rand.nextDouble(),
+        phase: rand.nextDouble(),
+        speed: 8.0 + rand.nextDouble() * 6.0,
+        size: 1.4 + rand.nextDouble() * 1.6,
+        alpha: 0.45 + rand.nextDouble() * 0.4,
+        sway: 8.0 + rand.nextDouble() * 18.0,
+      );
+    });
+  }
+
+  static List<_WindGust> _buildGusts() {
+    final math.Random rand = math.Random(4132);
+    return List<_WindGust>.generate(7, (_) {
+      return _WindGust(
+        y: 0.08 + rand.nextDouble() * 0.8,
+        phase: rand.nextDouble(),
+        speed: 5.0 + rand.nextDouble() * 3.0,
+        length: 120.0 + rand.nextDouble() * 110.0,
+        alpha: 0.05 + rand.nextDouble() * 0.07,
+      );
+    });
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Rising embers: born at the lava-lit bottom, rising to
+    // the clouds with a gentle sideways wobble and a hot
+    // flicker. Each ember is a bright core + a soft halo.
+    for (final _Ember e in _embers) {
+      final double p = (t * e.speed + e.phase) % 1.0;
+      // Fade in at birth, fade out near the top.
+      final double life = (p / 0.12).clamp(0.0, 1.0) *
+          ((1.0 - p) / 0.15).clamp(0.0, 1.0);
+      // Hot flicker: 3 flickers per rise.
+      final double flicker =
+          0.65 + 0.35 * math.sin((t * e.speed + e.phase) * math.pi * 2 * 3);
+      final double alpha = e.alpha * life * flicker;
+      if (alpha <= 0.02) continue;
+      final double y = (1.0 - p) * (size.height + 20) - 10;
+      final double x = e.x * size.width +
+          math.sin((t * 2.0 + e.phase) * math.pi * 2) * e.sway;
+      // Soft halo.
+      canvas.drawCircle(
+        Offset(x, y),
+        e.size * 3.2,
+        Paint()
+          ..color = const Color(0xFFFF8A3D).withValues(alpha: alpha * 0.22),
+      );
+      // Bright core.
+      canvas.drawCircle(
+        Offset(x, y),
+        e.size,
+        Paint()
+          ..color = const Color(0xFFFFC46B).withValues(alpha: alpha),
+      );
+    }
+    // Fast diagonal wind gusts sweeping across the screen.
+    for (final _WindGust g in _gusts) {
+      final double p = (t * g.speed + g.phase) % 1.0;
+      final double x =
+          (p * 1.3 - 0.15) * size.width;
+      final double y = g.y * size.height;
+      // Slight diagonal slope: the streak falls a little as
+      // it sweeps, like wind-driven smoke.
+      final double slope = g.length * 0.12;
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(x + g.length, y + slope),
+        Paint()
+          ..color = const Color(0xFFFFD9A0).withValues(alpha: g.alpha)
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EmberPainter oldDelegate) =>
       t != oldDelegate.t;
 }

@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 4.13.0+1
+version: 4.13.1+1
 
 environment:
   sdk: ^3.14.0
@@ -54,10 +54,12 @@ flutter:
     - shaders/liquid_orb.frag
     - shaders/venom_transition.frag
     - shaders/cosmos_night.frag
-    - shaders/ghussa_storm.frag
   # v4.13 — khush_sunrise.frag + udaas_storm.frag are DELETED:
   # Khush + Udaas are generated artwork (assets/images/
   # bg_khush.png + bg_udaas.png) now, no shaders.
+  # v4.13.1 — ghussa_storm.frag is DELETED too: Ghussa is
+  # generated artwork (assets/images/bg_ghussa.png) + a
+  # lightweight ember/wind particle overlay now, no shader.
   assets:
     # Per-mood music + Tilawat (v2). The whole directory is declared
     # (not each file), so the build succeeds even when the MP3s are
