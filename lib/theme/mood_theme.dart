@@ -226,23 +226,20 @@ class MoodTheme {
   }
 
   static const Map<Mood, MoodTheme> byMood = {
-    // Khush — cinematic morning sunrise (v4.12.1 definition
-    // pass). The sky is a real-time GPU fragment shader
-    // (`shaders/khush_sunrise.frag`): a clearly visible radiant
-    // golden-white sun at x = 0.25, y = 0.28 (radius 0.045)
-    // with distinct bright golden god rays fanning diagonally
-    // behind the orb, 2–3 overlapping textured mountain ridges
-    // in deep misty purple-mauve (#5D4766 -> #85637A, horizon
-    // y 0.34–0.38, never below the weather pill), glowing
-    // golden mist in the valley, and rolling sun-dappled
-    // golden-amber / sage-olive meadow hills (#D99B66 ->
-    // #B87D56 -> #8C5E47) with grass texture and sunlit
-    // hilltops across the lower 60% — no flat solid peach.
-    // Birds are 2.5x larger (18–24 px wingspan, clear V-wing
-    // flap). The mesh gradient below is the shader's static
-    // twin, so the fallback (shader unavailable) is the same
-    // dawn. Text is dark charcoal (#241B18) over the light
-    // textured meadow; the header stays soft warm ivory
+    // Khush — photorealistic golden sunrise (v4.13). The sky
+    // is a generated painting (`assets/images/bg_khush.png`,
+    // 9:16): slate-blue dawn sky with golden-rimmed clouds,
+    // glowing sun on the left horizon with golden sunbeams,
+    // distant hazy mountains, warm golden valley mist, and
+    // rolling sunlit green-gold meadow hills — no text, no
+    // orb, no birds inside the image. It breathes with a slow
+    // zoom (scale 1.03 → 1.08 over 12 s). The v4.9–v4.12.1
+    // GPU sunrise shader is DELETED: its ridge masks rendered
+    // as horizontal brown cut lines and its V-line birds read
+    // as fake stick-birds. The mesh gradient below is the
+    // artwork's static twin, so the fallback (PNG missing) is
+    // the same dawn. Text is dark charcoal (#241B18) over the
+    // light meadow; the header stays soft warm ivory
     // (#FFF8F0) with a subtle drop shadow over the lavender-
     // rose sky at the top.
     Mood.khush: MoodTheme(
@@ -260,9 +257,8 @@ class MoodTheme {
       orbBase: Color(0xFFF28C3C),
       orbGlow: Color(0xFFFFC46B),
       accent: Color(0xFFC96A1B),
-      // v4.9 — no sun PNG and no gradient sun: the sunrise is
-      // procedural inside the shader (mountains + sun + rays +
-      // motes + birds).
+      // v4.13 — no sun PNG and no gradient sun: the sunrise
+      // is the full-screen bg_khush.png artwork.
       ambientOverlay: null,
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
@@ -282,23 +278,25 @@ class MoodTheme {
       navBorder: Color(0xBFFFFFFF),
       isDarkScene: false,
     ),
-    // Udaas — dramatic dark stormy mountain valley (v4.12,
-    // definition pass v4.12.1). The scene is 100% procedural
-    // (`shaders/udaas_storm.frag`): HIGH-CONTRAST turbulent
-    // cumulonimbus clouds — cool storm-slate (#3A4B63) and
-    // silver-steel (#5A708C) highlights against deep charcoal
-    // shadows (#151E2B), clearly visible across the top 35% —
-    // with a bright electric ice-blue lightning bolt (#B8DCFF)
-    // and internal glow every 4–6 s, rain pouring strictly
-    // from inside the clouds, a misty pine valley, and a
-    // winding reflective stream over misty slate-emerald and
-    // wet charcoal-earth terrain (#243638 -> #1B292B ->
-    // #2E4245). The mesh gradient is the shader's static twin,
-    // so the fallback (shader unavailable) is the same storm
-    // valley, never pitch black. Text is luminous off-white
-    // (#F2F6FA) with a subtle dark drop shadow over the whole
-    // scene, and the cards / pill / nav sit on dark frosted
-    // glass (black 0.45 + 1px white 0.22 specular border).
+    // Udaas — photorealistic dark stormy rain valley (v4.13).
+    // The scene is a generated painting
+    // (`assets/images/bg_udaas.png`, 9:16): billowing dark
+    // silver-grey and charcoal storm clouds filling the top
+    // 35% of the sky with visible cloud texture and a faint
+    // lightning glow, mist-shrouded mountains and dark
+    // evergreen pine trees in the middle, and wet dark-emerald
+    // mossy ground with a glistening winding rainwater stream
+    // in the lower half — no text, no orb, no birds inside the
+    // image. A subtle animated rain overlay falls below the
+    // clouds and a soft lightning flash blooms every 4–6 s in
+    // sync with the thunder clap. The v4.12–v4.12.1 GPU storm
+    // shader is DELETED. The mesh gradient is the artwork's
+    // static twin, so the fallback (PNG missing) is the same
+    // storm valley, never pitch black. Text is luminous
+    // off-white (#F2F6FA) with a subtle dark drop shadow over
+    // the whole scene, and the cards / pill / nav sit on dark
+    // frosted glass (black 0.45 + 1px white 0.22 specular
+    // border).
     Mood.udaas: MoodTheme(
       meshColors: <Color>[
         Color(0xFF0B1017),
@@ -315,8 +313,9 @@ class MoodTheme {
       orbGlow: Color(0xFF9DB4FF),
       accent: Color(0xFF8AA5D8),
       ambientOverlay: null,
-      // v4.12 — no rain sprite and no cloud PNG: the rain and
-      // the clouds are procedural inside the storm shader.
+      // v4.13 — no rain sprite and no cloud PNG: the clouds
+      // are the bg_udaas.png artwork and the rain is a subtle
+      // animated overlay below the clouds.
       ambientSprite: null,
       // v4.12 — dark frosted glass: black 0.45 fill + 1px crisp
       // white 0.22 specular border.

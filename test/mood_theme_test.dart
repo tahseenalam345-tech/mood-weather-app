@@ -4,9 +4,7 @@ import 'package:mood_weather_app/models/mood.dart';
 import 'package:mood_weather_app/theme/mood_theme.dart';
 import 'package:mood_weather_app/widgets/ambient_layer.dart';
 import 'package:mood_weather_app/widgets/ghussa_storm.dart';
-import 'package:mood_weather_app/widgets/khush_sunrise.dart';
 import 'package:mood_weather_app/widgets/liquid_orb_hero.dart';
-import 'package:mood_weather_app/widgets/udaas_storm.dart';
 
 import 'test_helpers.dart';
 
@@ -378,15 +376,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
         expect(tester.takeException(), isNull);
         if (mood == Mood.khush) {
-          // Khush has no overlay PNG at all: the cinematic
-          // morning sunrise is a real-time GPU shader
-          // (warm dawn sky, two rolling mountain ridges with
-          // a valley sun, upward rays, dust motes, birds) —
-          // no Image widgets, just the KhushSunrise widget
-          // (which renders nothing if the shader cannot
-          // load, so the mesh gradient shows).
-          expect(find.byType(Image), findsNothing);
-          expect(find.byType(KhushSunrise), findsOneWidget);
+          // Khush's sky is the generated photorealistic sunrise
+          // painting (v4.13) — a full-screen Image.asset with a
+          // slow breathing zoom; no shader, no code-drawn birds.
+          expect(find.byType(Image), findsWidgets);
           expect(
               find.byKey(const ValueKey<String>('khush_sunrise')),
               findsOneWidget);
@@ -400,20 +393,16 @@ void main() {
               find.byKey(const ValueKey<String>('ghussa_storm')),
               findsOneWidget);
         } else if (mood == Mood.udaas) {
-          // v4.12 — Udaas has no overlay PNG at all either:
-          // the storm valley is a real-time GPU shader
-          // (cumulonimbus, lightning bolt, rain from inside the
-          // clouds, pine valley, winding stream with splash
-          // ripples) — no Image widgets, just the UdaasStorm
-          // widget (which renders nothing if the shader cannot
-          // load, so the mesh gradient shows).
-          expect(find.byType(Image), findsNothing);
-          expect(find.byType(UdaasStorm), findsOneWidget);
+          // v4.13 — Udaas's sky is the generated photorealistic
+          // storm-valley painting — a full-screen Image.asset
+          // with a slow breathing zoom, plus a subtle animated
+          // rain overlay (CustomPaint) falling below the clouds.
+          expect(find.byType(Image), findsWidgets);
           expect(
               find.byKey(const ValueKey<String>('udaas_storm')),
               findsOneWidget);
-          // The shader paints through a CustomPaint, so the
-          // painter must be in the tree.
+          // The rain overlay paints through a CustomPaint, so
+          // the painter must be in the tree.
           expect(find.byType(CustomPaint), findsWidgets);
         } else {
           // The mood's 3D overlay PNG (and its sprite, where the
