@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../services/mood_log_service.dart';
 import '../services/user_profile_service.dart';
+import '../services/voice_note_service.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
@@ -76,8 +80,15 @@ class _LogScreenState extends State<LogScreen> {
     DateTime.now().month,
   );
 
+  /// ONE voice-note player for the whole Log page (v1.6.0): a
+  /// card's play button plays through this, so two notes never
+  /// talk over each other. Its play/pause state comes only from
+  /// the player's stream — never a local boolean.
+  final VoiceNotePlayer _voicePlayer = VoiceNotePlayer();
+
   @override
   void dispose() {
+    _voicePlayer.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -111,10 +122,17 @@ class _LogScreenState extends State<LogScreen> {
     final MoodLogEntry? deleted =
         await widget.logService?.deleteEntry(entry.id);
     if (deleted == null) return;
+    // Stop its voice note if it was playing (v1.6.0).
+    if (deleted.hasVoiceNote &&
+        _voicePlayer.currentPath.value == deleted.voiceNotePath) {
+      await _voicePlayer.stop();
+    }
     if (!mounted) return;
     setState(() {});
     _notifyChanged();
-    ScaffoldMessenger.of(context).showSnackBar(
+    final String? voicePath = deleted.voiceNotePath;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(
       SnackBar(
         content: Text('${deleted.mood.labelRoman} entry deleted.'),
         action: SnackBarAction(
@@ -127,7 +145,17 @@ class _LogScreenState extends State<LogScreen> {
           },
         ),
       ),
-    );
+    )
+        .closed
+        .then((SnackBarClosedReason reason) {
+      // The delete is final only when the snackbar closes WITHOUT
+      // Undo: only then is the voice-note file deleted, so an
+      // undone delete never leaves an entry pointing at a gone
+      // file.
+      if (reason != SnackBarClosedReason.action && voicePath != null) {
+        unawaited(VoiceNoteStorage.deleteFile(voicePath));
+      }
+    });
   }
 
   Future<void> _removeSamples() async {
@@ -162,6 +190,13 @@ class _LogScreenState extends State<LogScreen> {
             Set<String>.from(entry?.tags ?? <String>[]);
         final TextEditingController noteController =
             TextEditingController(text: entry?.note ?? '');
+        // v1.6.0 — the entry id is fixed up front so a voice note
+        // recorded in this sheet already has its file name, and
+        // the note survives a re-record (same id → same file).
+        final String draftId = entry?.id ??
+            'entry-${DateTime.now().microsecondsSinceEpoch}';
+        String? voiceNotePath = entry?.voiceNotePath;
+        int voiceNoteDurationSec = entry?.voiceNoteDurationSec ?? 0;
         return StatefulBuilder(
           builder: (context, setSheetState) {
             final Color ink =
@@ -461,6 +496,31 @@ class _LogScreenState extends State<LogScreen> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 20),
+                      Text(
+                        'VOICE NOTE (UP TO 30S)',
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _VoiceNoteRecorderRow(
+                        entryId: draftId,
+                        initialPath: voiceNotePath,
+                        initialSeconds: voiceNoteDurationSec,
+                        accent:
+                            MoodTheme.byMood[selectedMood]!.orbBase,
+                        ink: ink,
+                        inkSoft: inkSoft,
+                        onChanged: (String? path, int seconds) =>
+                            setSheetState(() {
+                          voiceNotePath = path;
+                          voiceNoteDurationSec = seconds;
+                        }),
+                      ),
                       const SizedBox(height: 24),
                       SizedBox(
                         width: double.infinity,
@@ -477,6 +537,10 @@ class _LogScreenState extends State<LogScreen> {
                                 intensity: intensity.round(),
                                 tags: tags.toList(),
                                 note: note,
+                                voiceNotePath: voiceNotePath,
+                                clearVoiceNote: voiceNotePath == null,
+                                voiceNoteDurationSec:
+                                    voiceNoteDurationSec,
                               );
                               await widget.logService
                                   ?.updateEntry(updated);
@@ -485,7 +549,7 @@ class _LogScreenState extends State<LogScreen> {
                                   liveAvailable ? live : null;
                               await widget.logService?.addEntry(
                                 MoodLogEntry.fromSnapshot(
-                                  id: 'entry-${DateTime.now().microsecondsSinceEpoch}',
+                                  id: draftId,
                                   mood: selectedMood,
                                   timestamp: DateTime.now(),
                                   snapshot: snap,
@@ -493,6 +557,9 @@ class _LogScreenState extends State<LogScreen> {
                                   intensity: intensity.round(),
                                   tags: tags.toList(),
                                   note: note,
+                                  voiceNotePath: voiceNotePath,
+                                  voiceNoteDurationSec:
+                                      voiceNoteDurationSec,
                                 ),
                               );
                             }
@@ -718,6 +785,7 @@ class _LogScreenState extends State<LogScreen> {
                       accent: widget.accent,
                       theme: widget.theme,
                       temperatureUnit: widget.temperatureUnit,
+                      voicePlayer: _voicePlayer,
                       onTap: () => _openEntrySheet(entry: entry),
                       onDelete: () => _deleteWithUndo(entry),
                     ),
@@ -777,7 +845,9 @@ class _LogScreenState extends State<LogScreen> {
               'to edit it. Set an intensity from 1 to 10 (Mild 1–3, '
               'Moderate 4–7, Intense 8–10), add context tags and a '
               'journal note. Editing keeps the entry’s own weather '
-              'snapshot.',
+              'snapshot. You can also record a voice note of up to '
+              '30 seconds — it stays on this device only, is never '
+              'synced, and plays back from the card.',
         ),
         InfoSheetSection(
           icon: Icons.calendar_month_outlined,
@@ -1288,13 +1358,15 @@ class _MiniOrb extends StatelessWidget {
 
 /// One rich timeline card: orb, mood + intensity, exact date/time,
 /// live weather badge, context tags, journal note, Sample badge.
-/// Swipe left to delete (with Undo); tap to edit.
+/// Swipe left to delete (with Undo); tap to edit. A voice note
+/// (v1.6.0) plays back from the card through the shared player.
 class _EntryCard extends StatelessWidget {
   const _EntryCard({
     required this.entry,
     required this.accent,
     required this.theme,
     required this.temperatureUnit,
+    required this.voicePlayer,
     required this.onTap,
     required this.onDelete,
   });
@@ -1303,6 +1375,9 @@ class _EntryCard extends StatelessWidget {
   final Color accent;
   final MoodTheme? theme;
   final TemperatureUnit temperatureUnit;
+
+  /// The Log page's ONE voice-note player (v1.6.0).
+  final VoiceNotePlayer voicePlayer;
   final VoidCallback onTap;
   final VoidCallback onDelete;
 
@@ -1523,10 +1598,507 @@ class _EntryCard extends StatelessWidget {
                   ),
                 ),
               ],
+              if (entry.hasVoiceNote) ...[
+                const SizedBox(height: 12),
+                _VoiceNoteRow(
+                  player: voicePlayer,
+                  path: entry.voiceNotePath!,
+                  seconds: entry.voiceNoteDurationSec ?? 0,
+                  accent: moodTheme.orbBase,
+                  ink: ink,
+                  inkSoft: inkSoft,
+                ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Voice-note recorder inside the entry sheet (v1.6.0).
+///
+/// Three states: idle (mic button + "Record Voice Note (up to
+/// 30s)"), recording (animated soundwave + live timer, stops
+/// itself at 30s), recorded (length + delete to re-record).
+///
+/// A denied mic permission shows a plain message under the
+/// button and never crashes. Deleting a recorded note here only
+/// clears the reference — the file is left alone, so closing the
+/// sheet without saving can never orphan an entry that still
+/// points at a deleted file (a re-record overwrites the same
+/// file, and a confirmed entry delete removes it).
+class _VoiceNoteRecorderRow extends StatefulWidget {
+  const _VoiceNoteRecorderRow({
+    required this.entryId,
+    required this.initialPath,
+    required this.initialSeconds,
+    required this.accent,
+    required this.ink,
+    required this.inkSoft,
+    required this.onChanged,
+  });
+
+  final String entryId;
+  final String? initialPath;
+  final int initialSeconds;
+  final Color accent;
+  final Color ink;
+  final Color inkSoft;
+
+  /// Called with the note's path + length (or null / 0 when the
+  /// note is cleared). The sheet stores these and saves them
+  /// with the entry.
+  final void Function(String? path, int seconds) onChanged;
+
+  @override
+  State<_VoiceNoteRecorderRow> createState() =>
+      _VoiceNoteRecorderRowState();
+}
+
+class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
+    with SingleTickerProviderStateMixin {
+  late final VoiceNoteRecorder _recorder;
+  late final AnimationController _waveController;
+
+  String? _path;
+  int _seconds = 0;
+  bool _denied = false;
+  bool _failed = false;
+  String? _hint;
+
+  @override
+  void initState() {
+    super.initState();
+    _path = widget.initialPath;
+    _seconds = widget.initialSeconds;
+    _recorder = VoiceNoteRecorder();
+    _recorder.onAutoStop = () {
+      // The 30s cap stopped the take: collect it like a manual
+      // stop (the result carries the full 30 seconds).
+      unawaited(_stop());
+    };
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _waveController.dispose();
+    unawaited(_recorder.dispose());
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    setState(() {
+      _denied = false;
+      _failed = false;
+      _hint = null;
+    });
+    final VoiceNoteStart result =
+        await _recorder.start(widget.entryId);
+    if (!mounted) return;
+    switch (result) {
+      case VoiceNoteStart.started:
+        break;
+      case VoiceNoteStart.denied:
+        setState(() => _denied = true);
+      case VoiceNoteStart.error:
+        setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _stop() async {
+    final VoiceNoteResult? result = await _recorder.stop();
+    if (!mounted) return;
+    if (result == null) {
+      // Sub-second tap: nothing was kept.
+      setState(() => _hint = 'Too short to keep — try again.');
+      return;
+    }
+    setState(() {
+      _path = result.path;
+      _seconds = result.seconds;
+      _hint = null;
+    });
+    widget.onChanged(_path, _seconds);
+  }
+
+  void _clear() {
+    setState(() {
+      _path = null;
+      _seconds = 0;
+      _hint = null;
+    });
+    widget.onChanged(null, 0);
+  }
+
+  String _elapsedLabel(Duration elapsed) {
+    final int total = elapsed.inSeconds;
+    return '${total ~/ 60}:${(total % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: widget.inkSoft.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ValueListenableBuilder<bool>(
+            valueListenable: _recorder.recording,
+            builder: (context, recording, _) {
+              if (recording) return _recordingRow();
+              if (_path != null) return _recordedRow();
+              return _idleRow();
+            },
+          ),
+          if (_denied) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Microphone is off — allow it in your phone settings '
+              'to record voice notes.',
+              style: AppFonts.jakarta(
+                color: widget.inkSoft,
+                fontSize: 12.5,
+                height: 1.4,
+              ),
+            ),
+          ],
+          if (_failed) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Couldn’t start recording on this device.',
+              style: AppFonts.jakarta(
+                color: widget.inkSoft,
+                fontSize: 12.5,
+                height: 1.4,
+              ),
+            ),
+          ],
+          if (_hint != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _hint!,
+              style: AppFonts.jakarta(
+                color: widget.inkSoft,
+                fontSize: 12.5,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _idleRow() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _start,
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.accent,
+            ),
+            alignment: Alignment.center,
+            child: const Icon(Icons.mic, color: Colors.white, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Record Voice Note (up to 30s)',
+                  style: AppFonts.jakarta(
+                    color: widget.ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Private — stays on this device only.',
+                  style: AppFonts.jakarta(
+                    color: widget.inkSoft,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _recordingRow() {
+    return Row(
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.redAccent,
+          ),
+        ),
+        const SizedBox(width: 10),
+        _Soundwave(
+          controller: _waveController,
+          level: _recorder.level,
+          color: widget.accent,
+        ),
+        const SizedBox(width: 10),
+        ValueListenableBuilder<Duration>(
+          valueListenable: _recorder.elapsed,
+          builder: (context, elapsed, _) => Text(
+            '${_elapsedLabel(elapsed)} / 0:30',
+            style: AppFonts.jakarta(
+              color: widget.ink,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const Spacer(),
+        GestureDetector(
+          onTap: _stop,
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.redAccent.withValues(alpha: 0.15),
+            ),
+            alignment: Alignment.center,
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(4),
+                color: Colors.redAccent,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _recordedRow() {
+    return Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: widget.accent.withValues(alpha: 0.18),
+          ),
+          alignment: Alignment.center,
+          child: Icon(Icons.mic, color: widget.accent, size: 22),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Voice note • ${formatVoiceSeconds(_seconds)}',
+                style: AppFonts.jakarta(
+                  color: widget.ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              GestureDetector(
+                onTap: _start,
+                child: Text(
+                  'Tap to re-record',
+                  style: AppFonts.jakarta(
+                    color: widget.inkSoft,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          onPressed: _clear,
+          tooltip: 'Delete voice note',
+          icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+        ),
+      ],
+    );
+  }
+}
+
+/// Animated soundwave: 7 bars whose heights follow the live mic
+/// level, with a gentle idle sway so the row always feels alive
+/// while recording.
+class _Soundwave extends StatelessWidget {
+  const _Soundwave({
+    required this.controller,
+    required this.level,
+    required this.color,
+  });
+
+  final AnimationController controller;
+  final ValueNotifier<double> level;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge(<Listenable>[controller, level]),
+      builder: (context, _) {
+        final double t = controller.value * 2 * math.pi;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            for (int i = 0; i < 7; i++)
+              Container(
+                width: 3,
+                height: 6 +
+                    (10 + level.value * 16) *
+                        (0.5 + 0.5 * math.sin(t + i * 0.9)),
+                margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Voice-note playback row on a timeline card (v1.6.0).
+///
+/// Play / pause comes ONLY from the shared player's stream state
+/// (see [VoiceNotePlayer]) — the icon shows pause exactly while
+/// this note is the one playing, and play otherwise. A missing
+/// file says so plainly instead of crashing.
+class _VoiceNoteRow extends StatelessWidget {
+  const _VoiceNoteRow({
+    required this.player,
+    required this.path,
+    required this.seconds,
+    required this.accent,
+    required this.ink,
+    required this.inkSoft,
+  });
+
+  final VoiceNotePlayer player;
+  final String path;
+  final int seconds;
+  final Color accent;
+  final Color ink;
+  final Color inkSoft;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge(
+        <Listenable>[player.playing, player.currentPath],
+      ),
+      builder: (context, _) {
+        final bool isThis =
+            player.currentPath.value == path;
+        final bool isPlaying = isThis && player.playing.value;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () async {
+            final bool ok = await player.toggle(path);
+            if (!ok && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Voice note file is no longer on this device.',
+                  ),
+                ),
+              );
+            }
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accent,
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    isPlaying ? Icons.pause : Icons.play_arrow,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Voice note',
+                        style: AppFonts.jakarta(
+                          color: ink,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        isPlaying
+                            ? 'Playing… • ${formatVoiceSeconds(seconds)}'
+                            : 'Tap to listen • ${formatVoiceSeconds(seconds)}',
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.mic_none_outlined,
+                  color: inkSoft,
+                  size: 18,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
