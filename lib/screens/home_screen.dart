@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../services/mood_log_service.dart';
+import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
 import '../services/weekly_report.dart';
 import '../theme/app_fonts.dart';
@@ -41,6 +42,7 @@ class HomeScreen extends StatelessWidget {
     required this.onReloadWeather,
     required this.onOpenCitySearch,
     required this.onShare,
+    this.temperatureUnit = TemperatureUnit.celsius,
   });
 
   final Mood selected;
@@ -58,6 +60,10 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onReloadWeather;
   final VoidCallback onOpenCitySearch;
   final VoidCallback onShare;
+
+  /// Temperature unit (v1.0.0 — Settings). The Home weather pill
+  /// converts its Celsius snapshot at display time only.
+  final TemperatureUnit temperatureUnit;
 
   /// v4.12 — a subtle dark drop shadow keeps text crisp over the
   /// dark storm valley (and the other dark scenes: Thaka Hua,
@@ -310,7 +316,11 @@ class HomeScreen extends StatelessWidget {
   /// snapshot, or the honest unavailable state.
   Widget _weatherChip() {
     if (snapshot != null) {
-      return WeatherChip(snapshot: snapshot!, theme: theme);
+      return WeatherChip(
+        snapshot: snapshot!,
+        theme: theme,
+        temperatureUnit: temperatureUnit,
+      );
     }
     if (weatherError) {
       return WeatherUnavailableChip(onRetry: onReloadWeather, theme: theme);

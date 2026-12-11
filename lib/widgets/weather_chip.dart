@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
@@ -22,16 +23,27 @@ import 'weather_condition_icon.dart';
 /// over the live rain, fire, stars and fog. Without a theme the
 /// pill keeps the v3 light look (used by standalone tests).
 class WeatherChip extends StatelessWidget {
-  const WeatherChip({super.key, required this.snapshot, this.theme});
+  const WeatherChip({
+    super.key,
+    required this.snapshot,
+    this.theme,
+    this.temperatureUnit = TemperatureUnit.celsius,
+  });
 
   final WeatherSnapshot snapshot;
 
   /// Active mood's theme (v4) — drives the adaptive pill.
   final MoodTheme? theme;
 
+  /// Temperature unit (v1.0.0 — Settings). The stored snapshot is
+  /// always Celsius; the pill converts at display time only.
+  final TemperatureUnit temperatureUnit;
+
   @override
   Widget build(BuildContext context) {
     final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final String display =
+        '${temperatureUnit.format(snapshot.temperatureC)} ${snapshot.city}';
     return _FrostedPill(
       theme: theme,
       child: Row(
@@ -46,7 +58,7 @@ class WeatherChip extends StatelessWidget {
           const SizedBox(width: 6),
           Flexible(
             child: Text(
-              snapshot.display,
+              display,
               overflow: TextOverflow.ellipsis,
               style: AppFonts.jakarta(
                 color: ink,

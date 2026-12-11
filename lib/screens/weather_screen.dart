@@ -69,6 +69,8 @@ class WeatherScreen extends StatefulWidget {
     required this.apiService,
     required this.profileService,
     this.onWeatherMoodChanged,
+    this.temperatureUnit = TemperatureUnit.celsius,
+    this.cityOverride,
   });
 
   final WeatherApiService apiService;
@@ -77,6 +79,17 @@ class WeatherScreen extends StatefulWidget {
   /// profile service the tab still works, it just cannot persist
   /// the API key, saved cities, or the last city.
   final UserProfileService? profileService;
+
+  /// Temperature unit (v1.0.0 — Settings). All stored values are
+  /// Celsius; this screen converts at display time only. The
+  /// weather→mood mapping still uses the Celsius thresholds.
+  final TemperatureUnit temperatureUnit;
+
+  /// Live city override (v1.0.0 — Settings). The shell sets this
+  /// when a city is picked anywhere (Home search, Settings
+  /// default city); this tab reloads for it at once instead of
+  /// waiting for the next launch.
+  final ValueNotifier<CityResult?>? cityOverride;
 
   /// Fired whenever the mapped weather mood changes. The shell
   /// mirrors it for the whole-screen background + nav theme only
@@ -123,14 +136,30 @@ class _WeatherScreenState extends State<WeatherScreen> {
     super.initState();
     _savedCities = widget.profileService?.weatherSavedCities ?? <CityResult>[];
     _city = widget.profileService?.weatherLastCity ?? _kharian;
+    widget.cityOverride?.addListener(_onCityOverride);
     _load(_city);
   }
 
   @override
   void dispose() {
+    widget.cityOverride?.removeListener(_onCityOverride);
     _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  /// A city was picked outside this tab (v1.0.0): reload for it.
+  /// A null value, or the city this tab already shows, is
+  /// ignored — so the shell's startup load never double-fetches.
+  void _onCityOverride() {
+    final CityResult? city = widget.cityOverride?.value;
+    if (city == null || !mounted) return;
+    if (city.name == _city.name &&
+        city.latitude == _city.latitude &&
+        city.longitude == _city.longitude) {
+      return;
+    }
+    _load(city);
   }
 
   /// Applies a newly mapped mood: local state first, then the
@@ -603,7 +632,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${d.temperatureC.round()}°',
+                          widget.temperatureUnit.format(d.temperatureC),
                           style: AppFonts.jakarta(
                             color: ink,
                             fontSize: 56,
@@ -630,7 +659,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Feels like ${d.feelsLikeC.round()}°',
+                                  'Feels like ${widget.temperatureUnit.format(d.feelsLikeC)}',
                                   style: AppFonts.jakarta(
                                     color: inkSoft,
                                     fontSize: 13,
@@ -639,8 +668,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'H: ${d.tempMaxC.round()}°  •  '
-                                  'L: ${d.tempMinC.round()}°',
+                                  'H: ${widget.temperatureUnit.format(d.tempMaxC)}  •  '
+                                  'L: ${widget.temperatureUnit.format(d.tempMinC)}',
                                   style: AppFonts.jakarta(
                                     color: inkSoft,
                                     fontSize: 13,
@@ -814,7 +843,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
           ),
           const SizedBox(height: 2),
           Text(
-            '${h.temperatureC.round()}°',
+            widget.temperatureUnit.format(h.temperatureC),
             style: AppFonts.jakarta(
               color: inkSoft,
               fontSize: 13,
@@ -978,7 +1007,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                   SizedBox(
                     width: 30,
                     child: Text(
-                      '${days[i].tempMinC.round()}°',
+                      widget.temperatureUnit.format(days[i].tempMinC),
                       textAlign: TextAlign.right,
                       style: AppFonts.jakarta(
                         color: inkSoft,
@@ -1000,7 +1029,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                   SizedBox(
                     width: 30,
                     child: Text(
-                      '${days[i].tempMaxC.round()}°',
+                      widget.temperatureUnit.format(days[i].tempMaxC),
                       textAlign: TextAlign.right,
                       style: AppFonts.jakarta(
                         color: ink,
@@ -1078,7 +1107,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
           value: '${d.humidity}%',
           sub: d.dewPointC == null
               ? 'Dew point —'
-              : 'Dew point ${d.dewPointC!.round()}°',
+              : 'Dew point ${widget.temperatureUnit.format(d.dewPointC!)}',
         ),
         _metricTile(
           theme: theme,
