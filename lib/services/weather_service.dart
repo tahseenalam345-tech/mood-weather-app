@@ -104,6 +104,16 @@ class CityResult {
   final double longitude;
 
   String get display => admin1.isEmpty ? name : '$name, $admin1';
+
+  /// JSON round-trip for the Weather tab's saved / recent cities
+  /// (v4.14 — stored in Hive as plain strings).
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'admin1': admin1,
+        'country': country,
+        'latitude': latitude,
+        'longitude': longitude,
+      };
 }
 
 /// Weather data shown in the live-weather chip.
@@ -368,6 +378,12 @@ class WeatherService {
   /// Device position via geolocator. Any failure — service off,
   /// permission denied, timeout, missing plugin — returns null so the
   /// caller falls back to the default city instead of crashing.
+  ///
+  /// Public so [WeatherApiService] (v4.14) shares the exact same
+  /// resolver instead of duplicating the permission flow.
+  static Future<Position?> resolveDevicePosition() =>
+      _defaultLocationResolver();
+
   static Future<Position?> _defaultLocationResolver() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return null;

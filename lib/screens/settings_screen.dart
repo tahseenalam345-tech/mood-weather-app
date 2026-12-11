@@ -60,16 +60,27 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _nameController;
 
+  /// Weather API key field (v4.14). Pre-filled from Hive when a
+  /// key was saved before; empty when none is set (Open-Meteo
+  /// fallback then serves the Weather tab). Obscured by default —
+  /// the key is a secret, and it lives only in local Hive storage,
+  /// never in the repo.
+  late final TextEditingController _apiKeyController;
+  bool _showApiKey = false;
+
   @override
   void initState() {
     super.initState();
     _nameController =
         TextEditingController(text: widget.profileService?.name ?? '');
+    _apiKeyController = TextEditingController(
+        text: widget.profileService?.weatherApiKey ?? '');
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _apiKeyController.dispose();
     super.dispose();
   }
 
@@ -82,6 +93,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: Text(name.isEmpty
             ? 'Name cleared.'
             : 'Saved — hello, $name.'),
+      ),
+    );
+    setState(() {});
+  }
+
+  /// Saves (or clears) the optional WeatherAPI.com key (v4.14).
+  /// Stored in Hive only — never in the repo. An empty field
+  /// clears the key and the Weather tab goes back to the free
+  /// Open-Meteo fallback.
+  Future<void> _saveApiKey() async {
+    final String key = _apiKeyController.text.trim();
+    // Empty string clears the key (the getter returns '' when
+    // none is saved, and the service treats '' as "no key").
+    await widget.profileService?.setWeatherApiKey(key);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(key.isEmpty
+            ? 'Weather API key cleared — using Open-Meteo.'
+            : 'Weather API key saved on this device.'),
       ),
     );
     setState(() {});
@@ -208,6 +239,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: _GlassButton(
                       label: 'Change city',
                       onTap: _openCitySearch,
+                      theme: theme,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            // Weather API key (v4.14) — optional. The Weather tab
+            // works 100% live without a key (free Open-Meteo
+            // fallback). Paste a WeatherAPI.com key here to use
+            // that provider instead; it is stored in Hive on this
+            // device only, never in the repo.
+            GlassCard(
+              theme: theme,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _SectionTitle('WEATHER API', theme: theme),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Optional — the Weather tab already works '
+                    'live with free Open-Meteo. Paste a '
+                    'WeatherAPI.com key to switch providers; '
+                    'leave it empty to keep Open-Meteo.',
+                    style: AppFonts.jakarta(
+                      color: inkSoft,
+                      fontSize: 14,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _apiKeyController,
+                    obscureText: !_showApiKey,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    style: AppFonts.jakarta(color: ink),
+                    decoration: InputDecoration(
+                      hintText: 'WeatherAPI.com key (optional)',
+                      hintStyle: AppFonts.jakarta(
+                        color: inkFaint,
+                      ),
+                      filled: true,
+                      fillColor: theme != null && theme.isDarkScene
+                          ? Colors.white.withValues(alpha: 0.15)
+                          : Colors.white.withValues(alpha: 0.25),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(
+                          color: ink.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(
+                          color: ink.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _showApiKey
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: inkFaint,
+                        ),
+                        onPressed: () => setState(
+                            () => _showApiKey = !_showApiKey),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: _GlassButton(
+                      label: 'Save API key',
+                      onTap: _saveApiKey,
                       theme: theme,
                     ),
                   ),
@@ -411,7 +518,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Mood Weather v4.6.0 — live weather by Open-Meteo.',
+              'Mood Weather v4.14.0 — live weather by Open-Meteo '
+              '(WeatherAPI.com optional).',
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
                 color: inkFaint,
