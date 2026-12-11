@@ -51,6 +51,9 @@
          13+). Declaring it here is what makes the runtime request
          possible; without it the toggle can never be granted. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Voice notes in the Log (v1.6.0): the mic permission the
+         entry sheet requests at runtime before recording. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Save the share card to the gallery (v1.4.0, gal): only
          needed on Android 9 and below; Android 10+ saves through
          the MediaStore API without this permission. -->

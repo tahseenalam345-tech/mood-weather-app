@@ -201,6 +201,45 @@ class WeatherSnapshot {
 
   String get details =>
       '$humidity% humidity · ${windKmh.round()} km/h wind';
+
+  /// JSON round-trip (v1.6.0): the last live snapshot is stored in
+  /// the profile box so the daily reminder can be composed from
+  /// the latest known weather at schedule time. Only ever written
+  /// from a real live fetch — never faked.
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'tempC': temperatureC,
+        'city': city,
+        'cond': condition.name,
+        'hum': humidity,
+        'wind': windKmh,
+        'isDay': isDay,
+        'live': isLive,
+      };
+
+  static WeatherSnapshot? fromJson(Map<String, dynamic> json) {
+    try {
+      WeatherCondition cond = WeatherCondition.clear;
+      final String? condName = json['cond'] as String?;
+      if (condName != null) {
+        try {
+          cond = WeatherCondition.values.byName(condName);
+        } catch (_) {
+          cond = WeatherCondition.clear;
+        }
+      }
+      return WeatherSnapshot(
+        temperatureC: (json['tempC'] as num).toDouble(),
+        city: (json['city'] as String?) ?? '',
+        condition: cond,
+        humidity: (json['hum'] as num?)?.toInt() ?? 0,
+        windKmh: (json['wind'] as num?)?.toDouble() ?? 0,
+        isLive: (json['live'] as bool?) ?? false,
+        isDay: (json['isDay'] as bool?) ?? true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 /// One day of the 7-day forecast (v2 home strip).

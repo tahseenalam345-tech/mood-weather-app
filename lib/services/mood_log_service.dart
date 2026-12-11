@@ -37,6 +37,10 @@ class MoodLogEntry {
     this.isDay,
     this.isSample = false,
     this.isAuto = false,
+    // v1.6.0 — private voice note, local file only (never synced).
+    // Null on old entries: they simply have no note, no migration.
+    this.voiceNotePath,
+    this.voiceNoteDurationSec,
   });
 
   /// Creates a new entry with a fresh unique id.
@@ -54,6 +58,8 @@ class MoodLogEntry {
     bool? isDay,
     bool isSample = false,
     bool isAuto = false,
+    String? voiceNotePath,
+    int? voiceNoteDurationSec,
   }) {
     return MoodLogEntry(
       id: 'entry-${DateTime.now().microsecondsSinceEpoch}',
@@ -70,6 +76,8 @@ class MoodLogEntry {
       isDay: isDay,
       isSample: isSample,
       isAuto: isAuto,
+      voiceNotePath: voiceNotePath,
+      voiceNoteDurationSec: voiceNoteDurationSec,
     );
   }
 
@@ -137,7 +145,20 @@ class MoodLogEntry {
   final bool isSample;
   final bool isAuto;
 
+  /// v1.6.0 — local voice-note file path, or null when the entry
+  /// has no note. Local-only by design: the cloud sync only ever
+  /// sends a day → mood id, so this path can never leave the
+  /// device. Old entries simply have null here.
+  final String? voiceNotePath;
+
+  /// Length of the voice note in whole seconds (v1.6.0).
+  final int? voiceNoteDurationSec;
+
   bool get hasWeather => weatherCondition != null;
+
+  /// True when the entry has a voice note attached.
+  bool get hasVoiceNote =>
+      voiceNotePath != null && voiceNotePath!.isNotEmpty;
 
   MoodLogEntry copyWith({
     String? id,
@@ -156,6 +177,9 @@ class MoodLogEntry {
     bool? isDay,
     bool? isSample,
     bool? isAuto,
+    String? voiceNotePath,
+    bool clearVoiceNote = false,
+    int? voiceNoteDurationSec,
   }) {
     return MoodLogEntry(
       id: id ?? this.id,
@@ -174,6 +198,12 @@ class MoodLogEntry {
       isDay: clearWeather ? null : (isDay ?? this.isDay),
       isSample: isSample ?? this.isSample,
       isAuto: isAuto ?? this.isAuto,
+      voiceNotePath: clearVoiceNote
+          ? null
+          : (voiceNotePath ?? this.voiceNotePath),
+      voiceNoteDurationSec: clearVoiceNote
+          ? null
+          : (voiceNoteDurationSec ?? this.voiceNoteDurationSec),
     );
   }
 
@@ -192,6 +222,11 @@ class MoodLogEntry {
         'isDay': isDay,
         'sample': isSample,
         'auto': isAuto,
+        // v1.6.0 — voice note path + length. The FILE stays local;
+        // only the path is stored, and the cloud sync never reads
+        // this JSON at all (it sends day → mood id only).
+        'voice': voiceNotePath,
+        'voiceSec': voiceNoteDurationSec,
       };
 
   static MoodLogEntry? fromJson(Map<String, dynamic> json) {
@@ -226,6 +261,9 @@ class MoodLogEntry {
         isDay: json['isDay'] as bool?,
         isSample: (json['sample'] as bool?) ?? false,
         isAuto: (json['auto'] as bool?) ?? false,
+        voiceNotePath: json['voice'] as String?,
+        voiceNoteDurationSec:
+            (json['voiceSec'] as num?)?.toInt(),
       );
     } catch (_) {
       return null;

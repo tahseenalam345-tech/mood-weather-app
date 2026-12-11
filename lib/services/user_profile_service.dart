@@ -108,6 +108,17 @@ class UserProfileService {
   /// 24-hour, e.g. '20:30'. Defaults to 8:30 PM.
   static const String _kReminderTime = 'reminderTime';
 
+  /// App Lock (v1.6.0 — Settings): 'true' when the biometric /
+  /// device-PIN lock screen is on. Off by default.
+  static const String _kAppLockEnabled = 'appLockEnabled';
+
+  /// Last known live weather (v1.6.0): one JSON [WeatherSnapshot],
+  /// written whenever the shell loads live weather. The daily
+  /// reminder is composed from this at schedule time — a
+  /// scheduled notification cannot fetch live weather when it
+  /// fires, so the copy tracks the latest known sky instead.
+  static const String _kLastReminderWeather = 'reminderLastWeather';
+
   static Future<UserProfileService> open() async {
     return UserProfileService(await Hive.openBox<String>(boxName));
   }
@@ -307,6 +318,33 @@ class UserProfileService {
         _kReminderTime,
         '${hour.toString().padLeft(2, '0')}:'
         '${minute.toString().padLeft(2, '0')}');
+  }
+
+  /// App Lock enabled (v1.6.0 — Settings). Off by default; the
+  /// toggle only ever turns on after a successful auth.
+  bool get appLockEnabled => _box.get(_kAppLockEnabled) == 'true';
+
+  Future<void> setAppLockEnabled(bool enabled) async {
+    await _box.put(_kAppLockEnabled, enabled ? 'true' : 'false');
+  }
+
+  /// Last known live weather for the weather-aware reminder
+  /// (v1.6.0), or null when no live weather has ever been loaded.
+  /// Only ever written from a real live fetch.
+  WeatherSnapshot? get lastReminderWeather {
+    final String raw = _box.get(_kLastReminderWeather) ?? '';
+    if (raw.isEmpty) return null;
+    try {
+      return WeatherSnapshot.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> setLastReminderWeather(WeatherSnapshot snapshot) async {
+    await _box.put(
+        _kLastReminderWeather, jsonEncode(snapshot.toJson()));
   }
 
   /// Time-based greeting for the home screen. [now] is injectable

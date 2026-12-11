@@ -14,6 +14,7 @@ import 'services/reminder_service.dart';
 import 'services/supabase_service.dart';
 import 'services/user_profile_service.dart';
 import 'services/weather_service.dart';
+import 'widgets/app_lock_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -156,10 +157,22 @@ class _Root extends StatefulWidget {
   State<_Root> createState() => _RootState();
 }
 
-class _RootState extends State<_Root> {
+class _RootState extends State<_Root> with WidgetsBindingObserver {
   /// False until the user signs in or continues as a guest.
   bool _authDone = false;
   bool _showOnboarding = false;
+
+  /// App Lock (v1.6.0): false until the user unlocks, when the
+  /// lock is enabled in Settings. The lock screen sits BEFORE
+  /// the login gate — a stranger holding the phone should not
+  /// even reach sign-in.
+  bool _unlocked = true;
+
+  /// True while the lock screen's system auth prompt is in
+  /// flight. The device-PIN fallback briefly backgrounds the app;
+  /// the lifecycle re-lock must not fire underneath it, or a
+  /// successful unlock would be followed by a second prompt.
+  bool _authInFlight = false;
 
   /// Which auth form the launch gate shows. Starts at sign-in;
   /// switches to set-new-password when a password-reset link is
@@ -179,14 +192,34 @@ class _RootState extends State<_Root> {
     // at all (older tests, Supabase unavailable) — skip the gate.
     _authDone =
         widget.authService == null || widget.authService!.isSignedIn;
+    // App Lock (v1.6.0): locked on launch when enabled; the lock
+    // screen auto-prompts the system auth when it appears.
+    _unlocked = !(widget.profileService?.appLockEnabled ?? false);
+    WidgetsBinding.instance.addObserver(this);
     _authSubscription =
         widget.authService?.authStateChanges.listen(_handleAuthEvent);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _authSubscription?.cancel();
     super.dispose();
+  }
+
+  /// App Lock (v1.6.0): backgrounding re-locks the app, so the
+  /// lock screen is up again when it comes back. Skipped while a
+  /// system auth prompt is in flight (see [_authInFlight]).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if ((widget.profileService?.appLockEnabled ?? false) &&
+          !_authInFlight &&
+          _unlocked) {
+        setState(() => _unlocked = false);
+      }
+    }
   }
 
   /// Reacts to auth state changes while the gate is up.
@@ -213,6 +246,19 @@ class _RootState extends State<_Root> {
 
   @override
   Widget build(BuildContext context) {
+    // v1.6.0 — App Lock FIRST, before the login gate: the lock
+    // protects the local journal, and a stranger holding the
+    // phone should not even reach sign-in. Sign-in / guest mode
+    // are untouched behind it.
+    if (!_unlocked) {
+      return AppLockScreen(
+        onUnlocked: () {
+          if (mounted) setState(() => _unlocked = true);
+        },
+        onAuthStarted: () => _authInFlight = true,
+        onAuthEnded: () => _authInFlight = false,
+      );
+    }
     // v4.7 launch gate: not signed in → login first, with a
     // "Continue as Guest" escape on the same screen. The key
     // rebuilds the form when the gate switches to set-new-password.
