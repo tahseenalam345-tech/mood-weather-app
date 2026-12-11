@@ -1,23 +1,42 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:convert';
+import 'dart:ui';
 
+import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../models/mood.dart';
+import '../services/ambient_sound_service.dart';
 import '../services/auth_service.dart';
+import '../services/mood_log_service.dart';
+import '../services/reminder_service.dart';
+import '../services/supabase_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
+import '../services/weekly_report.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/city_search_sheet.dart';
-import '../widgets/glass_card.dart';
 import 'auth_screen.dart';
 
-/// Settings page (v2).
+/// Settings page (v1.0.0 — full redesign).
 ///
-/// Edit the name, change the city, choose Music or Tilawat for the
-/// background audio, see the onboarding answers, and re-run onboarding.
+/// A calm, official, flagship settings page with its OWN static
+/// background — a deep serene liquid-silk / frosted twilight-slate
+/// gradient (#11131F → #1B1F32 → #151828) with soft silver-indigo
+/// radial light. It is deliberately INDEPENDENT from the Home mood
+/// and the Weather condition: the shell paints no mood scene
+/// underneath this tab, and this screen takes no theme from the
+/// mood (the [theme] parameter is kept only so older call sites
+/// keep compiling).
 ///
-/// v4: pass [theme] (the active mood's [MoodTheme]) and the text +
-/// glass adapt to the background — white on the dark scenes, dark
-/// charcoal ink on the light ones. Without a theme the text stays
-/// the v3 dark ink.
+/// Borderless elegance: no hard dividers between rows — settings
+/// live in soft borderless frosted-glass cards (white 0.06,
+/// blur 18, radius 22) with generous spacing.
+///
+/// Every control is REAL — wired to Hive, the ambient service,
+/// Supabase, or the local-notification scheduler. There are no
+/// decorative toggles and no fake rows.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -32,6 +51,12 @@ class SettingsScreen extends StatefulWidget {
     this.theme,
     this.authService,
     this.onOpenAuth,
+    this.ambientService,
+    this.onToggleAmbientMuted,
+    this.onAmbientVolumeChanged,
+    this.temperatureUnit = TemperatureUnit.celsius,
+    this.onTempUnitChanged,
+    this.moodLogService,
   });
 
   final UserProfileService? profileService;
@@ -43,7 +68,9 @@ class SettingsScreen extends StatefulWidget {
   final VoidCallback? onResetOnboarding;
   final WeatherService weatherService;
 
-  /// Active mood's theme (v4) — drives the adaptive text + glass.
+  /// Retained for API compatibility only (v1.0.0): the screen is
+  /// intentionally independent of the mood theme and never reads
+  /// this. The shell still passes it.
   final MoodTheme? theme;
 
   /// Auth service (v4.6). Null in older tests: the account card
@@ -53,28 +80,82 @@ class SettingsScreen extends StatefulWidget {
   /// Opens the auth screen overlay (v4.6) in the given mode.
   final ValueChanged<AuthMode>? onOpenAuth;
 
+  /// Ambient soundscape service (v1.0.0): the mute toggle here
+  /// reads and drives the SAME mute state as the AppBar speaker
+  /// button, and the volume slider drives this player's volume.
+  final AmbientSoundService? ambientService;
+
+  /// Flips the ambient mute (owned by the shell, which persists
+  /// it). Null when no ambient service is wired in.
+  final VoidCallback? onToggleAmbientMuted;
+
+  /// Applies + persists a new ambient volume (owned by the shell).
+  final ValueChanged<double>? onAmbientVolumeChanged;
+
+  /// Temperature unit (v1.0.0): the shell owns it and passes it
+  /// to the Weather tab + Home pill, so a change here converts
+  /// every temperature in the app at once.
+  final TemperatureUnit temperatureUnit;
+
+  /// Called when the unit toggle moves (shell persists + rebuilds).
+  final ValueChanged<TemperatureUnit>? onTempUnitChanged;
+
+  /// Mood log (v1.0.0): the Export action builds its CSV from
+  /// this. Null means export reports itself unavailable.
+  final MoodLogService? moodLogService;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final TextEditingController _nameController;
+  /// App version, read from pubspec at runtime (v1.0.0) — never
+  /// hardcoded. Falls back to '1.0.0' if the platform call fails.
+  String _version = '1.0.0';
 
-  /// Weather API key field (v4.14). Pre-filled from Hive when a
-  /// key was saved before; empty when none is set (Open-Meteo
-  /// fallback then serves the Weather tab). Obscured by default —
-  /// the key is a secret, and it lives only in local Hive storage,
-  /// never in the repo.
+  late final TextEditingController _nameController;
   late final TextEditingController _apiKeyController;
   bool _showApiKey = false;
+
+  /// Local mirror of the shell-owned temperature unit, so the
+  /// segmented control updates instantly. Synced back from the
+  /// widget in [didUpdateWidget].
+  late TemperatureUnit _tempUnit;
+
+  /// Ambient volume slider value (v1.0.0). Mirrors the service's
+  /// live volume; the shell persists each change.
+  late double _volume;
+
+  /// Daily mood reminder state (v1.0.0), persisted in Hive.
+  late bool _reminderEnabled;
+  late TimeOfDay _reminderTime;
 
   @override
   void initState() {
     super.initState();
+    final UserProfileService? profile = widget.profileService;
     _nameController =
-        TextEditingController(text: widget.profileService?.name ?? '');
-    _apiKeyController = TextEditingController(
-        text: widget.profileService?.weatherApiKey ?? '');
+        TextEditingController(text: profile?.name ?? '');
+    _apiKeyController =
+        TextEditingController(text: profile?.weatherApiKey ?? '');
+    _tempUnit = widget.temperatureUnit;
+    _volume = widget.ambientService?.volume ??
+        profile?.ambientVolume ??
+        AmbientSoundService.targetVolume;
+    _reminderEnabled = profile?.reminderEnabled ?? false;
+    final (int, int) reminderTime =
+        profile?.reminderTime ?? (20, 30);
+    _reminderTime =
+        TimeOfDay(hour: reminderTime.$1, minute: reminderTime.$2);
+    _loadVersion();
+  }
+
+  @override
+  void didUpdateWidget(SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.temperatureUnit != _tempUnit) {
+      setState(() => _tempUnit = widget.temperatureUnit);
+    }
   }
 
   @override
@@ -84,47 +165,169 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
-  Future<void> _saveName() async {
-    final String name = _nameController.text.trim();
-    await widget.profileService?.setName(name);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(name.isEmpty
-            ? 'Name cleared.'
-            : 'Saved — hello, $name.'),
-      ),
-    );
-    setState(() {});
+  Future<void> _loadVersion() async {
+    try {
+      final PackageInfo info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      setState(() => _version = info.version);
+    } catch (_) {
+      // Keep the '1.0.0' fallback — the footer never shows a
+      // blank or a wrong version.
+    }
   }
 
-  /// Saves (or clears) the optional WeatherAPI.com key (v4.14).
-  /// Stored in Hive only — never in the repo. An empty field
-  /// clears the key and the Weather tab goes back to the free
-  /// Open-Meteo fallback.
-  Future<void> _saveApiKey() async {
-    final String key = _apiKeyController.text.trim();
-    // Empty string clears the key (the getter returns '' when
-    // none is saved, and the service treats '' as "no key").
-    await widget.profileService?.setWeatherApiKey(key);
+  void _snack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(key.isEmpty
-            ? 'Weather API key cleared — using Open-Meteo.'
-            : 'Weather API key saved on this device.'),
-      ),
+      SnackBar(content: Text(message)),
     );
-    setState(() {});
   }
 
-  Future<void> _signOut() async {
+  // ------------------------------------------------------------------
+  // Profile
+  // ------------------------------------------------------------------
+
+  /// The name shown in the hero: the saved profile name, or
+  /// "Tahseen" when none was entered yet.
+  String get _displayName {
+    final String name = (widget.profileService?.name ?? '').trim();
+    return name.isEmpty ? 'Tahseen' : name;
+  }
+
+  String _initials(String name) {
+    final List<String> parts =
+        name.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    if (parts.isEmpty) return 'T';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return (parts.first[0] + parts.last[0]).toUpperCase();
+  }
+
+  void _openEditProfile() {
+    _nameController.text = widget.profileService?.name ?? '';
+    _showSheet(
+      title: 'Edit Profile',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Your name is used for greetings on the Home screen. '
+            'It is saved on this device, and — when you are signed '
+            'in — on your cloud profile too.',
+            style: TextStyle(color: _kSubtitle, fontSize: 13, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _nameController,
+            textCapitalization: TextCapitalization.words,
+            style: AppFonts.jakarta(color: _kTitle, fontSize: 16),
+            decoration: InputDecoration(
+              hintText: 'Tahseen',
+              hintStyle: AppFonts.jakarta(color: _kFaint),
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.08),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _SheetButton(
+            label: 'Save name',
+            onTap: () async {
+              final String name = _nameController.text.trim();
+              await widget.profileService?.setName(name);
+              await _syncNameToCloud(name);
+              if (!mounted) return;
+              Navigator.of(context).pop();
+              _snack(name.isEmpty
+                  ? 'Name cleared.'
+                  : 'Saved — hello, $name.');
+              setState(() {});
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Best-effort cloud save of the display name: the `profiles`
+  /// row created at sign-up (v4.6 migration). Hive already holds
+  /// the name, so a cloud failure changes nothing locally.
+  Future<void> _syncNameToCloud(String name) async {
+    try {
+      final AuthService? auth = widget.authService;
+      final String? userId = auth?.currentUser?.id;
+      if (auth == null || !auth.isSignedIn || userId == null) return;
+      if (!SupabaseService.isAvailable) return;
+      await SupabaseService.client
+          .from('profiles')
+          .update(<String, dynamic>{'display_name': name}).eq('id', userId);
+    } catch (_) {
+      // Hive is the source of truth; the cloud row retries on
+      // the next edit.
+    }
+  }
+
+  Future<void> _confirmSignOut() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1F32),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+        ),
+        title: Text(
+          'Sign out?',
+          style: AppFonts.jakarta(
+            color: _kTitle,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          'Your moods stay saved on this device. Cloud sync pauses '
+          'until you sign in again.',
+          style: AppFonts.jakarta(color: _kSubtitle, fontSize: 14, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel',
+                style: TextStyle(color: _kSubtitle)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Sign out',
+                style: TextStyle(color: Color(0xFFFF8A80))),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     await widget.authService?.signOut();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Signed out.')),
-    );
+    _snack('Signed out — you are browsing as a guest.');
     setState(() {});
+  }
+
+  // ------------------------------------------------------------------
+  // City
+  // ------------------------------------------------------------------
+
+  /// The real saved default city: the Weather tab's last city
+  /// wins, then the onboarding city, then Kharian.
+  String get _defaultCityLabel {
+    final CityResult? last = widget.profileService?.weatherLastCity;
+    if (last != null) {
+      return last.country.isEmpty
+          ? last.name
+          : '${last.name}, ${last.country}';
+    }
+    final String city = widget.profileService?.cityName ?? '';
+    if (city.isNotEmpty) return city;
+    return 'Kharian, Pakistan';
   }
 
   void _openCitySearch() {
@@ -140,6 +343,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             latitude: city.latitude,
             longitude: city.longitude,
           );
+          // The Weather tab follows immediately: its last city +
+          // recents are updated, and the shell's city callback
+          // reloads the live weather for the new city.
+          await widget.profileService?.addWeatherSavedCity(city);
+          await widget.profileService?.setWeatherLastCity(city);
           widget.onCitySelected(city);
           if (mounted) setState(() {});
         },
@@ -149,509 +357,1427 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  // ------------------------------------------------------------------
+  // Temperature unit
+  // ------------------------------------------------------------------
+
+  Future<void> _setTempUnit(TemperatureUnit unit) async {
+    if (unit == _tempUnit) return;
+    setState(() => _tempUnit = unit);
+    widget.onTempUnitChanged?.call(unit);
+  }
+
+  // ------------------------------------------------------------------
+  // Daily mood reminder
+  // ------------------------------------------------------------------
+
+  Future<void> _setReminderEnabled(bool enabled) async {
+    final UserProfileService? profile = widget.profileService;
+    // Capture the label before any await (the lint forbids
+    // BuildContext use across async gaps).
+    final String timeLabel = _reminderTime.format(context);
+    if (enabled) {
+      // The OS permission is the gate: without it nothing can
+      // ever fire, so ask first and stay off when denied.
+      final bool granted = await ReminderService.requestPermission();
+      if (!granted) {
+        _snack('Notifications are off — allow them in your phone '
+            'settings, then turn the reminder on again.');
+        return;
+      }
+      final bool scheduled =
+          await ReminderService.scheduleDaily(_reminderTime);
+      if (!scheduled) {
+        _snack('Could not schedule the reminder on this device.');
+        return;
+      }
+      await profile?.setReminderEnabled(true);
+      if (!mounted) return;
+      setState(() => _reminderEnabled = true);
+      _snack('Reminder set — every day at $timeLabel.');
+    } else {
+      await ReminderService.cancel();
+      await profile?.setReminderEnabled(false);
+      if (!mounted) return;
+      setState(() => _reminderEnabled = false);
+      _snack('Daily reminder turned off.');
+    }
+  }
+
+  Future<void> _pickReminderTime() async {
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: _reminderTime,
+    );
+    if (picked == null) return;
+    // No BuildContext formatting here: the method already awaited
+    // the picker, so build the label from the parts directly.
+    final String pickedLabel =
+        '${picked.hourOfPeriod}:${picked.minute.toString().padLeft(2, '0')} '
+        '${picked.period == DayPeriod.am ? 'AM' : 'PM'}';
+    await widget.profileService
+        ?.setReminderTime(picked.hour, picked.minute);
+    setState(() => _reminderTime = picked);
+    if (_reminderEnabled) {
+      final bool scheduled = await ReminderService.scheduleDaily(picked);
+      if (!scheduled) {
+        _snack('Could not reschedule the reminder on this device.');
+        return;
+      }
+      _snack('Reminder moved to $pickedLabel.');
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Weather API key
+  // ------------------------------------------------------------------
+
+  void _openApiKeySheet() {
+    _apiKeyController.text = widget.profileService?.weatherApiKey ?? '';
+    _showSheet(
+      title: 'Weather API Key',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Optional — the Weather tab already works live with '
+            'free Open-Meteo. Paste a WeatherAPI.com key to switch '
+            'providers; leave it empty to keep Open-Meteo. The key '
+            'is stored on this device only, never in the app code.',
+            style: TextStyle(color: _kSubtitle, fontSize: 13, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _apiKeyController,
+            obscureText: !_showApiKey,
+            enableSuggestions: false,
+            autocorrect: false,
+            style: AppFonts.jakarta(color: _kTitle, fontSize: 15),
+            decoration: InputDecoration(
+              hintText: 'WeatherAPI.com key (optional)',
+              hintStyle: AppFonts.jakarta(color: _kFaint),
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.08),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _showApiKey
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  color: _kFaint,
+                ),
+                onPressed: () => setState(() => _showApiKey = !_showApiKey),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _SheetButton(
+            label: 'Save API key',
+            onTap: () async {
+              final String key = _apiKeyController.text.trim();
+              await widget.profileService?.setWeatherApiKey(key);
+              if (!mounted) return;
+              Navigator.of(context).pop();
+              _snack(key.isEmpty
+                  ? 'Weather API key cleared — using Open-Meteo.'
+                  : 'Weather API key saved on this device.');
+              setState(() {});
+            },
+          ),
+          const SizedBox(height: 10),
+          _SheetButton(
+            label: 'Reset to default (Open-Meteo)',
+            outlined: true,
+            onTap: () async {
+              await widget.profileService?.setWeatherApiKey('');
+              if (!mounted) return;
+              Navigator.of(context).pop();
+              _snack('Weather API key cleared — using Open-Meteo.');
+              setState(() {});
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // Export + clear cache
+  // ------------------------------------------------------------------
+
+  /// Builds the mood history CSV from the REAL Hive log — every
+  /// logged day plus the current week's insights — and opens the
+  /// platform share sheet. CSV only: the `pdf` package is not a
+  /// dependency, so no PDF is offered.
+  Future<void> _exportMoodHistory() async {
+    final MoodLogService? log = widget.moodLogService;
+    if (log == null) {
+      _snack('Mood history is unavailable right now.');
+      return;
+    }
+    final List<MoodLogDay> entries = log.allEntries();
+    if (entries.isEmpty) {
+      _snack('No moods logged yet — nothing to export.');
+      return;
+    }
+    final StringBuffer csv = StringBuffer('date,mood,weather\n');
+    for (final MoodLogDay entry in entries) {
+      final Mood? mood = entry.mood;
+      if (mood == null) continue;
+      csv.writeln(
+          '${MoodLogService.dateKey(entry.date)},${mood.id},${mood.weather}');
+    }
+    final WeeklyReport report = WeeklyReport(log.lastDays(7));
+    csv.writeln();
+    csv.writeln('weekly summary,${report.summary}');
+    for (final ({Mood mood, int count, double share}) row in report.ranked) {
+      csv.writeln(
+          'weekly share,${row.mood.id},${row.count},${(row.share * 100).round()}%');
+    }
+    final String fileName =
+        'mood-weather-history-${MoodLogService.dateKey(DateTime.now())}.csv';
+    try {
+      await Share.shareXFiles(
+        <XFile>[
+          XFile.fromData(
+            utf8.encode(csv.toString()),
+            name: fileName,
+            mimeType: 'text/csv',
+          ),
+        ],
+        text: 'My Mood Weather history',
+      );
+    } catch (_) {
+      _snack('Could not open the share sheet.');
+    }
+  }
+
+  /// Clears ONLY the in-memory image cache (the precached mood
+  /// overlays / sprites). There is no weather-response cache box
+  /// in this app — the only Hive boxes are `user_profile` and
+  /// `mood_log`, and NEITHER is touched here. Mood logs, profile,
+  /// onboarding state, saved cities, and the auth session are all
+  /// left exactly as they are.
+  Future<void> _confirmClearCache() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1F32),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+        ),
+        title: Text(
+          'Clear cached data?',
+          style: AppFonts.jakarta(
+            color: _kTitle,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          'This clears only the cached images held in memory. '
+          'Your mood history, profile, saved cities, onboarding '
+          'answers, and sign-in are never touched.',
+          style: AppFonts.jakarta(color: _kSubtitle, fontSize: 14, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel',
+                style: TextStyle(color: _kSubtitle)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Clear cache',
+                style: TextStyle(color: Color(0xFFFF8A80))),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+    _snack('Cached images cleared. Your moods, profile, cities '
+        'and sign-in were not touched.');
+  }
+
+  // ------------------------------------------------------------------
+  // About & legal sheets
+  // ------------------------------------------------------------------
+
+  void _showSheet({required String title, required Widget child}) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF1B1F32),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: EdgeInsets.only(
+          left: 22,
+          right: 22,
+          top: 12,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 28,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                title,
+                style: AppFonts.jakarta(
+                  color: _kTitle,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              child,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openAbout() {
+    _showSheet(
+      title: 'About Mood Weather',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _SheetText(
+            'Mood Weather turns how you feel into living weather. '
+            'Pick a mood — Khush, Udaas, Ghussa, Thaka Hua, '
+            'Pareshan, or Pur-Sukoon — and the whole screen becomes '
+            'that feeling: a sunrise, rain, a storm, a quiet night, '
+            'drifting fog, or a soft breeze, with matching sounds '
+            'and a line to sit with.',
+          ),
+          const SizedBox(height: 12),
+          _SheetText(
+            'The Weather tab reads the real sky over your city and '
+            'paints the matching mood, so the app reflects both '
+            'worlds: the weather outside, and the weather inside '
+            'you. Every mood you pick is logged for the day, and '
+            'the Log and Report tabs show your week as weather — '
+            'never as a judgement.',
+          ),
+          const SizedBox(height: 12),
+          _SheetText(
+            'Your data stays yours: moods live on your device, and '
+            'only travel to the cloud when you sign in. There are '
+            'no ads, no feeds, and nothing to scroll.',
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Version $_version',
+            style: AppFonts.jakarta(
+              color: _kSubtitle,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openPrivacy() {
+    _showSheet(
+      title: 'Privacy Policy',
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _SheetText(
+            'Mood Weather is built to keep your inner weather '
+            'private. This policy explains what is stored, where, '
+            'and what you control.',
+          ),
+          SizedBox(height: 12),
+          _SheetHeading('What is stored on your device'),
+          _SheetText(
+            'Your name, onboarding answers, default city, saved '
+            'cities, preferences (temperature unit, sound volume, '
+            'reminder time), and your daily mood log are stored '
+            'locally on your phone (Hive on-device storage). They '
+            'never leave the device unless you sign in.',
+          ),
+          SizedBox(height: 12),
+          _SheetHeading('What is stored in the cloud'),
+          _SheetText(
+            'Only when you sign in: your profile (name, city) and '
+            'your daily mood log are synced to your private Supabase '
+            'account, protected by Row Level Security so only you '
+            'can read them. Signing out stops the sync; the local '
+            'copy stays on your device.',
+          ),
+          SizedBox(height: 12),
+          _SheetHeading('Location'),
+          _SheetText(
+            'Your location is used only when you ask for weather '
+            'at your current position, and only to fetch that '
+            'weather. It is not stored, not tracked, and not shared.',
+          ),
+          SizedBox(height: 12),
+          _SheetHeading('What is never collected'),
+          _SheetText(
+            'No advertising identifiers, no contacts, no messages, '
+            'no precise location history, and no analytics that '
+            'identify you. The app shows no ads.',
+          ),
+          SizedBox(height: 12),
+          _SheetHeading('Your control'),
+          _SheetText(
+            'Export your full mood history as CSV from Settings → '
+            'Data. Sign out any time to stop cloud sync. Clearing '
+            'cached data removes only cached images — never your '
+            'moods or profile.',
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openTerms() {
+    _showSheet(
+      title: 'Terms of Service',
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _SheetText(
+            'By using Mood Weather you agree to these terms. The '
+            'app is provided as-is for personal, non-commercial '
+            'reflection and enjoyment.',
+          ),
+          SizedBox(height: 12),
+          _SheetHeading('Your account'),
+          _SheetText(
+            'You are responsible for keeping your sign-in details '
+            'safe. Guest mode works without an account; your moods '
+            'then live only on your device.',
+          ),
+          SizedBox(height: 12),
+          _SheetHeading('Your content'),
+          _SheetText(
+            'Your moods, name, and preferences belong to you. The '
+            'app never sells them and never shows them to anyone '
+            'else.',
+          ),
+          SizedBox(height: 12),
+          _SheetHeading('Weather data'),
+          _SheetText(
+            'Live weather is provided by Open-Meteo '
+            '(open-meteo.com) by default, and by WeatherAPI.com '
+            '(weatherapi.com) when you add your own key in '
+            'Settings. Forecasts and conditions are estimates and '
+            'may differ from the weather you see outside.',
+          ),
+          SizedBox(height: 12),
+          _SheetHeading('Fair use'),
+          _SheetText(
+            'Please do not misuse the app, attempt to access other '
+            'people\u2019s data, or use it in a way that harms '
+            'others. We may update these terms as the app grows; '
+            'the current version is always shown here.',
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openFeedback() {
+    _showSheet(
+      title: 'Rate & Feedback',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Tell us what the app feels like to live with — what '
+            'calms you, what jars, and what you wish it did. '
+            'Sharing opens your usual share sheet, so you can send '
+            'it wherever you like.',
+            style: TextStyle(color: _kSubtitle, fontSize: 13, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          _SheetButton(
+            label: 'Share Mood Weather',
+            onTap: () async {
+              Navigator.of(context).pop();
+              try {
+                await Share.share(
+                  'Mood Weather — your mood becomes the weather on '
+                  'screen. Calm, private, and beautiful.',
+                );
+              } catch (_) {
+                _snack('Could not open the share sheet.');
+              }
+            },
+          ),
+          const SizedBox(height: 10),
+          _SheetButton(
+            label: 'Send feedback',
+            outlined: true,
+            onTap: () async {
+              Navigator.of(context).pop();
+              try {
+                await Share.share(
+                  'Feedback for Mood Weather (v$_version):\n\n',
+                );
+              } catch (_) {
+                _snack('Could not open the share sheet.');
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // Build
+  // ------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     final UserProfileService? profile = widget.profileService;
-    final String cityName = profile?.cityName ?? '';
-    final String audioLabel = widget.audioChoice.label;
-    final MoodTheme? theme = widget.theme;
-    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
-    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
-    final Color inkFaint = theme?.textFaint ?? MoodTheme.inkFaint;
+    final AuthService? auth = widget.authService;
+    final AppUser? user = auth?.currentUser;
+    final bool signedIn = auth?.isSignedIn ?? false;
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Settings',
-              textAlign: TextAlign.center,
-              style: AppFonts.jakarta(
-                color: ink,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 18),
-            // Profile.
-            GlassCard(
-              theme: theme,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionTitle('YOUR NAME', theme: theme),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _nameController,
-                    style: AppFonts.jakarta(color: ink),
-                    decoration: InputDecoration(
-                      hintText: 'Your name',
-                      hintStyle: AppFonts.jakarta(
-                        color: inkFaint,
-                      ),
-                      filled: true,
-                      fillColor: theme != null && theme.isDarkScene
-                          ? Colors.white.withValues(alpha: 0.15)
-                          : Colors.white.withValues(alpha: 0.25),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: ink.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: ink.withValues(alpha: 0.25),
-                        ),
-                      ),
-                    ),
+    final String cityLabel = _defaultCityLabel;
+    final String apiKeyLabel = (profile?.weatherApiKey ?? '').isEmpty
+        ? 'Not set — using free Open-Meteo'
+        : 'Set — using WeatherAPI.com';
+    final String reminderSubtitle = _reminderEnabled
+        ? 'Every day at ${_reminderTime.format(context)}'
+        : 'A gentle daily check-in, at a time you choose';
+
+    return Stack(
+      children: [
+        // OWN static background — calm twilight slate, never the
+        // mood or weather scene. The top colour matches the
+        // shell's plain base behind the app bar, so the seam is
+        // invisible.
+        const Positioned.fill(child: _SettingsBackground()),
+        SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Settings',
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(
+                    color: _kTitle,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
                   ),
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _GlassButton(
-                      label: 'Save name',
-                      onTap: _saveName,
-                      theme: theme,
-                    ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Calm, private, yours.',
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(
+                    color: _kSubtitle,
+                    fontSize: 13,
                   ),
-                  const SizedBox(height: 16),
-                  _SectionTitle('YOUR CITY', theme: theme),
-                  const SizedBox(height: 6),
-                  Text(
-                    cityName.isEmpty
-                        ? 'No city saved — the app uses your device '
-                            'location, or Kharian as the default.'
-                        : 'Current city: $cityName',
-                    style: AppFonts.jakarta(
-                      color: inkSoft,
-                      fontSize: 14,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _GlassButton(
-                      label: 'Change city',
-                      onTap: _openCitySearch,
-                      theme: theme,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            // Weather API key (v4.14) — optional. The Weather tab
-            // works 100% live without a key (free Open-Meteo
-            // fallback). Paste a WeatherAPI.com key here to use
-            // that provider instead; it is stored in Hive on this
-            // device only, never in the repo.
-            GlassCard(
-              theme: theme,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionTitle('WEATHER API', theme: theme),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Optional — the Weather tab already works '
-                    'live with free Open-Meteo. Paste a '
-                    'WeatherAPI.com key to switch providers; '
-                    'leave it empty to keep Open-Meteo.',
-                    style: AppFonts.jakarta(
-                      color: inkSoft,
-                      fontSize: 14,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _apiKeyController,
-                    obscureText: !_showApiKey,
-                    enableSuggestions: false,
-                    autocorrect: false,
-                    style: AppFonts.jakarta(color: ink),
-                    decoration: InputDecoration(
-                      hintText: 'WeatherAPI.com key (optional)',
-                      hintStyle: AppFonts.jakarta(
-                        color: inkFaint,
-                      ),
-                      filled: true,
-                      fillColor: theme != null && theme.isDarkScene
-                          ? Colors.white.withValues(alpha: 0.15)
-                          : Colors.white.withValues(alpha: 0.25),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: ink.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: ink.withValues(alpha: 0.25),
-                        ),
-                      ),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _showApiKey
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          color: inkFaint,
-                        ),
-                        onPressed: () => setState(
-                            () => _showApiKey = !_showApiKey),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _GlassButton(
-                      label: 'Save API key',
-                      onTap: _saveApiKey,
-                      theme: theme,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            // Account (v4.6 — Supabase Auth).
-            GlassCard(
-              theme: theme,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionTitle('ACCOUNT', theme: theme),
-                  const SizedBox(height: 6),
-                  Builder(
-                    builder: (context) {
-                      final AuthService? auth = widget.authService;
-                      final AppUser? user = auth?.currentUser;
-                      if (auth == null || !auth.isAvailable) {
-                        return Text(
-                          'Sign-in is unavailable right now. Check '
-                          'your connection and restart the app — '
-                          'your moods stay saved on this device.',
-                          style: AppFonts.jakarta(
-                            color: inkSoft,
-                            fontSize: 14,
-                            height: 1.4,
-                          ),
-                        );
-                      }
-                      if (user != null) {
-                        return Text(
-                          'Signed in as ${user.displayLabel}\n${user.email}',
-                          style: AppFonts.jakarta(
-                            color: ink,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            height: 1.5,
-                          ),
-                        );
-                      }
-                      return Text(
-                        'You are browsing as a guest — your moods '
-                        'are saved on this device only. Sign in to '
-                        'save them in the cloud and see them on any '
-                        'device.',
-                        style: AppFonts.jakarta(
-                          color: inkSoft,
-                          fontSize: 14,
-                          height: 1.4,
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Builder(
-                      builder: (context) {
-                        final AuthService? auth = widget.authService;
-                        final bool signedIn = auth?.isSignedIn ?? false;
-                        if (signedIn) {
-                          return _GlassButton(
-                            label: 'Sign out',
-                            onTap: _signOut,
-                            theme: theme,
-                          );
-                        }
-                        return _GlassButton(
-                          label: 'Sign in / Create account',
-                          onTap: () => widget.onOpenAuth
-                              ?.call(AuthMode.signIn),
-                          theme: theme,
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            // Audio.
-            GlassCard(
-              theme: theme,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionTitle('BACKGROUND AUDIO', theme: theme),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Now playing: $audioLabel. Music follows your mood; '
-                    'Tilawat plays recitation instead.',
-                    style: AppFonts.jakarta(
-                      color: inkSoft,
-                      fontSize: 14,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
+                ),
+                const SizedBox(height: 18),
+                // ---- Profile & Cloud Sync hero ----
+                _FrostedCard(
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: _ChoiceChip(
-                          label: 'Music',
-                          icon: Icons.music_note_outlined,
-                          selected:
-                              widget.audioChoice == AudioChoice.music,
-                          onTap: () =>
-                              widget.onAudioChoice(AudioChoice.music),
-                          theme: theme,
-                        ),
+                      Row(
+                        children: [
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Color(0xFF8B9BD6),
+                                  Color(0xFF5B6BA8),
+                                ],
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              _initials(_displayName),
+                              style: AppFonts.jakarta(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _displayName,
+                                  style: AppFonts.jakarta(
+                                    color: _kTitle,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: signedIn
+                                            ? const Color(0xFF4ADE80)
+                                            : const Color(0xFF9AA3B8),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        auth == null || !auth.isAvailable
+                                            ? 'Sign-in unavailable'
+                                            : signedIn
+                                                ? 'Cloud Sync Active'
+                                                : 'Guest Mode',
+                                        style: AppFonts.jakarta(
+                                          color: _kSubtitle,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (signedIn && user != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    user.email,
+                                    style: AppFonts.jakarta(
+                                      color: _kFaint,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ],
+                                if (!signedIn &&
+                                    auth != null &&
+                                    auth.isAvailable) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Moods saved on this device only',
+                                    style: AppFonts.jakarta(
+                                      color: _kFaint,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _ChoiceChip(
-                          label: 'Tilawat',
-                          icon: Icons.menu_book_outlined,
-                          selected:
-                              widget.audioChoice == AudioChoice.tilawat,
-                          onTap: () =>
-                              widget.onAudioChoice(AudioChoice.tilawat),
-                          theme: theme,
-                        ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _CardButton(
+                              label: 'Edit Profile',
+                              icon: Icons.edit_outlined,
+                              onTap: _openEditProfile,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: signedIn
+                                ? _CardButton(
+                                    label: 'Sign Out',
+                                    icon: Icons.logout_outlined,
+                                    danger: true,
+                                    onTap: _confirmSignOut,
+                                  )
+                                : _CardButton(
+                                    label: 'Sign In',
+                                    icon: Icons.login_outlined,
+                                    onTap: () => widget.onOpenAuth
+                                        ?.call(AuthMode.signIn),
+                                  ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 24),
+                // ---- Preferences & Experience ----
+                const _SectionHeader('Preferences & Experience'),
+                const SizedBox(height: 12),
+                _FrostedCard(
+                  child: Column(
+                    children: [
+                      _Row(
+                        icon: Icons.thermostat_outlined,
+                        iconTint: const Color(0xFF7FB8FF),
+                        title: 'Temperature Unit',
+                        subtitle: 'Applies everywhere — Weather '
+                            'tab and the Home pill',
+                        trailing: _SegmentedControl<TemperatureUnit>(
+                          options: const <TemperatureUnit>[
+                            TemperatureUnit.celsius,
+                            TemperatureUnit.fahrenheit,
+                          ],
+                          labels: const <String>['°C', '°F'],
+                          selected: _tempUnit,
+                          onSelected: _setTempUnit,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _Row(
+                        icon: Icons.music_note_outlined,
+                        iconTint: const Color(0xFFB7C3F5),
+                        title: 'Background Audio',
+                        subtitle: 'Music follows your mood; '
+                            'Tilawat plays recitation instead',
+                        trailing: _SegmentedControl<AudioChoice>(
+                          options: const <AudioChoice>[
+                            AudioChoice.music,
+                            AudioChoice.tilawat,
+                          ],
+                          labels: const <String>['Music', 'Tilawat'],
+                          selected: widget.audioChoice,
+                          onSelected: widget.onAudioChoice,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _Row(
+                        icon: Icons.volume_up_outlined,
+                        iconTint: const Color(0xFF8FE3B0),
+                        title: 'Ambient Soundscapes',
+                        subtitle: widget.ambientService == null
+                            ? 'Unavailable on this device'
+                            : 'Same soundscape switch as the '
+                                'speaker button up top',
+                        trailing: widget.ambientService == null
+                            ? null
+                            : ValueListenableBuilder<bool>(
+                                valueListenable: widget
+                                    .ambientService!.mutedNotifier,
+                                builder: (context, muted, _) => Switch(
+                                  value: !muted,
+                                  onChanged: (_) =>
+                                      widget.onToggleAmbientMuted?.call(),
+                                  activeThumbColor: const Color(0xFFB7C3F5),
+                                  activeTrackColor:
+                                      const Color(0xFF4A5578),
+                                  inactiveThumbColor:
+                                      const Color(0xFF9AA3B8),
+                                  inactiveTrackColor: Colors.white
+                                      .withValues(alpha: 0.12),
+                                ),
+                              ),
+                      ),
+                      if (widget.ambientService != null) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const SizedBox(width: 44),
+                            const Icon(
+                              Icons.volume_down_outlined,
+                              color: _kFaint,
+                              size: 18,
+                            ),
+                            Expanded(
+                              child: SliderTheme(
+                                data: SliderTheme.of(context).copyWith(
+                                  activeTrackColor:
+                                      const Color(0xFF8B9BD6),
+                                  inactiveTrackColor: Colors.white
+                                      .withValues(alpha: 0.15),
+                                  thumbColor: const Color(0xFFB7C3F5),
+                                  overlayColor: const Color(0x338B9BD6),
+                                  trackHeight: 3,
+                                ),
+                                child: Slider(
+                                  value: _volume,
+                                  min: 0.0,
+                                  max: 1.0,
+                                  onChanged: (double v) {
+                                    setState(() => _volume = v);
+                                    widget.onAmbientVolumeChanged?.call(v);
+                                  },
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.volume_up_outlined,
+                              color: _kFaint,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 34,
+                              child: Text(
+                                '${(_volume * 100).round()}%',
+                                textAlign: TextAlign.right,
+                                style: AppFonts.jakarta(
+                                  color: _kSubtitle,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      _Row(
+                        icon: Icons.notifications_outlined,
+                        iconTint: const Color(0xFFFFC98A),
+                        title: 'Daily Mood Reminder',
+                        subtitle: reminderSubtitle,
+                        trailing: Switch(
+                          value: _reminderEnabled,
+                          onChanged: (bool v) => _setReminderEnabled(v),
+                          activeThumbColor: const Color(0xFFB7C3F5),
+                          activeTrackColor: const Color(0xFF4A5578),
+                          inactiveThumbColor: const Color(0xFF9AA3B8),
+                          inactiveTrackColor:
+                              Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
+                      if (_reminderEnabled) ...[
+                        const SizedBox(height: 4),
+                        GestureDetector(
+                          onTap: _pickReminderTime,
+                          child: Row(
+                            children: [
+                              const SizedBox(width: 44),
+                              const Icon(
+                                Icons.schedule_outlined,
+                                color: _kFaint,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Remind me at ${_reminderTime.format(context)}',
+                                style: AppFonts.jakarta(
+                                  color: _kTitle,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Spacer(),
+                              const Text(
+                                'Change',
+                                style: TextStyle(
+                                  color: Color(0xFFB7C3F5),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      _Row(
+                        icon: Icons.location_city_outlined,
+                        iconTint: const Color(0xFF9AD1FF),
+                        title: 'Default Weather City',
+                        subtitle: cityLabel,
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: _openCitySearch,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // ---- Data & API Configuration ----
+                const _SectionHeader('Data & API'),
+                const SizedBox(height: 12),
+                _FrostedCard(
+                  child: Column(
+                    children: [
+                      _Row(
+                        icon: Icons.key_outlined,
+                        iconTint: const Color(0xFFE8C87F),
+                        title: 'Weather API Key',
+                        subtitle: apiKeyLabel,
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: _openApiKeySheet,
+                      ),
+                      const SizedBox(height: 8),
+                      _Row(
+                        icon: Icons.file_download_outlined,
+                        iconTint: const Color(0xFF8FE3B0),
+                        title: 'Export Mood History',
+                        subtitle: 'Every logged mood + this week\u2019s '
+                            'insights, as CSV',
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: _exportMoodHistory,
+                      ),
+                      const SizedBox(height: 8),
+                      _Row(
+                        icon: Icons.cleaning_services_outlined,
+                        iconTint: const Color(0xFFFF9AA2),
+                        title: 'Clear Cached Data',
+                        subtitle: 'Cached images only — never your '
+                            'moods or profile',
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: _confirmClearCache,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // ---- About You (onboarding) ----
+                if (profile != null &&
+                    (profile.q1.isNotEmpty ||
+                        profile.q2.isNotEmpty ||
+                        profile.q3.isNotEmpty)) ...[
+                  const _SectionHeader('About You'),
+                  const SizedBox(height: 12),
+                  _FrostedCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (profile.q1.isNotEmpty)
+                          _AnswerRow(
+                            question: 'How you usually feel',
+                            answer: profile.q1,
+                          ),
+                        if (profile.q2.isNotEmpty)
+                          _AnswerRow(
+                            question: 'What helps you relax',
+                            answer: profile.q2,
+                          ),
+                        if (profile.q3.isNotEmpty)
+                          _AnswerRow(
+                            question: 'When you need the app most',
+                            answer: profile.q3,
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
                 ],
-              ),
+                // ---- About & Legal ----
+                const _SectionHeader('About & Legal'),
+                const SizedBox(height: 12),
+                _FrostedCard(
+                  child: Column(
+                    children: [
+                      _Row(
+                        icon: Icons.info_outlined,
+                        iconTint: const Color(0xFFB7C3F5),
+                        title: 'About Mood Weather',
+                        subtitle: 'Our story · Version $_version',
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: _openAbout,
+                      ),
+                      const SizedBox(height: 8),
+                      _Row(
+                        icon: Icons.privacy_tip_outlined,
+                        iconTint: const Color(0xFF8FE3B0),
+                        title: 'Privacy Policy',
+                        subtitle: 'What is stored, and what you control',
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: _openPrivacy,
+                      ),
+                      const SizedBox(height: 8),
+                      _Row(
+                        icon: Icons.description_outlined,
+                        iconTint: const Color(0xFF9AD1FF),
+                        title: 'Terms of Service',
+                        subtitle: 'The plain-language terms',
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: _openTerms,
+                      ),
+                      const SizedBox(height: 8),
+                      _Row(
+                        icon: Icons.star_outline,
+                        iconTint: const Color(0xFFFFC98A),
+                        title: 'Rate App & Send Feedback',
+                        subtitle: 'Tell us how it feels to live with',
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: _openFeedback,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // ---- Onboarding ----
+                _FrostedCard(
+                  child: _Row(
+                    icon: Icons.restart_alt_outlined,
+                    iconTint: const Color(0xFF9AA3B8),
+                    title: 'Re-run Onboarding',
+                    subtitle: 'Name, questions, city, music or Tilawat',
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: _kFaint,
+                    ),
+                    onTap: () => widget.onResetOnboarding?.call(),
+                  ),
+                ),
+                const SizedBox(height: 40),
+                Text(
+                  'Mood Weather • Version $_version',
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(
+                    color: _kFaint,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Live weather by Open-Meteo · WeatherAPI.com optional',
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(
+                    color: _kFaint,
+                    fontSize: 11.5,
+                  ),
+                ),
+                const SizedBox(height: 32),
+              ],
             ),
-            const SizedBox(height: 16),
-            // Onboarding answers.
-            if (profile != null &&
-                (profile.q1.isNotEmpty ||
-                    profile.q2.isNotEmpty ||
-                    profile.q3.isNotEmpty))
-              GlassCard(
-                theme: theme,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SectionTitle('ABOUT YOU (FROM ONBOARDING)',
-                        theme: theme),
-                    const SizedBox(height: 10),
-                    if (profile.q1.isNotEmpty)
-                      _AnswerRow(
-                        question: 'How you usually feel',
-                        answer: profile.q1,
-                        theme: theme,
-                      ),
-                    if (profile.q2.isNotEmpty)
-                      _AnswerRow(
-                        question: 'What helps you relax',
-                        answer: profile.q2,
-                        theme: theme,
-                      ),
-                    if (profile.q3.isNotEmpty)
-                      _AnswerRow(
-                        question: 'When you need the app most',
-                        answer: profile.q3,
-                        theme: theme,
-                      ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The Settings palette: crisp white titles, muted silver-grey
+/// subtitles, faint text for the footer.
+const Color _kTitle = Color(0xFFF5F7FA);
+const Color _kSubtitle = Color(0xFF9AA3B8);
+const Color _kFaint = Color(0xFF6E7890);
+
+/// The screen's OWN static background: a smooth deep serene
+/// liquid-silk / frosted twilight-slate gradient with two
+/// ultra-soft ambient radial light blurs in muted silver-indigo.
+/// Static — it never moves, never syncs with any mood or weather.
+class _SettingsBackground extends StatelessWidget {
+  const _SettingsBackground();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF11131F),
+            Color(0xFF1B1F32),
+            Color(0xFF151828),
+          ],
+          stops: [0.0, 0.55, 1.0],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -80,
+            right: -60,
+            child: Container(
+              width: 260,
+              height: 260,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    const Color(0xFF8B9BD6).withValues(alpha: 0.16),
+                    const Color(0xFF8B9BD6).withValues(alpha: 0.0),
                   ],
                 ),
               ),
-            if (profile != null &&
-                (profile.q1.isNotEmpty ||
-                    profile.q2.isNotEmpty ||
-                    profile.q3.isNotEmpty))
-              const SizedBox(height: 16),
-            // Reset onboarding.
-            GlassCard(
-              theme: theme,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _SectionTitle('ONBOARDING', theme: theme),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Run the first-launch setup again (name, questions, '
-                    'city, music or Tilawat).',
-                    style: AppFonts.jakarta(
-                      color: inkSoft,
-                      fontSize: 14,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _GlassButton(
-                      label: 'Re-run onboarding',
-                      onTap: () {
-                        widget.onResetOnboarding?.call();
-                      },
-                      theme: theme,
-                    ),
-                  ),
-                ],
+            ),
+          ),
+          Positioned(
+            bottom: 120,
+            left: -90,
+            child: Container(
+              width: 300,
+              height: 300,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    const Color(0xFFB7C3F5).withValues(alpha: 0.10),
+                    const Color(0xFFB7C3F5).withValues(alpha: 0.0),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Mood Weather v4.14.0 — live weather by Open-Meteo '
-              '(WeatherAPI.com optional).',
-              textAlign: TextAlign.center,
-              style: AppFonts.jakarta(
-                color: inkFaint,
-                fontSize: 12,
-              ),
-            ),
-            const SizedBox(height: 24),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Soft borderless frosted-glass card: white 0.06, blur 18,
+/// radius 22. No hard borders, no dividers.
+class _FrostedCard extends StatelessWidget {
+  const _FrostedCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          color: Colors.white.withValues(alpha: 0.06),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: child,
         ),
       ),
     );
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text, {this.theme});
+/// Small-caps section label above each card group.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.text);
 
   final String text;
-
-  /// Active mood's theme (v4) — drives the adaptive text.
-  final MoodTheme? theme;
 
   @override
   Widget build(BuildContext context) {
     return Text(
-      text,
+      text.toUpperCase(),
       style: AppFonts.jakarta(
-        color: theme?.textPrimary ?? MoodTheme.ink,
-        fontSize: 13,
+        color: const Color(0xFF7C86A0),
+        fontSize: 12,
         fontWeight: FontWeight.w700,
-        letterSpacing: 1.2,
+        letterSpacing: 1.4,
       ),
     );
   }
 }
 
-class _GlassButton extends StatelessWidget {
-  const _GlassButton({
-    required this.label,
-    required this.onTap,
-    this.theme,
+/// One settings row: a 36×36 rounded-square tinted icon badge, a
+/// crisp white title + muted subtitle, and a trailing control.
+/// Tappable rows pass [onTap]; control rows leave it null.
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.icon,
+    required this.iconTint,
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+    this.onTap,
   });
 
-  final String label;
-  final VoidCallback onTap;
-
-  /// Active mood's theme (v4) — drives the adaptive text + fill.
-  final MoodTheme? theme;
+  final IconData icon;
+  final Color iconTint;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final Widget row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: iconTint.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, color: iconTint, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: AppFonts.jakarta(
+                    color: _kTitle,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: AppFonts.jakarta(
+                    color: _kSubtitle,
+                    fontSize: 12.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 10),
+            trailing!,
+          ],
+        ],
+      ),
+    );
+    if (onTap == null) return row;
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        decoration: BoxDecoration(
-          color: theme?.isDarkScene == true
-              ? Colors.white.withValues(alpha: 0.25)
-              : Colors.white.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.7),
-          ),
-        ),
-        child: Text(
-          label,
-          style: AppFonts.jakarta(
-            color: ink,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+      child: row,
+    );
+  }
+}
+
+/// Sleek segmented toggle pill: two options in one pill, the
+/// selected one a near-white chip with dark ink.
+class _SegmentedControl<T> extends StatelessWidget {
+  const _SegmentedControl({
+    required this.options,
+    required this.labels,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<T> options;
+  final List<String> labels;
+  final T selected;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < options.length; i++)
+            GestureDetector(
+              onTap: () => onSelected(options[i]),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 13, vertical: 7),
+                decoration: BoxDecoration(
+                  color: options[i] == selected
+                      ? Colors.white.withValues(alpha: 0.92)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  labels[i],
+                  style: AppFonts.jakarta(
+                    color: options[i] == selected
+                        ? const Color(0xFF11131F)
+                        : _kSubtitle,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-class _ChoiceChip extends StatelessWidget {
-  const _ChoiceChip({
+/// Quiet filled button inside a card (hero actions).
+class _CardButton extends StatelessWidget {
+  const _CardButton({
     required this.label,
     required this.icon,
-    required this.selected,
     required this.onTap,
-    this.theme,
+    this.danger = false,
   });
 
   final String label;
   final IconData icon;
-  final bool selected;
   final VoidCallback onTap;
-
-  /// Active mood's theme (v4) — drives the adaptive unselected
-  /// text. The selected chip stays an opaque white chip with the
-  /// purple label, which reads on every scene.
-  final MoodTheme? theme;
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
-    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
     return GestureDetector(
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
-          color: selected
-              ? Colors.white.withValues(alpha: 0.9)
-              : Colors.white.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: selected ? 0.9 : 0.6),
-          ),
+          color: danger
+              ? const Color(0xFFFF8A80).withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               icon,
-              color: selected ? const Color(0xFF7B61FF) : inkSoft,
-              size: 20,
+              color: danger ? const Color(0xFFFF8A80) : _kTitle,
+              size: 17,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 7),
             Text(
               label,
               style: AppFonts.jakarta(
-                color: selected ? const Color(0xFF7B61FF) : inkSoft,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
+                color: danger ? const Color(0xFFFF8A80) : _kTitle,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Primary button inside a bottom sheet.
+class _SheetButton extends StatelessWidget {
+  const _SheetButton({
+    required this.label,
+    required this.onTap,
+    this.outlined = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+          color: outlined
+              ? Colors.transparent
+              : Colors.white.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(14),
+          border: outlined
+              ? Border.all(color: Colors.white.withValues(alpha: 0.35))
+              : null,
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: AppFonts.jakarta(
+            color: outlined ? _kTitle : const Color(0xFF11131F),
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Body text inside a bottom sheet.
+class _SheetText extends StatelessWidget {
+  const _SheetText(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: AppFonts.jakarta(
+        color: _kSubtitle,
+        fontSize: 14,
+        height: 1.6,
+      ),
+    );
+  }
+}
+
+/// Sub-heading inside a bottom sheet.
+class _SheetHeading extends StatelessWidget {
+  const _SheetHeading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Text(
+        text,
+        style: AppFonts.jakarta(
+          color: _kTitle,
+          fontSize: 14.5,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -659,31 +1785,22 @@ class _ChoiceChip extends StatelessWidget {
 }
 
 class _AnswerRow extends StatelessWidget {
-  const _AnswerRow({
-    required this.question,
-    required this.answer,
-    this.theme,
-  });
+  const _AnswerRow({required this.question, required this.answer});
 
   final String question;
   final String answer;
 
-  /// Active mood's theme (v4) — drives the adaptive text.
-  final MoodTheme? theme;
-
   @override
   Widget build(BuildContext context) {
-    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
-    final Color inkFaint = theme?.textFaint ?? MoodTheme.inkFaint;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             question,
             style: AppFonts.jakarta(
-              color: inkFaint,
+              color: _kFaint,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -692,7 +1809,7 @@ class _AnswerRow extends StatelessWidget {
           Text(
             answer,
             style: AppFonts.jakarta(
-              color: ink,
+              color: _kTitle,
               fontSize: 15,
               fontWeight: FontWeight.w600,
             ),
