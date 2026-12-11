@@ -1,22 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/mood_quotes.dart';
 import '../models/mood.dart';
+import '../services/weather_service.dart';
+import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
-
-const List<String> _monthNames = <String>[
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
+import 'share_card.dart';
 
 /// One mood's share in the report summary card.
 class ReportTopMood {
@@ -33,32 +22,39 @@ class ReportTopMood {
   final double share;
 }
 
-/// The shareable report summary card (v1.1 Report analytics):
-/// a fixed 360-wide image in the dominant mood's gradient — the
-/// dominant mood orb, total entries, streak, average intensity,
-/// the top 3 moods with shares, and one top insight line.
+/// The shareable report summary card (v1.4.0 rebuild — same frame
+/// as the Home mood card): the dominant mood's real artwork as the
+/// background, the real 3D orb, the real app logo + date & city
+/// pill, the top weather pattern pill, and a frosted-glass panel
+/// with the summary stats, the top 3 moods with share bars, one
+/// computed insight line, and a quote for the dominant mood.
 ///
-/// Rendered to PNG with the screenshot package (same pattern as
-/// [shareMoodCard] in share_card.dart) and shared via share_plus.
-/// Every number on it comes from the caller's computed analytics —
-/// the card itself invents nothing.
+/// Every number on it comes from the caller's computed analytics
+/// — the card itself invents nothing. The quote is the dominant
+/// mood's first library quote (deterministic, real, attributed).
 class ReportSummaryCard extends StatelessWidget {
   const ReportSummaryCard({
     super.key,
     required this.dominantMood,
-    required this.timeframeLabel,
+    required this.summaryTitle,
     required this.totalEntries,
     required this.streak,
     required this.averageIntensity,
     required this.topMoods,
     required this.insightLine,
+    required this.quote,
+    this.cityName,
+    this.topWeatherLabel,
+    this.topWeatherCondition,
+    this.topWeatherIsDay = true,
   });
 
   /// The most-logged mood in the selected range.
   final Mood dominantMood;
 
-  /// e.g. "Last 7 days", "Last 30 days", "All time".
-  final String timeframeLabel;
+  /// e.g. "Weekly Mood Summary", "Monthly Mood Summary",
+  /// "All-Time Mood Summary".
+  final String summaryTitle;
   final int totalEntries;
   final int streak;
 
@@ -73,220 +69,180 @@ class ReportSummaryCard extends StatelessWidget {
   /// the data is too thin for a real insight.
   final String insightLine;
 
+  /// Quote for the dominant mood (first library quote).
+  final MoodQuote quote;
+
+  /// City for the header pill; defaults to Kharian.
+  final String? cityName;
+
+  /// Top weather pattern in range, e.g. "Rainy" — null when no
+  /// entry in range has a weather snapshot.
+  final String? topWeatherLabel;
+  final WeatherCondition? topWeatherCondition;
+  final bool topWeatherIsDay;
+
   @override
   Widget build(BuildContext context) {
     final MoodTheme theme = MoodTheme.byMood[dominantMood]!;
-    final DateTime now = DateTime.now();
-    final String date =
-        '${now.day} ${_monthNames[now.month - 1]} ${now.year}';
-
-    return Container(
-      width: 360,
-      height: 600,
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 30),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(32),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            theme.gradientTop,
-            theme.gradientMiddle,
-            theme.gradientBottom,
-          ],
-          stops: const [0.0, 0.55, 1.0],
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          const Text(
-            'MOOD WEATHER',
-            style: TextStyle(
-              color: Color(0xB32D2638),
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 3.0,
+    final bool dark = theme.isDarkScene;
+    final Color ink = sharePanelInk(dark);
+    final Color soft = sharePanelSoft(dark);
+    return ShareCardFrame(
+      mood: dominantMood,
+      theme: theme,
+      cityName: cityName ?? 'Kharian',
+      height: kReportCardHeight,
+      weatherPill: topWeatherLabel == null ||
+              topWeatherCondition == null
+          ? null
+          : ShareWeatherPill(
+              condition: topWeatherCondition!,
+              isDay: topWeatherIsDay,
+              label: 'Top pattern: $topWeatherLabel',
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            timeframeLabel.toUpperCase(),
-            style: const TextStyle(
-              color: Color(0xB32D2638),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 2.0,
-            ),
-          ),
-          const SizedBox(height: 22),
-          // Dominant mood orb.
-          Container(
-            width: 104,
-            height: 104,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [theme.orbGlow, theme.orbBase],
-                stops: const [0.25, 1.0],
+      panel: ShareGlassPanel(
+        dark: dark,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              summaryTitle,
+              style: AppFonts.jakarta(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: ink,
               ),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.6)),
-              boxShadow: [
-                BoxShadow(
-                  color: theme.orbGlow.withValues(alpha: 0.5),
-                  blurRadius: 28,
-                  offset: const Offset(0, 8),
+            ),
+            const SizedBox(height: 12),
+            // Stat row: entries / streak / avg intensity.
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _Stat(
+                  value: '$totalEntries',
+                  label: totalEntries == 1 ? 'entry' : 'entries',
+                  dark: dark,
+                ),
+                const SizedBox(width: 26),
+                _Stat(
+                  value: '$streak',
+                  label: 'day streak',
+                  dark: dark,
+                ),
+                const SizedBox(width: 26),
+                _Stat(
+                  value: averageIntensity == null
+                      ? '—'
+                      : averageIntensity!.toStringAsFixed(1),
+                  label: 'avg intensity',
+                  dark: dark,
                 ),
               ],
             ),
-            child: Icon(dominantMood.icon, color: Colors.white, size: 50),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            dominantMood.labelRoman,
-            style: const TextStyle(
-              color: MoodTheme.ink,
-              fontSize: 32,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '${dominantMood.labelEnglish} · ${dominantMood.feeling}',
-            style: const TextStyle(
-              color: Color(0xD92D2638),
-              fontSize: 14,
-            ),
-          ),
-          const SizedBox(height: 20),
-          // Stat row: entries / streak / avg intensity.
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _Stat(
-                value: '$totalEntries',
-                label: totalEntries == 1 ? 'entry' : 'entries',
-              ),
-              const SizedBox(width: 26),
-              _Stat(
-                value: '$streak',
-                label: streak == 1 ? 'day streak' : 'day streak',
-              ),
-              const SizedBox(width: 26),
-              _Stat(
-                value: averageIntensity == null
-                    ? '—'
-                    : averageIntensity!.toStringAsFixed(1),
-                label: 'avg intensity',
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
-          // Top moods with share bars.
-          ...topMoods.map((ReportTopMood top) {
-            final MoodTheme moodTheme = MoodTheme.byMood[top.mood]!;
-            final String pct =
-                (top.share * 100).toStringAsFixed(top.share * 100 % 1 == 0
-                    ? 0
-                    : 1);
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        top.mood.labelRoman,
-                        style: const TextStyle(
-                          color: MoodTheme.ink,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+            const SizedBox(height: 14),
+            // Top moods with share bars.
+            ...topMoods.map((ReportTopMood top) {
+              final MoodTheme moodTheme = MoodTheme.byMood[top.mood]!;
+              final double pctValue = top.share * 100;
+              final String pct = pctValue.toStringAsFixed(
+                pctValue % 1 == 0 ? 0 : 1,
+              );
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          top.mood.labelRoman,
+                          style: AppFonts.jakarta(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: ink,
+                          ),
                         ),
-                      ),
-                      Text(
-                        '$pct% · ${top.count}',
-                        style: const TextStyle(
-                          color: Color(0xD92D2638),
-                          fontSize: 13,
+                        Text(
+                          '$pct% · ${top.count}',
+                          style: AppFonts.jakarta(
+                            fontSize: 13,
+                            color: soft,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: top.share.clamp(0.0, 1.0),
-                      minHeight: 7,
-                      backgroundColor: Colors.white.withValues(alpha: 0.35),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        moodTheme.accent,
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: top.share.clamp(0.0, 1.0),
+                        minHeight: 7,
+                        backgroundColor:
+                            Colors.white.withValues(alpha: 0.25),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          moodTheme.accent,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              );
+            }),
+            const SizedBox(height: 6),
+            Text(
+              insightLine,
+              textAlign: TextAlign.center,
+              style: AppFonts.playfairItalic(
+                fontSize: 14,
+                color: ink,
+                height: 1.45,
               ),
-            );
-          }),
-          const SizedBox(height: 8),
-          Text(
-            insightLine,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: MoodTheme.ink,
-              fontSize: 14,
-              fontStyle: FontStyle.italic,
-              height: 1.45,
             ),
-          ),
-          const Spacer(),
-          Text(
-            date,
-            style: const TextStyle(
-              color: Color(0xB32D2638),
-              fontSize: 13,
+            const SizedBox(height: 10),
+            ShareQuoteBlock(
+              quote: quote,
+              dark: dark,
+              maxLines: 2,
             ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Made with Mood Weather',
-            style: TextStyle(
-              color: Color(0xB32D2638),
-              fontSize: 12,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
+  const _Stat({
+    required this.value,
+    required this.label,
+    required this.dark,
+  });
 
   final String value;
   final String label;
+  final bool dark;
 
   @override
   Widget build(BuildContext context) {
+    final Color ink = sharePanelInk(dark);
+    final Color soft = sharePanelSoft(dark);
     return Column(
       children: [
         Text(
           value,
-          style: const TextStyle(
-            color: MoodTheme.ink,
+          style: AppFonts.jakarta(
             fontSize: 22,
             fontWeight: FontWeight.w700,
+            color: ink,
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
-          style: const TextStyle(
-            color: Color(0xB32D2638),
+          style: AppFonts.jakarta(
             fontSize: 11,
+            color: soft,
           ),
         ),
       ],
