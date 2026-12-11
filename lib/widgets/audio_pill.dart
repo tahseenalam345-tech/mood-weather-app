@@ -28,6 +28,11 @@ import '../theme/mood_theme.dart';
 ///   pause sticks until play is tapped again),
 /// - a 'Sounds & Tilawat' button opening the Audio Studio sheet.
 /// Tapping the track name also opens the sheet.
+///
+/// v1.3.1 — the state is driven by the players'
+/// playerStateStream via the coordinator: while a track buffers
+/// and nothing is audible yet, the play/pause icon becomes a
+/// spinner, so the pill can never show Pause while silent.
 class AudioPill extends StatefulWidget {
   const AudioPill({
     super.key,
@@ -153,13 +158,28 @@ class _AudioPillState extends State<AudioPill>
                     customBorder: const CircleBorder(),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        audioState.playing
-                            ? Icons.pause_circle_filled
-                            : Icons.play_circle_filled,
-                        color: textColor,
-                        size: 26,
-                      ),
+                      // v1.3.1 — while a track is buffering and
+                      // nothing is audible yet, show a spinner
+                      // instead of a stale Play/Pause icon. When
+                      // the bed is already audible, the pause icon
+                      // stays (the music load shows as a spinner
+                      // on its sheet row instead).
+                      child: audioState.loading && !audioState.playing
+                          ? SizedBox(
+                              width: 26,
+                              height: 26,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: textColor,
+                              ),
+                            )
+                          : Icon(
+                              audioState.playing
+                                  ? Icons.pause_circle_filled
+                                  : Icons.play_circle_filled,
+                              color: textColor,
+                              size: 26,
+                            ),
                     ),
                   ),
                   const SizedBox(width: 2),

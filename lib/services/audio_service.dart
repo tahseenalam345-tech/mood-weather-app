@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,9 +33,18 @@ class AudioTrack {
 ///   swallowed: the service reports `playing == false` and the app
 ///   keeps working silently.
 class AudioService {
-  AudioService({AudioPlayer? player}) : _player = player ?? AudioPlayer();
+  AudioService({AudioPlayer? player}) : _player = player ?? AudioPlayer() {
+    // v1.3.1 — the player is the ONLY source of truth for playback
+    // state: every play/pause/loading/completed event comes from
+    // playerStateStream. Nothing in this class flips `playing` by
+    // hand any more — the old hand-flipped mirror is what desynced
+    // the pill and the sheet rows from the real player.
+    _stateSub = _player.playerStateStream.listen(_onPlayerState);
+  }
 
   final AudioPlayer _player;
+
+  late final StreamSubscription<PlayerState> _stateSub;
 
   /// Local asset + remote fallback per mood (CC0 ambient, Internet
   /// Archive) and for Tilawat (Alafasy, Ayat al-Kursi, everyayah.com).
@@ -94,14 +105,43 @@ class AudioService {
   /// can resume it without re-picking.
   bool get hasLoadedTrack => _started && _current != null;
 
-  /// Whether audio is currently playing. Listened to by the AppBar
-  /// play/pause button.
+  /// Whether audio is currently playing. Driven EXCLUSIVELY by
+  /// [playerStateStream] (see [_onPlayerState]) — never set by
+  /// hand. Listened to by the coordinator, which drives the pill
+  /// and the Audio Studio sheet.
   final ValueNotifier<bool> playing = ValueNotifier<bool>(false);
+
+  /// True while the player is loading or buffering a track
+  /// (v1.3.1) — also driven exclusively by [playerStateStream].
+  /// The pill and the sheet rows show a spinner while this is
+  /// true for the active track.
+  final ValueNotifier<bool> loading = ValueNotifier<bool>(false);
+
+  /// Increments every time the player reports a track completed
+  /// (v1.3.1). The coordinator listens and hands the soundscape
+  /// back to the ambient bed — a finished recitation must not
+  /// leave the bed ducked and the pill naming a dead track.
+  final ValueNotifier<int> completedCount = ValueNotifier<int>(0);
 
   /// The track currently loaded (null until the first play).
   AudioTrack? get currentTrack => _current;
 
   AudioChoice get choice => _choice;
+
+  /// The one place playback state is ever written (v1.3.1):
+  /// straight from just_audio's playerStateStream. `playing`
+  /// follows the player's real `playing` flag — a completion, a
+  /// playback error, a dropped stream or an OS interruption all
+  /// flip it off here, so the pill and the sheet can never show
+  /// Pause while the player is actually stopped.
+  void _onPlayerState(PlayerState state) {
+    playing.value = state.playing;
+    loading.value = state.processingState == ProcessingState.loading ||
+        state.processingState == ProcessingState.buffering;
+    if (state.processingState == ProcessingState.completed) {
+      completedCount.value++;
+    }
+  }
 
   /// The track that should play for [mood] under the current choice.
   AudioTrack trackFor(Mood mood) {
@@ -170,14 +210,14 @@ class AudioService {
     await _load(track, autoplay: true);
   }
 
-  /// Pauses playback (keeps the track loaded).
+  /// Pauses playback (keeps the track loaded). The stream reports
+  /// the pause — nothing is flipped here by hand (v1.3.1).
   Future<void> pause() async {
     try {
       await _player.pause();
     } catch (_) {
       // Audio is best-effort; a pause failure just means silence.
     }
-    playing.value = false;
   }
 
   /// Toggles play / pause.
@@ -195,9 +235,9 @@ class AudioService {
   Future<void> _resumeCurrent() async {
     try {
       await _player.play();
-      playing.value = true;
     } catch (_) {
-      playing.value = false;
+      // A failed resume leaves the player paused; the stream
+      // already says so — nothing to flip by hand (v1.3.1).
     }
   }
 
@@ -228,21 +268,27 @@ class AudioService {
       }
     }
     if (!loaded) {
-      playing.value = false;
+      // Nothing loaded — the player has no source, so the stream
+      // reports not-playing on its own. Clear the current track so
+      // `hasLoadedTrack` stays honest (v1.3.1).
+      _current = null;
       return;
     }
     if (autoplay) {
       try {
         await _player.play();
-        playing.value = true;
       } catch (_) {
-        playing.value = false;
+        // A failed start leaves the player stopped; the stream
+        // already says so — nothing to flip by hand (v1.3.1).
       }
     }
   }
 
   Future<void> dispose() async {
+    await _stateSub.cancel();
     playing.dispose();
+    loading.dispose();
+    completedCount.dispose();
     try {
       await _player.dispose();
     } catch (_) {

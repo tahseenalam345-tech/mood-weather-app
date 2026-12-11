@@ -1,6 +1,8 @@
 // ignore_for_file: prefer_initializing_formals — the coordinator's
 // fields are private, so the public named parameters (ambient:,
 // music:) cannot be initializing formals.
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
@@ -23,6 +25,8 @@ class AudioPlaybackState {
     this.trackTag,
     this.trackId,
     required this.pillPaused,
+    this.loading = false,
+    this.loadingTrackId,
   });
 
   /// The layer the name belongs to.
@@ -42,6 +46,12 @@ class AudioPlaybackState {
 
   /// True when the bed is held by an explicit pill-pause.
   final bool pillPaused;
+
+  /// True while any player is loading/buffering a track (v1.3.1).
+  final bool loading;
+
+  /// Registry id of the track currently loading, if any (v1.3.1).
+  final String? loadingTrackId;
 }
 
 /// The ONE audio coordinator (v1.2.0) — owns the interplay between
@@ -83,6 +93,13 @@ class AudioCoordinator {
         _music = music {
     _ambient.playing.addListener(_refreshState);
     _music.playing.addListener(_refreshState);
+    // v1.3.1 — the pill and the sheet also need the loading
+    // state (spinner on the buffering track), and the completion
+    // signal (a finished recitation hands the soundscape back
+    // to the bed).
+    _ambient.loading.addListener(_refreshState);
+    _music.loading.addListener(_refreshState);
+    _music.completedCount.addListener(_onMusicCompleted);
   }
 
   final AmbientSoundService _ambient;
@@ -307,6 +324,19 @@ class AudioCoordinator {
   // Internals.
   // ---------------------------------------------------------------
 
+  /// A non-looping Music/Tilawat track finished (v1.3.1): the
+  /// player reports `completed` on its stream, so `isPlaying`
+  /// is already false. Hand the soundscape back to the bed and
+  /// forget the finished pick, so the pill names the bed again
+  /// instead of a dead track.
+  void _onMusicCompleted() {
+    _lastMusicEntry = null;
+    _lastMusicKind = null;
+    _lastPausedSource = null;
+    unawaited(_unduckAmbient());
+    _refreshState();
+  }
+
   /// Fade-pauses the bed under playing music (no-op when the bed
   /// is not playing, e.g. muted or pill-paused).
   Future<void> _duckAmbient() async {
@@ -325,9 +355,27 @@ class AudioCoordinator {
 
   /// Rebuilds [state] from the true player state. Called after
   /// every coordinator action and whenever either player's
-  /// `playing` notifier fires (e.g. a load failure flips it off).
+  /// `playing` / `loading` notifier fires (e.g. a load failure
+  /// flips it off, or a track completes).
+  ///
+  /// v1.3.1 — `playing` and `loading` now come straight from the
+  /// players' `playerStateStream` (via the services), never from
+  /// a hand-flipped mirror. `loadingTrackId` names the track
+  /// currently buffering, so the pill and the sheet rows can show
+  /// a spinner on exactly that track instead of a stale icon.
   void _refreshState() {
     if (_disposed) return;
+    final bool loading =
+        _music.loading.value || _ambient.loading.value;
+    final String? loadingTrackId = _music.loading.value
+        ? (_lastMusicEntry?.id ??
+            AudioLibrary.findMusicByAsset(
+                    _music.currentTrack?.assetPath)
+                ?.id)
+        : _ambient.loading.value
+            ? (_currentAmbientEntry?.id ??
+                AudioLibrary.ambientForMood(effectiveMood.value).id)
+            : null;
     if (_music.playing.value) {
       final LibraryTrack? entry = _lastMusicEntry ??
           AudioLibrary.findMusicByAsset(_music.currentTrack?.assetPath);
@@ -342,6 +390,8 @@ class AudioCoordinator {
         trackTag: entry?.tag,
         trackId: entry?.id,
         pillPaused: false,
+        loading: loading,
+        loadingTrackId: loadingTrackId,
       );
       return;
     }
@@ -355,6 +405,8 @@ class AudioCoordinator {
         trackTag: entry.tag,
         trackId: entry.id,
         pillPaused: false,
+        loading: loading,
+        loadingTrackId: loadingTrackId,
       );
       return;
     }
@@ -374,6 +426,8 @@ class AudioCoordinator {
         trackTag: entry?.tag,
         trackId: entry?.id,
         pillPaused: false,
+        loading: loading,
+        loadingTrackId: loadingTrackId,
       );
       return;
     }
@@ -386,6 +440,8 @@ class AudioCoordinator {
       trackTag: entry.tag,
       trackId: entry.id,
       pillPaused: _ambient.isUserPaused,
+      loading: loading,
+      loadingTrackId: loadingTrackId,
     );
   }
 
@@ -393,6 +449,9 @@ class AudioCoordinator {
     _disposed = true;
     _ambient.playing.removeListener(_refreshState);
     _music.playing.removeListener(_refreshState);
+    _ambient.loading.removeListener(_refreshState);
+    _music.loading.removeListener(_refreshState);
+    _music.completedCount.removeListener(_onMusicCompleted);
     effectiveMood.dispose();
     state.dispose();
   }

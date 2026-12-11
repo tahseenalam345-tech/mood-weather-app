@@ -51,9 +51,14 @@ class AmbientSoundService {
         _muted = muted,
         _volume = volume.clamp(0.0, 1.0) {
     mutedNotifier.value = muted;
+    // v1.3.1 — same single-source-of-truth rule as AudioService:
+    // the bed's `playing` comes only from playerStateStream.
+    _stateSub = _player.playerStateStream.listen(_onPlayerState);
   }
 
   final AudioPlayer _player;
+
+  late final StreamSubscription<PlayerState> _stateSub;
 
   /// One-shot Udaas thunder clap (v4.12), synced to the visual
   /// lightning. A separate short sample — Mixkit "Mid strength
@@ -187,8 +192,24 @@ class AmbientSoundService {
   /// start). The coordinator reads this to name the pill.
   AudioTrack? get currentTrack => _current;
 
+  /// The one place bed playback state is ever written (v1.3.1):
+  /// straight from just_audio's playerStateStream. A completion,
+  /// a playback error, a dropped stream or an OS interruption all
+  /// flip `playing` off here — the old hand-flipped mirror could
+  /// stay stuck on `true` after any of those, which is exactly
+  /// how the pill showed Pause while the bed was silent.
+  void _onPlayerState(PlayerState state) {
+    playing.value = state.playing;
+    loading.value = state.processingState == ProcessingState.loading ||
+        state.processingState == ProcessingState.buffering;
+  }
+
   /// Whether ambient audio is currently audible.
   final ValueNotifier<bool> playing = ValueNotifier<bool>(false);
+
+  /// True while the bed player is loading or buffering a loop
+  /// (v1.3.1) — driven exclusively by [playerStateStream].
+  final ValueNotifier<bool> loading = ValueNotifier<bool>(false);
 
   /// Token that invalidates an in-flight fade when a newer
   /// operation supersedes it (quick mood taps).
@@ -224,9 +245,7 @@ class AmbientSoundService {
     if (token != _fadeToken) return;
     try {
       await _player.play();
-      playing.value = true;
     } catch (_) {
-      playing.value = false;
       return;
     }
     await _fadeTo(_volume, token);
@@ -252,9 +271,7 @@ class AmbientSoundService {
     if (token != _fadeToken) return;
     try {
       await _player.play();
-      playing.value = true;
     } catch (_) {
-      playing.value = false;
       return;
     }
     await _fadeTo(_volume, token);
@@ -298,9 +315,7 @@ class AmbientSoundService {
     final int token = ++_fadeToken;
     try {
       await _player.play();
-      playing.value = true;
     } catch (_) {
-      playing.value = false;
       return;
     }
     await _fadeTo(_volume, token);
@@ -319,7 +334,6 @@ class AmbientSoundService {
     } catch (_) {
       // Audio is best-effort; a pause failure just means silence.
     }
-    playing.value = false;
   }
 
   /// Mutes (fades out + pauses) or unmutes (loads the current
@@ -341,7 +355,6 @@ class AmbientSoundService {
       } catch (_) {
         // Audio is best-effort; a pause failure just means silence.
       }
-      playing.value = false;
     } else {
       if (!_started || _userPaused) return;
       final AudioTrack track =
@@ -350,9 +363,7 @@ class AmbientSoundService {
       if (token != _fadeToken) return;
       try {
         await _player.play();
-        playing.value = true;
       } catch (_) {
-        playing.value = false;
         return;
       }
       await _fadeTo(_volume, token);
@@ -455,15 +466,15 @@ class AmbientSoundService {
       }
     }
     if (!loaded) {
-      playing.value = false;
+      // No source loaded — clear the current track so the
+      // coordinator stops naming a dead loop (v1.3.1).
+      _current = null;
       return;
     }
     if (autoplay) {
       try {
         await _player.play();
-        playing.value = true;
       } catch (_) {
-        playing.value = false;
         return;
       }
       await _fadeTo(_volume, ++_fadeToken);
@@ -471,7 +482,9 @@ class AmbientSoundService {
   }
 
   Future<void> dispose() async {
+    await _stateSub.cancel();
     playing.dispose();
+    loading.dispose();
     mutedNotifier.dispose();
     try {
       await _player.dispose();

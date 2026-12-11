@@ -54,6 +54,11 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
     return state.playing && state.trackId == entry.id;
   }
 
+  /// v1.3.1 — the row currently buffering (spinner, not an icon).
+  bool _isLoadingRow(AudioPlaybackState state, LibraryTrack entry) {
+    return state.loading && state.loadingTrackId == entry.id;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -153,6 +158,7 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
                       entry: entry,
                       icon: icon,
                       isPlaying: _isPlayingRow(audioState, entry),
+                      isLoading: _isLoadingRow(audioState, entry),
                       accent: widget.theme.accent,
                       onTap: () => onTap(entry),
                     );
@@ -216,6 +222,8 @@ class _RecommendationBanner extends StatelessWidget {
                     detail: 'Mood Sound · ${sound.durationLabel}',
                     isPlaying: audioState.playing &&
                         audioState.trackId == sound.id,
+                    isLoading: audioState.loading &&
+                        audioState.loadingTrackId == sound.id,
                     onTap: () => coordinator.playAmbientTrack(sound),
                   ),
                   const SizedBox(height: 6),
@@ -225,6 +233,8 @@ class _RecommendationBanner extends StatelessWidget {
                     detail: 'Tilawat · ${tilawat.durationLabel}',
                     isPlaying: audioState.playing &&
                         audioState.trackId == tilawat.id,
+                    isLoading: audioState.loading &&
+                        audioState.loadingTrackId == tilawat.id,
                     onTap: () => coordinator.playLibraryTrack(
                         tilawat, AudioSource.tilawat),
                   ),
@@ -245,6 +255,7 @@ class _BannerPick extends StatelessWidget {
     required this.label,
     required this.detail,
     required this.isPlaying,
+    required this.isLoading,
     required this.onTap,
   });
 
@@ -252,6 +263,9 @@ class _BannerPick extends StatelessWidget {
   final String label;
   final String detail;
   final bool isPlaying;
+
+  /// v1.3.1 — buffering: shows a spinner instead of an icon.
+  final bool isLoading;
   final VoidCallback onTap;
 
   @override
@@ -262,7 +276,7 @@ class _BannerPick extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: isPlaying
+          color: isPlaying || isLoading
               ? Colors.white.withValues(alpha: 0.14)
               : Colors.white.withValues(alpha: 0.06),
           borderRadius: BorderRadius.circular(12),
@@ -291,11 +305,24 @@ class _BannerPick extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(
-              isPlaying ? Icons.pause_circle_filled : Icons.play_circle_filled,
-              color: Colors.white,
-              size: 22,
-            ),
+            // v1.3.1 — a buffering pick shows a spinner, never a
+            // stale Play/Pause icon.
+            isLoading
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : Icon(
+                    isPlaying
+                        ? Icons.pause_circle_filled
+                        : Icons.play_circle_filled,
+                    color: Colors.white,
+                    size: 22,
+                  ),
           ],
         ),
       ),
@@ -368,6 +395,7 @@ class _TrackRow extends StatelessWidget {
     required this.entry,
     required this.icon,
     required this.isPlaying,
+    required this.isLoading,
     required this.accent,
     required this.onTap,
   });
@@ -375,6 +403,9 @@ class _TrackRow extends StatelessWidget {
   final LibraryTrack entry;
   final IconData icon;
   final bool isPlaying;
+
+  /// v1.3.1 — buffering: shows a spinner instead of an icon.
+  final bool isLoading;
   final Color accent;
   final VoidCallback onTap;
 
@@ -389,7 +420,7 @@ class _TrackRow extends StatelessWidget {
           padding:
               const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
-            color: isPlaying
+            color: isPlaying || isLoading
                 ? Colors.white.withValues(alpha: 0.10)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
@@ -400,7 +431,7 @@ class _TrackRow extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: isPlaying
+                  color: isPlaying || isLoading
                       ? accent.withValues(alpha: 0.35)
                       : Colors.white.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(10),
@@ -447,13 +478,24 @@ class _TrackRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              Icon(
-                isPlaying
-                    ? Icons.pause_circle_filled
-                    : Icons.play_circle_filled,
-                color: isPlaying ? accent : Colors.white,
-                size: 26,
-              ),
+              // v1.3.1 — a buffering row shows a spinner, never a
+              // stale Play/Pause icon.
+              isLoading
+                  ? const SizedBox(
+                      width: 26,
+                      height: 26,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Icon(
+                      isPlaying
+                          ? Icons.pause_circle_filled
+                          : Icons.play_circle_filled,
+                      color: isPlaying ? accent : Colors.white,
+                      size: 26,
+                    ),
             ],
           ),
         ),
