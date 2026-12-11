@@ -1,14 +1,15 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/weather_service.dart';
 
-/// Premium metallic 3D translucent condition icon (v4.14.2).
+/// Official Meteocons vector condition icon (v4.14.4).
 ///
-/// Renders the generated PNG for [condition] (golden sun, glass moon,
-/// glossy clouds, blue rain drops, golden bolt — assets in
-/// `assets/images/weather_icons/`), falling back to the flat Material
-/// icon when the PNG is not placed yet, so a fresh pull without the
-/// delivered ZIP still runs and never crashes.
+/// Renders the @meteocons/svg-static "fill" SVG for [condition]
+/// (sleek glowing sun, glass moon, layered clouds, rain drops,
+/// golden bolt — assets in `assets/icons/`), falling back to the
+/// flat Material icon while the SVG loads, so a fresh pull still
+/// runs and never crashes.
 class WeatherConditionIcon extends StatelessWidget {
   const WeatherConditionIcon({
     super.key,
@@ -28,11 +29,13 @@ class WeatherConditionIcon extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: Image.asset(
+      child: SvgPicture.asset(
         condition.iconAsset(isDay: isDay),
         width: size,
         height: size,
         fit: BoxFit.contain,
+        placeholderBuilder: (context) =>
+            Icon(condition.icon, color: color, size: size),
         errorBuilder: (context, _, _) =>
             Icon(condition.icon, color: color, size: size),
       ),
