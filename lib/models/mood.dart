@@ -75,7 +75,7 @@ enum Mood {
       case Mood.udaas:
         return 'Soft & Rainy';
       case Mood.ghussa:
-        return 'Stormy & Intense';
+        return 'Intense & Fiery';
       case Mood.thakaHua:
         return 'Quiet & Restful';
       case Mood.pareshan:
