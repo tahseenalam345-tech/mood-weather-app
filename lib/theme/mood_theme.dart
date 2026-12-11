@@ -48,6 +48,12 @@ import '../models/mood.dart';
 /// ember sprite. The second dark scene: white text on
 /// dark-obsidian glass, with a SOLID (black 0.60) bottom nav so
 /// the fire glow stays behind the bar.
+/// v4.13.1 — the Ghussa shader is DELETED: the sky is now a
+/// generated photorealistic volcanic storm-valley painting
+/// (`assets/images/bg_ghussa.png`) with a lightweight
+/// rising-ember + wind-gust particle overlay. The Feeling
+/// card uses dark-crimson frosted glass (black 0.45 + 1px
+/// glowing orange-red border).
 class MoodTheme {
   /// Ink colours for text on the light pastel backgrounds — dark
   /// charcoal, as in the reference image. These are the light
@@ -336,24 +342,26 @@ class MoodTheme {
       navBorder: Color(0x38FFFFFF),
       isDarkScene: true,
     ),
-    // Ghussa — dramatic dark volcanic storm (v4.5). The sky is a
-    // real-time GPU fragment shader (`shaders/ghussa_storm.frag`):
-    // deep crimson-charcoal (#140709 at the top/edges ->
-    // #2B0C10 -> #591618 behind the orb), fast diagonal wind and
-    // smoke, a molten fire glow rising from the bottom edge, and
-    // procedural golden-orange embers whipping upward — no static
-    // flame PNG, no ember sprite. THE second dark scene: crisp
-    // white text (#FFFFFF / #F5E6E8) on dark-obsidian glass, so
-    // the glowing fire and the center red liquid orb pop with
-    // intense contrast. The mesh gradient below is the shader's
-    // static twin, so the fallback (shader unavailable) is the
-    // same dark storm, never the old bright pastel pink.
+    // Ghussa — dramatic dark volcanic storm valley (v4.13.1).
+    // The sky is a generated photorealistic painting
+    // (`assets/images/bg_ghussa.png`, 9:16): turbulent dark
+    // crimson/charcoal storm clouds lit from below by fiery
+    // magma light, rugged obsidian cliffs with wind-blown
+    // smoke, glowing molten lava cracks at the bottom. The
+    // v4.5 GPU storm shader is DELETED. The mesh gradient
+    // below is the artwork's static twin (dark crimson top,
+    // lava ember tone at the bottom), so the fallback (PNG
+    // not yet placed) is the same dark storm, never the old
+    // bright pastel pink. Crisp white text (#FFFFFF /
+    // #F5E6E8) on dark-crimson frosted glass, so the glowing
+    // lava and the center red liquid orb pop with intense
+    // contrast.
     Mood.ghussa: MoodTheme(
       meshColors: <Color>[
         Color(0xFF140709),
         Color(0xFF2B0C10),
         Color(0xFF591618),
-        Color(0xFF1E0A0C),
+        Color(0xFF7A2415),
       ],
       gradientTop: Color(0xFF140709),
       gradientMiddle: Color(0xFF2B0C10),
@@ -363,16 +371,18 @@ class MoodTheme {
       orbBase: Color(0xFFE5484D),
       orbGlow: Color(0xFFFF6B5E),
       accent: Color(0xFFFF6B5E),
-      // v4.5 — no flame PNG: the fire is procedural inside the
-      // storm shader (volumetric glow + embers).
+      // v4.13.1 — no flame PNG and no ember sprite: the fire
+      // is the generated artwork + a lightweight rising-ember
+      // particle overlay (no shader).
       ambientOverlay: null,
-      // v4.5 — no ember sprite: the embers are procedural
-      // inside the storm shader.
+      // v4.13.1 — no ember sprite: the embers are a particle
+      // overlay on top of the artwork.
       ambientSprite: null,
-      cardFill: Color(0x40000000),
-      cardBorder: Color(0xE6FFFFFF),
-      // v4.5 — dark-obsidian frosted glass for the weather pill:
-      // black 0.35 fill + 1px crisp white 0.22 specular border.
+      cardFill: Color(0x73000000),
+      cardBorder: Color(0xCCFF6B4A),
+      // v4.13.1 — dark-crimson frosted glass for the weather
+      // pill and the "Feeling: Ghussa" card: black 0.45 fill +
+      // 1px glowing orange-red border.
       chipFill: Color(0x59000000),
       chipBorder: Color(0x38FFFFFF),
       textPrimary: MoodTheme.paper,

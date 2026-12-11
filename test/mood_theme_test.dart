@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mood_weather_app/models/mood.dart';
 import 'package:mood_weather_app/theme/mood_theme.dart';
 import 'package:mood_weather_app/widgets/ambient_layer.dart';
-import 'package:mood_weather_app/widgets/ghussa_storm.dart';
 import 'package:mood_weather_app/widgets/liquid_orb_hero.dart';
 
 import 'test_helpers.dart';
@@ -41,7 +40,7 @@ void main() {
           Color(0xFF140709),
           Color(0xFF2B0C10),
           Color(0xFF591618),
-          Color(0xFF1E0A0C),
+          Color(0xFF7A2415),
         ],
       );
       expect(
@@ -227,9 +226,9 @@ void main() {
     test('each mood maps to its realistic 3D overlay file', () {
       // Khush has no overlay PNG — the sun is a pure radial
       // glow + rotating sunbeam rays (v4.3). Ghussa has none
-      // either — the fire is a GPU storm shader (v4.5). Udaas
-      // has none either — the storm valley is a GPU shader
-      // (v4.12).
+      // either — the fire is the generated artwork + a
+      // particle overlay (v4.13.1). Udaas has none either —
+      // the storm valley is generated artwork (v4.13).
       expect(MoodTheme.byMood[Mood.khush]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.udaas]!.ambientOverlay, isNull);
       expect(MoodTheme.byMood[Mood.ghussa]!.ambientOverlay, isNull);
@@ -384,14 +383,19 @@ void main() {
               find.byKey(const ValueKey<String>('khush_sunrise')),
               findsOneWidget);
         } else if (mood == Mood.ghussa) {
-          // v4.5 — Ghussa has no overlay PNG at all either:
-          // the storm is a real-time GPU shader (dark sky, wind,
-          // fire glow, procedural embers) — no Image widgets.
-          expect(find.byType(Image), findsNothing);
-          expect(find.byType(GhussaStorm), findsOneWidget);
+          // v4.13.1 — Ghussa's sky is the generated
+          // photorealistic volcanic storm-valley painting —
+          // a full-screen Image.asset with an intense
+          // breathing zoom + wind sway, plus a subtle
+          // rising-ember + wind-gust particle overlay
+          // (CustomPaint). No shader, no code-drawn flames.
+          expect(find.byType(Image), findsWidgets);
           expect(
-              find.byKey(const ValueKey<String>('ghussa_storm')),
+              find.byKey(const ValueKey<String>('ghussa_artwork')),
               findsOneWidget);
+          // The ember/wind overlay paints through a
+          // CustomPaint, so the painter must be in the tree.
+          expect(find.byType(CustomPaint), findsWidgets);
         } else if (mood == Mood.udaas) {
           // v4.13 — Udaas's sky is the generated photorealistic
           // storm-valley painting — a full-screen Image.asset
@@ -576,22 +580,23 @@ void main() {
     });
   });
 
-  group('Dramatic Dark Storm — Ghussa (v4.5)', () {
+  group('Dramatic Dark Storm — Ghussa (v4.13.1)', () {
     test('Ghussa is the dark crimson storm, not the old pastel pink', () {
       final MoodTheme theme = MoodTheme.byMood[Mood.ghussa]!;
       expect(theme.gradientTop, const Color(0xFF140709));
       expect(theme.gradientMiddle, const Color(0xFF2B0C10));
       expect(theme.gradientBottom, const Color(0xFF591618));
-      // The mesh gradient is the shader's static twin, so the
-      // fallback (shader unavailable) is the same dark storm.
+      // The mesh gradient is the artwork's static twin, so the
+      // fallback (PNG not yet placed) is the same dark storm.
       expect(theme.meshColors.first, const Color(0xFF140709));
       expect(theme.isDarkScene, isTrue);
     });
 
     test('Ghussa has no static flame PNG and no ember sprite', () {
       final MoodTheme theme = MoodTheme.byMood[Mood.ghussa]!;
-      // The fire glow and the embers are procedural inside the
-      // storm shader — nothing static to wash out.
+      // The fire glow and the embers are the generated
+      // artwork + a lightweight particle overlay — nothing
+      // static to wash out, no shader.
       expect(theme.ambientOverlay, isNull);
       expect(theme.ambientSprite, isNull);
     });
@@ -601,8 +606,10 @@ void main() {
       expect(theme.textPrimary, const Color(0xFFFFFFFF));
       expect(theme.textSecondary, const Color(0xFFF5E6E8));
       expect(theme.headerTextColor, MoodTheme.paper);
-      expect(theme.cardFill, const Color(0x40000000));
-      expect(theme.cardBorder, const Color(0xE6FFFFFF));
+      // v4.13.1 — dark-crimson frosted glass for the Feeling
+      // card: black 0.45 fill + 1px glowing orange-red border.
+      expect(theme.cardFill, const Color(0x73000000));
+      expect(theme.cardBorder, const Color(0xCCFF6B4A));
     });
   });
 }
