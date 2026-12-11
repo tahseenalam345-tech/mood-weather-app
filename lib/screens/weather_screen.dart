@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
@@ -36,6 +37,7 @@ Mood weatherMoodFor(WeatherDetail detail) {
       return Mood.udaas;
     case WeatherCondition.fog:
     case WeatherCondition.cloudy:
+    case WeatherCondition.overcast:
     case WeatherCondition.snow:
       return Mood.pareshan;
     case WeatherCondition.clear:
@@ -1366,11 +1368,10 @@ class _StripSlot {
   final bool? isSunrise;
 }
 
-/// Sunrise / sunset PNG (v4.14.3, assets/images/weather_icons/
-/// sunrise.png + sunset.png) with the same never-crash fallback
-/// as [WeatherConditionIcon]: a flat Material icon when the PNG
-/// is not placed yet, so a fresh pull without the icons ZIP still
-/// runs.
+/// Sunrise / sunset SVG (v4.14.4, assets/icons/ sunrise.svg +
+/// sunset.svg — official Meteocons) with the same never-crash
+/// fallback as [WeatherConditionIcon]: a flat Material icon while
+/// the SVG loads, so a fresh pull without the SVGs still runs.
 class _SunEventIcon extends StatelessWidget {
   const _SunEventIcon({
     required this.isSunrise,
@@ -1387,13 +1388,18 @@ class _SunEventIcon extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: Image.asset(
-        isSunrise
-            ? 'assets/images/weather_icons/sunrise.png'
-            : 'assets/images/weather_icons/sunset.png',
+      child: SvgPicture.asset(
+        isSunrise ? 'assets/icons/sunrise.svg' : 'assets/icons/sunset.svg',
         width: size,
         height: size,
         fit: BoxFit.contain,
+        placeholderBuilder: (context) => Icon(
+          isSunrise
+              ? Icons.wb_twilight_outlined
+              : Icons.nights_stay_outlined,
+          color: color,
+          size: size,
+        ),
         errorBuilder: (context, _, _) => Icon(
           isSunrise
               ? Icons.wb_twilight_outlined
