@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,18 +8,28 @@ import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
 import '../widgets/glass_card.dart';
 
-/// First-launch onboarding (v2, single page since v4.7).
+/// First-launch onboarding (v3 redesign — 3D liquid-glass, deep
+/// twilight-obsidian theme matching the upgraded Login screen).
 ///
-/// Welcome + name + 3 short personality questions + city (type it
-/// or auto-detect) + Music or Tilawat — ALL on one scrollable page,
-/// no step-by-step wizard. Answers are saved to the Hive profile;
-/// after this screen the app never shows it again unless the user
-/// re-runs onboarding from Settings.
+/// Flow: 3 intro slides in a PageView, THEN the setup form as the
+/// final step — never the other way round:
 ///
-/// Only the name is required to start. Anything left blank falls
-/// back to the defaults (Kharian city, Music, empty answers) — the
-/// old wizard forced every answer, but on one long page a disabled
-/// Start button would leave the user hunting for what is missing.
+///   1. "Track Your Inner Weather" — the animated 3D glossy liquid orb.
+///   2. "Live Atmospheric Worlds & Soundscapes" — weather scenes,
+///      nature audio & Tilawat.
+///   3. "Discover Your Mood & Weather Patterns" — smart insights &
+///      journal.
+///   4. Setup form — welcome/name + 3 personality questions + city
+///      + Music or Tilawat, all on one scrollable page (as before).
+///
+/// DATA COLLECTION IS UNCHANGED: the setup form keeps every field
+/// from the old single page (name — the ONLY required field — three
+/// personality questions, city, Music/Tilawat choice) and [_finish]
+/// saves exactly what it always saved (Hive profile + Supabase
+/// profiles via [UserProfileService], name required, rest optional,
+/// Kharian/Music defaults). Only the presentation changed.
+///
+/// The login-first gate stays untouched (see main.dart).
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -34,7 +46,8 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingScreenState extends State<OnboardingScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _cityController = TextEditingController();
 
@@ -48,6 +61,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   List<CityResult> _cityResults = <CityResult>[];
   bool _searchingCity = false;
+
+  // Intro flow state: pages 0–2 are the intro slides, page 3 is
+  // the setup form.
+  final PageController _pageController = PageController();
+  int _page = 0;
+  static const int _setupPage = 3;
+
+  /// Slow float for the hero orb and a gentle drift on the
+  /// background orbs — one controller, reversed loop (same pattern
+  /// as the login screen).
+  late final AnimationController _floatController;
+  late final Animation<double> _float;
 
   static const List<String> _q1Options = [
     'Mostly upbeat',
@@ -71,15 +96,52 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _floatController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3600),
+    )..repeat(reverse: true);
+    _float = CurvedAnimation(
+      parent: _floatController,
+      curve: Curves.easeInOut,
+    );
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _cityController.dispose();
+    _pageController.dispose();
+    _floatController.dispose();
     super.dispose();
   }
 
   /// Start unlocks once the app has a name to greet the user by.
   /// Everything else is optional — see [_finish] for the defaults.
   bool get _canStart => _nameController.text.trim().isNotEmpty;
+
+  bool get _isSetupPage => _page == _setupPage;
+
+  void _goToPage(int page) {
+    _pageController.animateToPage(
+      page,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  /// "Skip" jumps straight to the setup form — onboarding itself
+  /// is never skipped, because the name is required to start.
+  void _skipToSetup() => _goToPage(_setupPage);
+
+  void _onPrimaryPressed() {
+    if (_isSetupPage) {
+      if (_canStart) _finish();
+    } else {
+      _goToPage(_page + 1);
+    }
+  }
 
   Future<void> _searchCity(String query) async {
     final String trimmed = query.trim();
@@ -178,111 +240,416 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     widget.onDone();
   }
 
+  /// One softly blurred floating 3D liquid orb in the background —
+  /// same pattern as the login screen, violet/indigo tints.
+  Widget _backgroundOrb({
+    required double top,
+    required double left,
+    required double size,
+    required List<Color> colors,
+    required double drift,
+  }) {
+    return Positioned(
+      top: top,
+      left: left,
+      child: AnimatedBuilder(
+        animation: _float,
+        builder: (BuildContext context, Widget? child) {
+          return Transform.translate(
+            offset: Offset(0, drift * _float.value),
+            child: child,
+          );
+        },
+        child: ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 42, sigmaY: 42),
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(colors: colors),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIndicators() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List<Widget>.generate(_setupPage + 1, (int index) {
+        final bool active = index == _page;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeInOut,
+          width: active ? 28 : 8,
+          height: 8,
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(4),
+            gradient: active
+                ? const LinearGradient(
+                    colors: <Color>[
+                      Color(0xFFB79CFF),
+                      Color(0xFF7B61FF),
+                    ],
+                  )
+                : null,
+            color: active
+                ? null
+                : Colors.white.withValues(alpha: 0.25),
+            boxShadow: active
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: const Color(0xFF7B61FF)
+                          .withValues(alpha: 0.55),
+                      blurRadius: 10,
+                      spreadRadius: 1,
+                    ),
+                  ]
+                : null,
+          ),
+        );
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFFFFB07A),
-              Color(0xFFF78FB8),
-              Color(0xFF7B61FF),
-            ],
-            stops: [0.0, 0.55, 1.0],
+      backgroundColor: const Color(0xFF0B0D18),
+      body: Stack(
+        children: [
+          // Deep twilight-obsidian → liquid violet-indigo mesh.
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[
+                  Color(0xFF0B0D18),
+                  Color(0xFF1B1734),
+                  Color(0xFF2D2352),
+                ],
+                stops: <double>[0.0, 0.5, 1.0],
+              ),
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Every question on one scrollable page (v4.7) —
-                // no step dots, no Next/Back.
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const _WelcomeStep(),
-                        _NameStep(
-                          controller: _nameController,
-                          onChanged: (_) => setState(() {}),
+          // Soft specular sheen from the top.
+          Container(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(0.0, -0.75),
+                radius: 1.1,
+                colors: <Color>[
+                  Colors.white.withValues(alpha: 0.10),
+                  Colors.white.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+          ),
+          _backgroundOrb(
+            top: -70,
+            left: -70,
+            size: 240,
+            colors: <Color>[
+              const Color(0xFF6C5CE7).withValues(alpha: 0.55),
+              const Color(0xFF6C5CE7).withValues(alpha: 0.0),
+            ],
+            drift: 10,
+          ),
+          _backgroundOrb(
+            top: 320,
+            left: 260,
+            size: 260,
+            colors: <Color>[
+              const Color(0xFF7B61FF).withValues(alpha: 0.45),
+              const Color(0xFF7B61FF).withValues(alpha: 0.0),
+            ],
+            drift: -12,
+          ),
+          _backgroundOrb(
+            top: 620,
+            left: -90,
+            size: 220,
+            colors: <Color>[
+              const Color(0xFFA29BFE).withValues(alpha: 0.35),
+              const Color(0xFFA29BFE).withValues(alpha: 0.0),
+            ],
+            drift: 8,
+          ),
+          SafeArea(
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Subtle "Skip" top-right (intro slides only —
+                  // it jumps to the setup form, never past it).
+                  SizedBox(
+                    height: 40,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _isSetupPage
+                          ? const SizedBox.shrink()
+                          : TextButton(
+                              onPressed: _skipToSetup,
+                              style: TextButton.styleFrom(
+                                foregroundColor:
+                                    Colors.white.withValues(alpha: 0.75),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                              ),
+                              child: const Text(
+                                'Skip',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                  Expanded(
+                    child: PageView(
+                      controller: _pageController,
+                      onPageChanged: (int index) =>
+                          setState(() => _page = index),
+                      children: <Widget>[
+                        _IntroSlide(
+                          eyebrow: 'Welcome to Mood Weather',
+                          title: 'Track Your Inner Weather',
+                          body:
+                              'Pick how you feel — Khush, Udaas, Ghussa, '
+                              'Thaka Hua, Pareshan or Pur-Sukoon — and the '
+                              'whole screen becomes that mood’s weather.',
+                          illustration: _LiquidOrbVisual(float: _float),
                         ),
-                        _QuestionStep(
-                          question:
-                              'How do you usually feel during the day?',
-                          options: _q1Options,
-                          selected: _q1,
-                          onSelected: (v) => setState(() => _q1 = v),
+                        _IntroSlide(
+                          eyebrow: 'Live Weather · Sound',
+                          title:
+                              'Live Atmospheric Worlds & Soundscapes',
+                          body:
+                              'Real weather for your city, living skies for '
+                              'every mood, and calming nature audio — or '
+                              'soft Tilawat — playing in the background.',
+                          illustration: const _WorldsVisual(),
                         ),
-                        _QuestionStep(
-                          question: 'What helps you relax?',
-                          options: _q2Options,
-                          selected: _q2,
-                          onSelected: (v) => setState(() => _q2 = v),
+                        _IntroSlide(
+                          eyebrow: 'Insights · Journal',
+                          title:
+                              'Discover Your Mood & Weather Patterns',
+                          body:
+                              'Log each day in seconds and watch your '
+                              'patterns unfold — weekly insights and a '
+                              'journal that shows how your weather changes.',
+                          illustration: const _PatternsVisual(),
                         ),
-                        _QuestionStep(
-                          question: 'When do you need this app most?',
-                          options: _q3Options,
-                          selected: _q3,
-                          onSelected: (v) => setState(() => _q3 = v),
-                        ),
-                        _CityStep(
-                          controller: _cityController,
-                          results: _cityResults,
-                          searching: _searchingCity,
-                          detecting: _detectingLocation,
+                        _SetupPage(
+                          nameController: _nameController,
+                          cityController: _cityController,
+                          q1: _q1,
+                          q2: _q2,
+                          q3: _q3,
+                          q1Options: _q1Options,
+                          q2Options: _q2Options,
+                          q3Options: _q3Options,
+                          cityResults: _cityResults,
+                          searchingCity: _searchingCity,
+                          detectingLocation: _detectingLocation,
                           locationError: _locationError,
                           selectedCity: _city,
-                          onQueryChanged: _searchCity,
-                          onDetect: _detectLocation,
-                          onSelected: (CityResult city) {
+                          audioChoice: _audioChoice,
+                          onNameChanged: (_) => setState(() {}),
+                          onQ1Selected: (v) => setState(() => _q1 = v),
+                          onQ2Selected: (v) => setState(() => _q2 = v),
+                          onQ3Selected: (v) => setState(() => _q3 = v),
+                          onCityQueryChanged: _searchCity,
+                          onDetectLocation: _detectLocation,
+                          onCitySelected: (CityResult city) {
                             setState(() {
                               _city = city;
                               _cityController.text = city.display;
                               _cityResults = <CityResult>[];
                             });
                           },
-                        ),
-                        _AudioStep(
-                          selected: _audioChoice,
-                          onSelected: (v) =>
+                          onAudioSelected: (v) =>
                               setState(() => _audioChoice = v),
                         ),
-                        const SizedBox(height: 8),
                       ],
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  _buildIndicators(),
+                  const SizedBox(height: 20),
+                  _PillButton(
+                    label: _isSetupPage ? 'Get Started' : 'Next',
+                    enabled: _isSetupPage ? _canStart : true,
+                    onPressed: _onPrimaryPressed,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Borderless frosted-glass card for the intro slides: BackdropFilter
+/// blur 22 over a white 0.08 fill, no border — the liquid-glass
+/// panel the slides sit in.
+class _GlassPanel extends StatelessWidget {
+  const _GlassPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        child: Container(
+          width: double.infinity,
+          color: Colors.white.withValues(alpha: 0.08),
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _IntroSlide extends StatelessWidget {
+  const _IntroSlide({
+    required this.eyebrow,
+    required this.title,
+    required this.body,
+    required this.illustration,
+  });
+
+  final String eyebrow;
+  final String title;
+  final String body;
+  final Widget illustration;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          Text(
+            eyebrow.toUpperCase(),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: const Color(0xFFC8B6FF).withValues(alpha: 0.9),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 2.5,
+            ),
+          ),
+          const SizedBox(height: 20),
+          _GlassPanel(
+            child: Column(
+              children: [
+                illustration,
+                const SizedBox(height: 28),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 27,
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
+                  ),
                 ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _canStart ? () => _finish() : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xFF7B61FF),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                    ),
-                    child: const Text(
-                      'Start',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                const SizedBox(height: 14),
+                Text(
+                  body,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 15.5,
+                    height: 1.55,
                   ),
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Slide 1: the animated 3D glossy liquid orb — the real orb PNG
+/// from the home screen, floating gently with a violet glow. Falls
+/// back to a pure gradient orb when the PNG is not in the repo yet.
+class _LiquidOrbVisual extends StatelessWidget {
+  const _LiquidOrbVisual({required this.float});
+
+  final Animation<double> float;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: float,
+      builder: (BuildContext context, Widget? child) {
+        return Transform.translate(
+          offset: Offset(0, -10 * float.value),
+          child: child,
+        );
+      },
+      child: Container(
+        width: 168,
+        height: 168,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: const Color(0xFF7B61FF).withValues(alpha: 0.45),
+              blurRadius: 42,
+              spreadRadius: 8,
+            ),
+          ],
+        ),
+        child: ClipOval(
+          child: Image.asset(
+            'assets/images/hero_liquid_orb.png',
+            width: 168,
+            height: 168,
+            fit: BoxFit.cover,
+            errorBuilder:
+                (BuildContext context, Object error, StackTrace? stack) {
+              return Container(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    center: Alignment(-0.3, -0.35),
+                    colors: <Color>[
+                      Color(0xFFFFFFFF),
+                      Color(0xFFFFD9EC),
+                      Color(0xFFB79CFF),
+                    ],
+                  ),
+                ),
+                child: const Icon(
+                  Icons.wb_sunny,
+                  color: Colors.white,
+                  size: 64,
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -290,67 +657,448 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
-class _WelcomeStep extends StatelessWidget {
-  const _WelcomeStep();
+/// Slide 2: the mood worlds — the real 3D orb PNGs for Khush, Udaas
+/// and Ghussa, the middle one raised, with small glass chips for
+/// live weather, nature audio and Tilawat underneath.
+class _WorldsVisual extends StatelessWidget {
+  const _WorldsVisual();
+
+  Widget _miniOrb(String asset, {bool raised = false}) {
+    return Container(
+      margin: EdgeInsets.only(top: raised ? 0 : 18),
+      width: 78,
+      height: 78,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: const Color(0xFF7B61FF).withValues(alpha: 0.35),
+            blurRadius: 22,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: Image.asset(
+          asset,
+          width: 78,
+          height: 78,
+          fit: BoxFit.cover,
+          errorBuilder:
+              (BuildContext context, Object error, StackTrace? stack) {
+            return Container(
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: <Color>[
+                    Color(0xFFB79CFF),
+                    Color(0xFF7B61FF),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.22),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: const Color(0xFFC8B6FF), size: 16),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        const SizedBox(height: 32),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _miniOrb('assets/images/orb_khush.png'),
+            const SizedBox(width: 14),
+            _miniOrb('assets/images/orb_udaas.png', raised: true),
+            const SizedBox(width: 14),
+            _miniOrb('assets/images/orb_ghussa.png'),
+          ],
+        ),
+        const SizedBox(height: 22),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _chip(Icons.cloud_outlined, 'Live weather'),
+            _chip(Icons.music_note_outlined, 'Nature audio'),
+            _chip(Icons.menu_book_outlined, 'Tilawat'),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Slide 3: smart insights & journal — a pure-widget preview: a
+/// 7-day mood bar strip and a journal entry row, no new assets.
+class _PatternsVisual extends StatelessWidget {
+  const _PatternsVisual();
+
+  static const List<double> _weekBars = <double>[
+    0.55,
+    0.8,
+    0.45,
+    0.95,
+    0.65,
+    1.0,
+    0.75,
+  ];
+  static const List<String> _weekDays = <String>[
+    'M',
+    'T',
+    'W',
+    'T',
+    'F',
+    'S',
+    'S',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
         Container(
-          width: 150,
-          height: 150,
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              center: const Alignment(-0.35, -0.4),
-              radius: 0.95,
-              colors: [
-                Colors.white.withValues(alpha: 0.9),
-                const Color(0xFFFFC46B).withValues(alpha: 0.7),
-                const Color(0xFFFF8A3D).withValues(alpha: 0.5),
-              ],
-              stops: const [0.0, 0.45, 1.0],
-            ),
+            color: Colors.white.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.7),
-              width: 1.5,
+              color: Colors.white.withValues(alpha: 0.22),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.white.withValues(alpha: 0.35),
-                blurRadius: 30,
-                spreadRadius: 4,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(
+                    Icons.insights_outlined,
+                    color: Color(0xFFC8B6FF),
+                    size: 18,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'This week · Mostly Khush',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: List<Widget>.generate(_weekBars.length, (int i) {
+                  return Column(
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 64 * _weekBars[i],
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(11),
+                          gradient: const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: <Color>[
+                              Color(0xFFB79CFF),
+                              Color(0xFF7B61FF),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _weekDays[i],
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.6),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  );
+                }),
               ),
             ],
           ),
-          child: const Icon(Icons.wb_sunny, color: Colors.white, size: 64),
-        ),
-        const SizedBox(height: 28),
-        const Text(
-          'Welcome to\nMood Weather',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 32,
-            fontWeight: FontWeight.w800,
-            height: 1.2,
-          ),
         ),
         const SizedBox(height: 14),
-        const Text(
-          'Your mood becomes the weather on screen. '
-          'A few quick questions and the app is yours.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Color(0xE6FFFFFF),
-            fontSize: 16,
-            height: 1.5,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.22),
+            ),
+          ),
+          child: const Row(
+            children: [
+              Icon(
+                Icons.edit_note_outlined,
+                color: Color(0xFFC8B6FF),
+                size: 22,
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '“Sunny after the rain — today felt lighter.”',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontStyle: FontStyle.italic,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The setup form as the final step — EVERY field from the old
+/// single page, unchanged: name (required), the 3 personality
+/// questions, city, Music/Tilawat. Only the header is new.
+class _SetupPage extends StatelessWidget {
+  const _SetupPage({
+    required this.nameController,
+    required this.cityController,
+    required this.q1,
+    required this.q2,
+    required this.q3,
+    required this.q1Options,
+    required this.q2Options,
+    required this.q3Options,
+    required this.cityResults,
+    required this.searchingCity,
+    required this.detectingLocation,
+    required this.locationError,
+    required this.selectedCity,
+    required this.audioChoice,
+    required this.onNameChanged,
+    required this.onQ1Selected,
+    required this.onQ2Selected,
+    required this.onQ3Selected,
+    required this.onCityQueryChanged,
+    required this.onDetectLocation,
+    required this.onCitySelected,
+    required this.onAudioSelected,
+  });
+
+  final TextEditingController nameController;
+  final TextEditingController cityController;
+  final String? q1;
+  final String? q2;
+  final String? q3;
+  final List<String> q1Options;
+  final List<String> q2Options;
+  final List<String> q3Options;
+  final List<CityResult> cityResults;
+  final bool searchingCity;
+  final bool detectingLocation;
+  final String? locationError;
+  final CityResult? selectedCity;
+  final AudioChoice audioChoice;
+  final ValueChanged<String> onNameChanged;
+  final ValueChanged<String> onQ1Selected;
+  final ValueChanged<String> onQ2Selected;
+  final ValueChanged<String> onQ3Selected;
+  final ValueChanged<String> onCityQueryChanged;
+  final VoidCallback onDetectLocation;
+  final ValueChanged<CityResult> onCitySelected;
+  final ValueChanged<AudioChoice> onAudioSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          const Text(
+            'Let’s set you up',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 27,
+              fontWeight: FontWeight.w800,
+              height: 1.25,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'A few quick answers and the app is yours.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.75),
+              fontSize: 15,
+              height: 1.5,
+            ),
+          ),
+          _NameStep(
+            controller: nameController,
+            onChanged: onNameChanged,
+          ),
+          _QuestionStep(
+            question: 'How do you usually feel during the day?',
+            options: q1Options,
+            selected: q1,
+            onSelected: onQ1Selected,
+          ),
+          _QuestionStep(
+            question: 'What helps you relax?',
+            options: q2Options,
+            selected: q2,
+            onSelected: onQ2Selected,
+          ),
+          _QuestionStep(
+            question: 'When do you need this app most?',
+            options: q3Options,
+            selected: q3,
+            onSelected: onQ3Selected,
+          ),
+          _CityStep(
+            controller: cityController,
+            results: cityResults,
+            searching: searchingCity,
+            detecting: detectingLocation,
+            locationError: locationError,
+            selectedCity: selectedCity,
+            onQueryChanged: onCityQueryChanged,
+            onDetect: onDetectLocation,
+            onSelected: onCitySelected,
+          ),
+          _AudioStep(
+            selected: audioChoice,
+            onSelected: onAudioSelected,
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+}
+
+/// Prominent tactile luminous pill button — violet gradient, soft
+/// glow, gentle press-scale. Disabled (final step, no name yet)
+/// falls back to a dim glass pill.
+class _PillButton extends StatefulWidget {
+  const _PillButton({
+    required this.label,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  @override
+  State<_PillButton> createState() => _PillButtonState();
+}
+
+class _PillButtonState extends State<_PillButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool enabled = widget.enabled;
+    return AnimatedScale(
+      scale: _pressed && enabled ? 0.97 : 1.0,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          height: 56,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: enabled
+                ? const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: <Color>[
+                      Color(0xFFB79CFF),
+                      Color(0xFF7B61FF),
+                      Color(0xFF6C5CE7),
+                    ],
+                  )
+                : null,
+            color: enabled
+                ? null
+                : Colors.white.withValues(alpha: 0.12),
+            boxShadow: enabled
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: const Color(0xFF7B61FF)
+                          .withValues(alpha: 0.5),
+                      blurRadius: 24,
+                      spreadRadius: 2,
+                      offset: const Offset(0, 8),
+                    ),
+                  ]
+                : null,
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(28),
+            onHighlightChanged:
+                (bool value) => setState(() => _pressed = value),
+            onTap: enabled ? widget.onPressed : null,
+            child: Center(
+              child: Text(
+                widget.label,
+                style: TextStyle(
+                  color: enabled
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.45),
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -392,9 +1140,8 @@ class _NameStep extends StatelessWidget {
         TextField(
           controller: controller,
           onChanged: onChanged,
-          // No autofocus on the single page (v4.7): the keyboard
-          // would pop over the welcome header before the user has
-          // seen the page.
+          // No autofocus: the keyboard would pop over the form
+          // header before the user has seen the page.
           autofocus: false,
           style: const TextStyle(color: Colors.white, fontSize: 18),
           decoration: InputDecoration(

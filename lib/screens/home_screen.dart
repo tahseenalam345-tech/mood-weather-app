@@ -1,6 +1,9 @@
+import 'dart:ui';
+
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/mood_quotes.dart';
 import '../models/mood.dart';
 import '../services/mood_log_service.dart';
 import '../services/user_profile_service.dart';
@@ -48,7 +51,7 @@ class HomeScreen extends StatelessWidget {
   final Mood selected;
   final MoodTheme theme;
   final String greeting;
-  final String quote;
+  final MoodQuote quote;
   final WeatherSnapshot? snapshot;
   final bool loadingWeather;
   final bool weatherError;
@@ -153,23 +156,18 @@ class HomeScreen extends StatelessWidget {
             ),
             // v4.5 — tightened: 6 px (was 10 px).
             const SizedBox(height: 6),
-            // Quote — tap for the next one.
+            // Quote — tap for the next one (v1.3.0: frosted-glass
+            // quote card, adaptive per scene — see [_QuoteCard]).
             GestureDetector(
               onTap: onNextQuote,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 400),
                 transitionBuilder: (child, animation) =>
                     FadeTransition(opacity: animation, child: child),
-                child: Text(
-                  '"$quote"',
-                  key: ValueKey<String>(quote),
-                  textAlign: TextAlign.center,
-                  style: AppFonts.playfairItalic(
-                    color: theme.textPrimary,
-                    fontSize: 18,
-                    height: 1.4,
-                    shadows: _textShadow,
-                  ),
+                child: _QuoteCard(
+                  key: ValueKey<String>(quote.text),
+                  quote: quote,
+                  theme: theme,
                 ),
               ),
             ),
@@ -413,6 +411,104 @@ class _ShareButton extends StatelessWidget {
             Icon(Icons.chevron_right,
                 color: theme.textPrimary, size: 20),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Frosted-glass quote card (v1.3.0).
+///
+/// `ClipRRect` borderRadius 18 + `BackdropFilter` blur (sigma 16).
+/// Bright scenes (Khush, Pur-Sukoon) get warm white glass
+/// (white 0.45) with dark charcoal text (#1E1926); dark scenes
+/// (Udaas, Ghussa, Thaka Hua, Pareshan) get dark glass
+/// (black 0.38) with off-white text (#F8F6FC) — every word and
+/// the author name stay 100% readable on every mood.
+///
+/// Urdu couplets show the Urdu-script line first (RTL — the
+/// system font fallback renders the script, no font dependency),
+/// then the Roman Urdu line, then the short English meaning.
+class _QuoteCard extends StatelessWidget {
+  const _QuoteCard({super.key, required this.quote, required this.theme});
+
+  final MoodQuote quote;
+  final MoodTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool bright = !theme.isDarkScene;
+    final Color textColor = bright
+        ? const Color(0xFF1E1926)
+        : const Color(0xFFF8F6FC);
+    final Color fill = bright
+        ? Colors.white.withValues(alpha: 0.45)
+        : Colors.black.withValues(alpha: 0.38);
+    final Color border = bright
+        ? Colors.white.withValues(alpha: 0.55)
+        : Colors.white.withValues(alpha: 0.25);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: border, width: 1),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (quote.hasUrdu)
+                Text(
+                  quote.urduText!,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.rtl,
+                  style: AppFonts.jakarta(
+                    color: textColor,
+                    fontSize: 17,
+                    height: 1.7,
+                  ),
+                ),
+              if (quote.hasUrdu) const SizedBox(height: 8),
+              Text(
+                '"${quote.text}"',
+                textAlign: TextAlign.center,
+                style: AppFonts.playfairItalic(
+                  color: textColor,
+                  fontSize: 17,
+                  height: 1.4,
+                ),
+              ),
+              if (quote.meaning != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  quote.meaning!,
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(
+                    color: textColor.withValues(alpha: 0.78),
+                    fontSize: 12.5,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                '— ${quote.author}',
+                textAlign: TextAlign.center,
+                style: AppFonts.jakarta(
+                  color: textColor.withValues(alpha: 0.85),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

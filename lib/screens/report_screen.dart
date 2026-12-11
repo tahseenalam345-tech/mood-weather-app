@@ -12,6 +12,7 @@ import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/info_sheet.dart';
 import '../widgets/placeholder_card.dart';
 import '../widgets/report_summary_card.dart';
 
@@ -738,29 +739,121 @@ class _ReportScreenState extends State<ReportScreen>
     );
   }
 
+  // (i) header button — the how-it-works sheet. The section
+  // subtitles and the bucket / gate explanations moved here, so
+  // the page itself stays clean and visual. Every rule below is
+  // the real rule from _compute — no invented numbers.
+  void _showReportInfo() {
+    showInfoSheet(
+      context: context,
+      title: 'How Reports Work',
+      subtitle: 'Your moods, turned into patterns.',
+      theme: widget.theme,
+      accent: widget.accent,
+      sections: const <InfoSheetSection>[
+        InfoSheetSection(
+          icon: Icons.pie_chart_outline,
+          heading: 'Ranges & the donut',
+          body: '7 Days, 30 Days and All Time recompute every chart '
+              'below. The donut shows each mood’s share of the '
+              'entries in range — tap a slice or a legend row to '
+              'spotlight one mood. The dominant mood is the '
+              'most-logged one; on a tie, the most recent wins. '
+              'Your streak counts consecutive days with at least '
+              'one entry, counted back from today.',
+        ),
+        InfoSheetSection(
+          icon: Icons.show_chart,
+          heading: 'Intensity trend',
+          body: 'One point per day is that day’s average intensity '
+              '(1–10). Days without an intensity are skipped, never '
+              'counted as 0. A trend needs at least 4 days with '
+              'data: the second half of the range is compared with '
+              'the first, and a difference of 0.5 or more reads as '
+              'Rising or Falling, otherwise Stable.',
+        ),
+        InfoSheetSection(
+          icon: Icons.cloud_outlined,
+          heading: 'Weather & mood',
+          body: 'Entries are grouped by the weather when they were '
+              'logged: Sunny is clear or partly cloudy by day, '
+              'Rainy is drizzle, rain, heavy rain or a storm, '
+              'Cloudy–Foggy is cloudy, overcast, fog or snow, and '
+              'Night is any weather after dark — Night always wins '
+              'over the condition. Entries with no weather snapshot '
+              'are left out of this section.',
+        ),
+        InfoSheetSection(
+          icon: Icons.auto_awesome,
+          heading: 'When insights appear',
+          body: 'Insights only fire when the numbers support them '
+              '(at most 3). Pleasant evenings need at least 5 '
+              'entries at 15–22°C between 5–9 PM, 10 entries '
+              'overall, and Pur-Sukoon at least 10% more common '
+              'there than overall. Rainy days need at least 5 rainy '
+              'entries with one mood at 40% or more. Sunny days '
+              'need at least 5 sunny entries with Khush or '
+              'Pur-Sukoon at 60% or more. A brightest time slot '
+              'needs at least 5 entries in that slot with 60% or '
+              'more positive moods.',
+        ),
+        InfoSheetSection(
+          icon: Icons.schedule_outlined,
+          heading: 'Triggers & time of day',
+          body: 'Positive moods are Khush and Pur-Sukoon; stressful '
+              'moods are Ghussa, Pareshan and Udaas; Thaka Hua is '
+              'neutral and counted in neither column. Time slots '
+              'are Morning 5–11 AM, Afternoon 11 AM–5 PM, Evening '
+              '5–9 PM and Night 9 PM–5 AM. The best vs toughest '
+              'time needs at least 3 entries in each slot compared.',
+        ),
+        InfoSheetSection(
+          icon: Icons.share_outlined,
+          heading: 'Share & export',
+          body: 'Share a summary card image for the selected range, '
+              'or export all entries in range as a CSV spreadsheet.',
+        ),
+      ],
+    );
+  }
+
   Widget _header(Color ink, Color inkSoft, _ReportData? data) {
-    return Column(
+    // Title centred with the (i) info button top-right (the 40px
+    // spacer on the left keeps it visually centred). The subtitle
+    // stays — it is live data (entry count + range), not prose.
+    return Row(
       children: [
-        Text(
-          'Mood Report',
-          textAlign: TextAlign.center,
-          style: AppFonts.jakarta(
-            color: ink,
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
+        const SizedBox(width: 40),
+        Expanded(
+          child: Column(
+            children: [
+              Text(
+                'Mood Report',
+                textAlign: TextAlign.center,
+                style: AppFonts.jakarta(
+                  color: ink,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                data == null
+                    ? 'Your moods, turned into patterns.'
+                    : '${data.total} ${data.total == 1 ? 'entry' : 'entries'} · '
+                        '${_range.cardLabel}',
+                textAlign: TextAlign.center,
+                style: AppFonts.jakarta(
+                  color: inkSoft,
+                  fontSize: 13,
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          data == null
-              ? 'Your moods, turned into patterns.'
-              : '${data.total} ${data.total == 1 ? 'entry' : 'entries'} · '
-                  '${_range.cardLabel}',
-          textAlign: TextAlign.center,
-          style: AppFonts.jakarta(
-            color: inkSoft,
-            fontSize: 13,
-          ),
+        InfoButton(
+          onPressed: _showReportInfo,
+          ink: ink,
         ),
       ],
     );
@@ -923,8 +1016,7 @@ class _ReportScreenState extends State<ReportScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle('MOOD DISTRIBUTION', ink,
-              'Share of the ${data.total} entries in this range. Tap a slice or a row to spotlight a mood.'),
+          _sectionTitle('MOOD DISTRIBUTION', ink),
           const SizedBox(height: 16),
           Center(
             child: SizedBox(
@@ -1120,8 +1212,7 @@ class _ReportScreenState extends State<ReportScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle('INTENSITY TREND', ink,
-              'One point per day = that day’s average intensity (1–10). Days without an intensity are skipped, never counted as 0.'),
+          _sectionTitle('INTENSITY TREND', ink),
           const SizedBox(height: 16),
           if (points.isEmpty)
             Text(
@@ -1196,8 +1287,7 @@ class _ReportScreenState extends State<ReportScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle('WEATHER & MOOD', ink,
-              'How the weather on your logged days lines up with how you felt. Sunny = clear / partly cloudy by day · Rainy = drizzle / rain / heavy rain / storm · Cloudy–Foggy = cloudy / overcast / fog / snow · Night = after dark, any weather.'),
+          _sectionTitle('WEATHER & MOOD', ink),
           const SizedBox(height: 14),
           if (data.insights.isEmpty)
             Container(
@@ -1210,9 +1300,9 @@ class _ReportScreenState extends State<ReportScreen>
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
-                'Log a few more days to unlock this insight — insights '
-                'need at least 10 entries in this range, with 5 or more '
-                'in the group being compared.',
+                'Log a few more days to unlock insights — each '
+                'insight needs at least 5 entries in the group it '
+                'compares.',
                 style: AppFonts.jakarta(
                   color: inkSoft,
                   fontSize: 13,
@@ -1338,8 +1428,7 @@ class _ReportScreenState extends State<ReportScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle('TOP TRIGGERS & ACTIVITIES', ink,
-              'Which tags show up most with positive moods (Khush, Pur-Sukoon) vs stressful moods (Ghussa, Pareshan, Udaas).'),
+          _sectionTitle('TOP TRIGGERS & ACTIVITIES', ink),
           const SizedBox(height: 14),
           if (!hasTags)
             Text(
@@ -1458,8 +1547,7 @@ class _ReportScreenState extends State<ReportScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle('TIME OF DAY', ink,
-              'When each mood shows up most — by the hour the entry was logged.'),
+          _sectionTitle('TIME OF DAY', ink),
           const SizedBox(height: 14),
           ..._TimeSlot.values.map((slot) {
             final List<MoodLogEntry> entries = data.slots[slot]!;
@@ -1548,8 +1636,7 @@ class _ReportScreenState extends State<ReportScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionTitle('SHARE YOUR REPORT', ink,
-              'A clean summary card for ${_range.cardLabel.toLowerCase()} — or the full entries as a spreadsheet.'),
+          _sectionTitle('SHARE YOUR REPORT', ink),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _sharing ? null : () => _shareSummaryCard(data),

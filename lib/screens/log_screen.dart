@@ -7,6 +7,7 @@ import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/info_sheet.dart';
 import '../widgets/mood_orb.dart';
 import '../widgets/placeholder_card.dart';
 import '../widgets/weather_condition_icon.dart';
@@ -682,8 +683,7 @@ class _LogScreenState extends State<LogScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Tap a mood on Home, or use the + button '
-                          'below to log your first entry.',
+                          'Use the + button below to log your first entry.',
                           textAlign: TextAlign.center,
                           style: AppFonts.jakarta(
                             color: inkSoft,
@@ -750,26 +750,83 @@ class _LogScreenState extends State<LogScreen> {
     );
   }
 
+  // (i) header button — the how-it-works sheet. The header
+  // subtitle and the empty-state "tap a mood on Home" hint moved
+  // here, so the screen itself stays clean and visual.
+  void _showLogInfo() {
+    showInfoSheet(
+      context: context,
+      title: 'How Mood Logging Works',
+      subtitle: 'Every moment, with its weather.',
+      theme: widget.theme,
+      accent: widget.accent,
+      sections: const <InfoSheetSection>[
+        InfoSheetSection(
+          icon: Icons.home_outlined,
+          heading: 'Auto-logging from Home',
+          body: 'Tapping a mood orb on Home logs one auto entry for '
+              'today, with the live weather snapshot attached. '
+              'Tapping a different mood later the same day updates '
+              'that one entry — you never get two auto entries for '
+              'one day.',
+        ),
+        InfoSheetSection(
+          icon: Icons.edit_outlined,
+          heading: 'Intensity, notes & tags',
+          body: 'Use the + button to add an entry, or tap any card '
+              'to edit it. Set an intensity from 1 to 10 (Mild 1–3, '
+              'Moderate 4–7, Intense 8–10), add context tags and a '
+              'journal note. Editing keeps the entry’s own weather '
+              'snapshot.',
+        ),
+        InfoSheetSection(
+          icon: Icons.calendar_month_outlined,
+          heading: 'Calendar & filters',
+          body: 'Tap a day in the calendar strip to see only that '
+              'day’s entries — the dots under each date show which '
+              'moods were logged that day. Search finds words in '
+              'notes and tags, and the chips filter by mood or show '
+              'entries with notes only.',
+        ),
+        InfoSheetSection(
+          icon: Icons.delete_outline,
+          heading: 'Swipe to delete',
+          body: 'Swipe any entry card left to delete it. A snackbar '
+              'lets you undo the delete right away.',
+        ),
+        InfoSheetSection(
+          icon: Icons.local_fire_department,
+          heading: 'Streak',
+          body: 'Your streak counts consecutive days with at least '
+              'one entry, counted back from today — or from '
+              'yesterday, if today isn’t logged yet.',
+        ),
+      ],
+    );
+  }
+
   Widget _title(Color ink, Color inkSoft) {
-    return Column(
+    // Title centred with the (i) info button top-right (the 40px
+    // spacer on the left keeps it visually centred, same as the
+    // entry-sheet header). No subtitle — the explanation lives in
+    // the info sheet now.
+    return Row(
       children: [
-        Text(
-          'Your Mood Log',
-          textAlign: TextAlign.center,
-          style: AppFonts.jakarta(
-            color: ink,
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
+        const SizedBox(width: 40),
+        Expanded(
+          child: Text(
+            'Your Mood Log',
+            textAlign: TextAlign.center,
+            style: AppFonts.jakarta(
+              color: ink,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          'Every moment, with its weather — tap a card to edit it.',
-          textAlign: TextAlign.center,
-          style: AppFonts.jakarta(
-            color: inkSoft,
-            fontSize: 13,
-          ),
+        InfoButton(
+          onPressed: _showLogInfo,
+          ink: ink,
         ),
       ],
     );

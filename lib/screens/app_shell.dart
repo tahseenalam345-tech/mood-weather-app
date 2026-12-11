@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/quotes.dart';
+import '../data/mood_quotes.dart';
 import '../models/mood.dart';
 import '../services/ambient_sound_service.dart';
 import '../services/audio_coordinator.dart';
@@ -104,7 +105,14 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   Mood _selected = Mood.khush;
-  int _quoteIndex = 0;
+
+  /// v1.3.0 — the quote is picked at random: a fresh random quote
+  /// on every app open (the field initialiser draws from the
+  /// default Khush list) and on every mood tap (see [_selectMood]).
+  /// [_nextQuote] always draws a different index, so the same
+  /// quote is never shown twice in a row.
+  final Random _random = Random();
+  int _quoteIndex = Random().nextInt(moodQuotes[Mood.khush]!.length);
   int _tab = 0;
 
   /// The Weather tab's OWN background mood (v4.14), mapped from
@@ -432,7 +440,9 @@ class _AppShellState extends State<AppShell>
     _venomController.stop();
     setState(() {
       _selected = mood;
-      _quoteIndex = 0;
+      // v1.3.0 — fresh random quote for the new mood (never the
+      // same first quote twice in a row across taps).
+      _quoteIndex = _random.nextInt(moodQuotes[mood]!.length);
       _venomOrigin = origin;
       _previousScene = captured;
       _venomActive = true;
@@ -494,10 +504,16 @@ class _AppShellState extends State<AppShell>
     _applyAmbientForTab();
   }
 
+  /// v1.3.0 — tap the quote card: draw a random quote that is
+  /// never the one showing now (no immediate repeats).
   void _nextQuote() {
     final quotes = moodQuotes[_selected]!;
+    int next = _quoteIndex;
+    while (quotes.length > 1 && next == _quoteIndex) {
+      next = _random.nextInt(quotes.length);
+    }
     setState(() {
-      _quoteIndex = (_quoteIndex + 1) % quotes.length;
+      _quoteIndex = next;
     });
   }
 
@@ -633,17 +649,17 @@ class _AppShellState extends State<AppShell>
   /// Renders the mood card to PNG and opens the platform share sheet.
   Future<void> _shareMoodCard() async {
     final MoodTheme theme = MoodTheme.byMood[_selected]!;
-    final String quote = moodQuotes[_selected]![_quoteIndex];
+    final MoodQuote quote = moodQuotes[_selected]![_quoteIndex];
     try {
       await shareMoodCard(
         card: ShareCard(
           mood: _selected,
           theme: theme,
-          quote: quote,
+          quote: quote.text,
           snapshot: _snapshot,
         ),
         context: context,
-        shareText: 'My mood today: ${_selected.labelRoman} — "$quote"',
+        shareText: 'My mood today: ${_selected.labelRoman} — "${quote.text}"',
       );
     } catch (e) {
       if (!mounted) return;
@@ -718,7 +734,7 @@ class _AppShellState extends State<AppShell>
   @override
   Widget build(BuildContext context) {
     final MoodTheme theme = MoodTheme.byMood[_selected]!;
-    final String quote = moodQuotes[_selected]![_quoteIndex];
+    final MoodQuote quote = moodQuotes[_selected]![_quoteIndex];
     final String greeting =
         widget.profileService?.greeting() ?? 'Good day';
 
