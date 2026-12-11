@@ -1,11 +1,10 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../data/mood_quotes.dart';
 import '../models/mood.dart';
 import '../services/mood_log_service.dart';
 import '../services/weather_service.dart';
@@ -15,6 +14,8 @@ import '../widgets/glass_card.dart';
 import '../widgets/info_sheet.dart';
 import '../widgets/placeholder_card.dart';
 import '../widgets/report_summary_card.dart';
+import '../widgets/share_card.dart';
+import '../widgets/share_preview_sheet.dart';
 
 /// Report page (v1.1 analytics) — deep mood analytics, charts and
 /// mood–weather insights, all computed from the user's REAL logged
@@ -53,6 +54,7 @@ class ReportScreen extends StatefulWidget {
     required this.logUnavailable,
     required this.accent,
     this.theme,
+    this.cityName = 'Kharian',
   });
 
   final MoodLogService? logService;
@@ -68,6 +70,10 @@ class ReportScreen extends StatefulWidget {
   /// Active mood's theme (v4) — drives the adaptive text + glass.
   /// Without it the text stays the v3 dark ink.
   final MoodTheme? theme;
+
+  /// City for the share card's date & city pill (v1.4.0) —
+  /// the live weather city from the shell, else Kharian.
+  final String cityName;
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
@@ -619,7 +625,6 @@ class _ReportScreenState extends State<ReportScreen>
   _ReportRange _range = _ReportRange.seven;
   Mood? _selectedMood;
   late final AnimationController _anim;
-  bool _sharing = false;
   bool _exporting = false;
 
   @override
@@ -1639,19 +1644,10 @@ class _ReportScreenState extends State<ReportScreen>
           _sectionTitle('SHARE YOUR REPORT', ink),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _sharing ? null : () => _shareSummaryCard(data),
-            icon: _sharing
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.share_outlined, size: 18),
+            onPressed: () => _shareSummaryCard(data),
+            icon: const Icon(Icons.share_outlined, size: 18),
             label: Text(
-              _sharing ? 'Making your card…' : 'Share Summary Card',
+              'Share Summary Card',
               style: AppFonts.jakarta(fontWeight: FontWeight.w700),
             ),
             style: FilledButton.styleFrom(
@@ -1691,52 +1687,70 @@ class _ReportScreenState extends State<ReportScreen>
     );
   }
 
-  Future<void> _shareSummaryCard(_ReportData data) async {
+  /// Opens the live preview sheet for the summary card (v1.4.0):
+  /// the user sees the exact card, then taps Share Image or Save
+  /// to Gallery. The PNG is rendered lazily by the sheet, only
+  /// when Share/Save is tapped — opening the sheet itself is
+  /// instant, so there is no "making your card" wait here.
+  void _shareSummaryCard(_ReportData data) {
     final Mood? dominant = data.dominant;
     if (dominant == null) return;
-    setState(() => _sharing = true);
-    try {
-      final String insightLine = data.insights.isNotEmpty
-          ? data.insights.first
-          : 'Every mood logged is a step toward knowing yourself.';
-      final ScreenshotController controller = ScreenshotController();
-      final Uint8List png = await controller.captureFromWidget(
-        ReportSummaryCard(
-          dominantMood: dominant,
-          timeframeLabel: _range.cardLabel,
-          totalEntries: data.total,
-          streak: widget.logService!.currentStreak(),
-          averageIntensity: data.averageIntensity,
-          topMoods: data.topMoods,
-          insightLine: insightLine,
-        ),
-        context: context,
-        pixelRatio: 2.0,
-      );
-      final String fileName =
-          'mood-weather-report-${_range.fileTag}.png';
-      await Share.shareXFiles(
-        <XFile>[
-          XFile.fromData(
-            png,
-            name: fileName,
-            mimeType: 'image/png',
-          ),
-        ],
-        text: 'My mood report (${_range.cardLabel}): mostly '
-            '${dominant.labelRoman}, ${data.total} entries, '
-            '${widget.logService!.currentStreak()}-day streak.',
-        subject: 'Mood Weather report',
-        fileNameOverrides: <String>[fileName],
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not share the card ($e).')),
-      );
-    } finally {
-      if (mounted) setState(() => _sharing = false);
+    final String insightLine = data.insights.isNotEmpty
+        ? data.insights.first
+        : 'Every mood logged is a step toward knowing yourself.';
+    // Top weather pattern = the biggest weather bucket in range
+    // (null when no entry in range has a weather snapshot — the
+    // card then shows no weather pill, never a fake pattern).
+    _WeatherBucket? topBucket;
+    int topCount = 0;
+    for (final MapEntry<_WeatherBucket, List<MoodLogEntry>> entry
+        in data.buckets.entries) {
+      if (entry.value.length > topCount) {
+        topCount = entry.value.length;
+        topBucket = entry.key;
+      }
     }
+    final (WeatherCondition, bool)? topWeather = switch (topBucket) {
+      _WeatherBucket.sunny => (WeatherCondition.clear, true),
+      _WeatherBucket.rainy => (WeatherCondition.rain, true),
+      _WeatherBucket.cloudyFoggy => (WeatherCondition.cloudy, true),
+      _WeatherBucket.night => (WeatherCondition.clear, false),
+      null => null,
+    };
+    final String summaryTitle = switch (_range) {
+      _ReportRange.seven => 'Weekly Mood Summary',
+      _ReportRange.thirty => 'Monthly Mood Summary',
+      _ReportRange.all => 'All-Time Mood Summary',
+    };
+    // Deterministic quote for the dominant mood (first library
+    // quote — real and attributed, same library as Home).
+    final MoodQuote quote = moodQuotes[dominant]!.first;
+    final String fileName = 'mood-weather-report-${_range.fileTag}.png';
+    showShareCardPreview(
+      context: context,
+      card: ReportSummaryCard(
+        dominantMood: dominant,
+        summaryTitle: summaryTitle,
+        totalEntries: data.total,
+        streak: widget.logService!.currentStreak(),
+        averageIntensity: data.averageIntensity,
+        topMoods: data.topMoods,
+        insightLine: insightLine,
+        quote: quote,
+        cityName: widget.cityName,
+        topWeatherLabel: topBucket?.label,
+        topWeatherCondition: topWeather?.$1,
+        topWeatherIsDay: topWeather?.$2 ?? true,
+      ),
+      cardSize: const Size(kReportCardWidth, kReportCardHeight),
+      fileName: fileName,
+      shareText: 'My mood report (${_range.cardLabel}): mostly '
+          '${dominant.labelRoman}, ${data.total} entries, '
+          '${widget.logService!.currentStreak()}-day streak.',
+      subject: 'Mood Weather report',
+      accent: widget.accent,
+      theme: widget.theme,
+    );
   }
 
   Future<void> _exportCsv(_ReportData data) async {
