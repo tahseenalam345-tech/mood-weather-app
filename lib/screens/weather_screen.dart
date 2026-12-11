@@ -11,6 +11,7 @@ import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/weather_condition_icon.dart';
 
 /// Maps a city's live weather to one of the app's six
 /// atmospheric backgrounds (v4.14).
@@ -30,6 +31,7 @@ Mood weatherMoodFor(WeatherDetail detail) {
   switch (detail.condition) {
     case WeatherCondition.thunderstorm:
     case WeatherCondition.rain:
+    case WeatherCondition.heavyRain:
     case WeatherCondition.drizzle:
       return Mood.udaas;
     case WeatherCondition.fog:
@@ -651,27 +653,14 @@ class _WeatherScreenState extends State<WeatherScreen> {
                   ],
                 ),
               ),
-              // 3D weather orb — the mapped mood's hero variation,
-              // falling back to the condition icon when the PNG is
-              // not placed yet (fresh pull).
-              SizedBox(
-                width: 84,
-                height: 84,
-                child: ClipOval(
-                  child: Image.asset(
-                    _weatherMoodMode.heroAsset,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, _, _) => Container(
-                      color:
-                          theme.cardFill.withValues(alpha: 0.5),
-                      child: Icon(
-                        d.condition.icon,
-                        color: ink,
-                        size: 44,
-                      ),
-                    ),
-                  ),
-                ),
+              // Premium 3D metallic condition icon (v4.14.2) —
+              // falls back to the flat condition icon when the PNG
+              // is not placed yet (fresh pull).
+              WeatherConditionIcon(
+                condition: d.condition,
+                isDay: d.isDay,
+                size: 104,
+                color: ink,
               ),
             ],
           ),
@@ -704,7 +693,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 104,
+            height: 116,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               itemCount: d.hourly.length,
@@ -739,7 +728,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Icon(h.condition.icon, color: ink, size: 22),
+                      WeatherConditionIcon(
+                        condition: h.condition,
+                        isDay: h.isDay,
+                        size: 30,
+                        color: ink,
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         h.precipProbability > 0
@@ -823,7 +817,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
                       ),
                     ),
                   ),
-                  Icon(days[i].condition.icon, color: ink, size: 22),
+                  WeatherConditionIcon(
+                    condition: days[i].condition,
+                    isDay: true,
+                    size: 30,
+                    color: ink,
+                  ),
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 38,
