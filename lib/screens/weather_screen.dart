@@ -917,7 +917,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
         crossAxisCount: 2,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 1.45,
+        // 1.35 (was 1.45): tiles ~8px taller on a 360dp phone so the
+        // UV level bar, wind lines and sun-arc times fit inside with
+        // margin to spare — v4.14.0 overflowed by 3.8–14px here.
+        childAspectRatio: 1.35,
       ),
       children: [
         _metricTile(
@@ -945,7 +948,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
           value: '${d.windKmh.round()} km/h',
           sub: '${d.windCompass} · Gusts '
               '${d.windGustKmh == null ? '—' : '${d.windGustKmh!.round()} km/h'}',
-          footer: _WindCompass(degree: d.windDegree, theme: theme),
+          // v4.14.1: the "blowing toward …" compass footer is gone —
+          // it duplicated the ENE direction above and overflowed the
+          // tile by 14px (plus a horizontal strip on the right edge).
         ),
         _metricTile(
           theme: theme,
@@ -959,12 +964,17 @@ class _WeatherScreenState extends State<WeatherScreen> {
         _metricTile(
           theme: theme,
           icon: Icons.visibility_outlined,
-          label: 'VISIBILITY · PRESSURE',
+          // v4.14.1: was 'VISIBILITY · PRESSURE' — truncated to
+          // 'VISIBILITY · PR…' on narrow phones. Pressure + AQI live
+          // in the sub-line below, where they fit.
+          label: 'VISIBILITY',
           value: d.visibilityKm == null
               ? '—'
               : '${d.visibilityKm!.toStringAsFixed(0)} km',
+          // v4.14.1: dropped the trailing AQI word label ('Unhealthy'
+          // was cut mid-word to 'Unh…'); the number alone fits cleanly.
           sub: '${d.pressureHpa.round()} hPa'
-              '${d.usAqi == null ? '' : '  ·  AQI ${d.usAqi} ${d.aqiLabel ?? ''}'}',
+              '${d.usAqi == null ? '' : '  ·  AQI ${d.usAqi}'}',
         ),
         _metricTile(
           theme: theme,
@@ -984,7 +994,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
           icon: Icons.umbrella_outlined,
           label: 'PRECIPITATION',
           value: '${d.precipMm.toStringAsFixed(1)} mm',
-          sub: 'Today · Cloud cover ${d.cloudCoverPct}%',
+          // v4.14.1: was 'Today · Cloud cover 33%' — the trailing '%'
+          // was cut off on narrow phones; 'Clouds' fits whole.
+          sub: 'Today · Clouds ${d.cloudCoverPct}%',
         ),
       ],
     );
@@ -1002,7 +1014,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
     final Color inkSoft = theme.textSecondary;
     return GlassCard(
       theme: theme,
-      padding: const EdgeInsets.all(14),
+      // v4.14.1: 12 (was 14) — frees 4px of vertical room so the UV
+      // level bar and sun-arc times fit inside the tile.
+      padding: const EdgeInsets.all(12),
       borderRadius: 20,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1020,7 +1034,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
                     color: inkSoft,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
+                    // v4.14.1: 0.6 (was 0.8) — 'SUNRISE & SUNSET' fits
+                    // whole on a 360dp phone instead of ellipsizing.
+                    letterSpacing: 0.6,
                     shadows: _textShadow(theme),
                   ),
                 ),
@@ -1053,7 +1069,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
             ),
           ],
           if (footer != null) ...[
-            const SizedBox(height: 8),
+            // v4.14.1: 6 (was 8) — part of the UV-tile overflow fix.
+            const SizedBox(height: 6),
             footer,
           ],
         ],
@@ -1283,7 +1300,8 @@ class _LevelBar extends StatelessWidget {
       builder: (context, constraints) {
         final double w = constraints.maxWidth;
         return SizedBox(
-          height: 8,
+          // v4.14.1: 6 (was 8) — part of the UV-tile overflow fix.
+          height: 6,
           child: Stack(
             children: [
               Container(
@@ -1294,10 +1312,10 @@ class _LevelBar extends StatelessWidget {
               ),
               Positioned(
                 left: (v * w - 2).clamp(0.0, w - 4),
-                top: -1,
+                top: 0,
                 child: Container(
                   width: 4,
-                  height: 10,
+                  height: 6,
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(2),
@@ -1315,61 +1333,6 @@ class _LevelBar extends StatelessWidget {
         );
       },
     );
-  }
-}
-
-/// Wind compass: a small arrow pointing where the wind blows
-/// toward (direction + 180°), next to the compass label.
-class _WindCompass extends StatelessWidget {
-  const _WindCompass({required this.degree, required this.theme});
-
-  final int degree;
-  final MoodTheme theme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Transform.rotate(
-          angle: (degree + 180) * math.pi / 180,
-          child: Icon(
-            Icons.navigation,
-            color: theme.textPrimary,
-            size: 18,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          'blowing toward ${_compassLabel(degree)}',
-          style: AppFonts.jakarta(
-            color: theme.textSecondary,
-            fontSize: 12,
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _compassLabel(int deg) {
-    const List<String> dirs = <String>[
-      'N',
-      'NNE',
-      'NE',
-      'ENE',
-      'E',
-      'ESE',
-      'SE',
-      'SSE',
-      'S',
-      'SSW',
-      'SW',
-      'WSW',
-      'W',
-      'WNW',
-      'NW',
-      'NNW',
-    ];
-    return dirs[(((deg + 180) % 360) / 22.5).round() % 16];
   }
 }
 
@@ -1402,7 +1365,9 @@ class _SunArc extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          height: 44,
+          // v4.14.1: 34 (was 44) — the arc + both times overflowed the
+          // tile by 5.8px; 10px shorter arc fixes it with margin.
+          height: 34,
           width: double.infinity,
           child: CustomPaint(
             painter: _SunArcPainter(
