@@ -10,6 +10,7 @@ import 'screens/onboarding_screen.dart';
 import 'services/auth_service.dart';
 import 'services/cloud_mood_log_service.dart';
 import 'services/mood_log_service.dart';
+import 'services/reminder_service.dart';
 import 'services/supabase_service.dart';
 import 'services/user_profile_service.dart';
 import 'services/weather_service.dart';
@@ -48,6 +49,12 @@ Future<void> main() async {
   } else {
     authService = AuthService();
   }
+
+  // Daily mood reminder (v1.0.0): initialise the local
+  // notification plugin + timezone database before the app
+  // starts. Best-effort and never throws — on platforms without
+  // notifications (web) the reminder simply stays unavailable.
+  await ReminderService.initialize();
 
   runApp(MoodWeatherApp(
     moodLogService: logService,

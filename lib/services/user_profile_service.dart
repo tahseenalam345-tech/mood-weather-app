@@ -26,6 +26,32 @@ enum AudioChoice {
   }
 }
 
+/// Temperature unit for every temperature shown in the app
+/// (v1.0.0 — Settings). Stored in Hive; the Weather tab and the
+/// Home weather pill convert from the stored Celsius values at
+/// display time only — the live data itself stays Celsius, and
+/// the weather→mood mapping still uses the Celsius thresholds.
+enum TemperatureUnit {
+  celsius,
+  fahrenheit;
+
+  static TemperatureUnit fromId(String? id) {
+    if (id == 'fahrenheit') return TemperatureUnit.fahrenheit;
+    return TemperatureUnit.celsius;
+  }
+
+  String get id => name;
+
+  /// Converts a Celsius value to this unit.
+  double convert(double celsius) =>
+      this == TemperatureUnit.fahrenheit ? celsius * 9 / 5 + 32 : celsius;
+
+  /// Display text for a Celsius value, e.g. "24°" / "75°".
+  String format(double celsius) => '${convert(celsius).round()}°';
+
+  String get label => this == TemperatureUnit.fahrenheit ? '°F' : '°C';
+}
+
 /// The user's profile, collected once in onboarding (v2) and stored
 /// locally with Hive. Everything is a plain String in one box, so no
 /// TypeAdapter is needed. Onboarding answers are kept so Settings can
@@ -63,6 +89,24 @@ class UserProfileService {
   /// stored as one JSON [CityResult]. Empty when none was picked
   /// yet — the tab then opens on Kharian.
   static const String _kWeatherLastCity = 'weatherLastCity';
+
+  /// Temperature unit (v1.0.0 — Settings): 'celsius' (default) or
+  /// 'fahrenheit'. Read by the shell and passed to the Weather tab
+  /// and the Home weather pill.
+  static const String _kTemperatureUnit = 'temperatureUnit';
+
+  /// Ambient soundscape volume (v1.0.0 — Settings): 0.0–1.0,
+  /// stored as a string. Defaults to the service's target volume
+  /// (0.35) when nothing was saved yet.
+  static const String _kAmbientVolume = 'ambientVolume';
+
+  /// Daily mood reminder (v1.0.0 — Settings): 'true' when the
+  /// daily local notification is scheduled.
+  static const String _kReminderEnabled = 'reminderEnabled';
+
+  /// Daily mood reminder time (v1.0.0 — Settings): 'HH:mm'
+  /// 24-hour, e.g. '20:30'. Defaults to 8:30 PM.
+  static const String _kReminderTime = 'reminderTime';
 
   static Future<UserProfileService> open() async {
     return UserProfileService(await Hive.openBox<String>(boxName));
@@ -212,6 +256,57 @@ class UserProfileService {
 
   Future<void> setWeatherLastCity(CityResult city) async {
     await _box.put(_kWeatherLastCity, jsonEncode(city.toJson()));
+  }
+
+  /// Temperature unit (v1.0.0 — Settings). Celsius by default.
+  TemperatureUnit get temperatureUnit =>
+      TemperatureUnit.fromId(_box.get(_kTemperatureUnit));
+
+  Future<void> setTemperatureUnit(TemperatureUnit unit) async {
+    await _box.put(_kTemperatureUnit, unit.id);
+  }
+
+  /// Ambient soundscape volume (v1.0.0 — Settings), 0.0–1.0.
+  /// Defaults to 0.35 (the service's target volume).
+  double get ambientVolume {
+    final double? v = double.tryParse(_box.get(_kAmbientVolume) ?? '');
+    if (v == null) return 0.35;
+    return v.clamp(0.0, 1.0);
+  }
+
+  Future<void> setAmbientVolume(double volume) async {
+    await _box.put(
+        _kAmbientVolume, volume.clamp(0.0, 1.0).toStringAsFixed(2));
+  }
+
+  /// Daily mood reminder enabled (v1.0.0 — Settings). Off by
+  /// default; enabling also needs the OS notification permission.
+  bool get reminderEnabled => _box.get(_kReminderEnabled) == 'true';
+
+  Future<void> setReminderEnabled(bool enabled) async {
+    await _box.put(_kReminderEnabled, enabled ? 'true' : 'false');
+  }
+
+  /// Daily mood reminder time (v1.0.0 — Settings) as (hour,
+  /// minute), 24-hour. Defaults to 20:30 (8:30 PM).
+  (int, int) get reminderTime {
+    final String raw = _box.get(_kReminderTime) ?? '';
+    final List<String> parts = raw.split(':');
+    if (parts.length == 2) {
+      final int? h = int.tryParse(parts[0]);
+      final int? m = int.tryParse(parts[1]);
+      if (h != null && m != null && h >= 0 && h < 24 && m >= 0 && m < 60) {
+        return (h, m);
+      }
+    }
+    return (20, 30);
+  }
+
+  Future<void> setReminderTime(int hour, int minute) async {
+    await _box.put(
+        _kReminderTime,
+        '${hour.toString().padLeft(2, '0')}:'
+        '${minute.toString().padLeft(2, '0')}');
   }
 
   /// Time-based greeting for the home screen. [now] is injectable

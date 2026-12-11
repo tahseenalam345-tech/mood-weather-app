@@ -46,6 +46,11 @@
     <!-- Device location for the live-weather city (Phase 3). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Daily mood reminder (v1.0.0): the notification permission
+         the Settings reminder toggle requests at runtime (Android
+         13+). Declaring it here is what makes the runtime request
+         possible; without it the toggle can never be granted. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
          https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.

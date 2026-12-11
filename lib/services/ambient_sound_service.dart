@@ -36,9 +36,13 @@ import 'audio_service.dart';
 ///   fail the thunder just stays silent and the rain loop keeps
 ///   playing.
 class AmbientSoundService {
-  AmbientSoundService({AudioPlayer? player, bool muted = false})
-      : _player = player ?? AudioPlayer(),
-        _muted = muted {
+  AmbientSoundService({
+    AudioPlayer? player,
+    bool muted = false,
+    double volume = targetVolume,
+  })  : _player = player ?? AudioPlayer(),
+        _muted = muted,
+        _volume = volume.clamp(0.0, 1.0) {
     mutedNotifier.value = muted;
   }
 
@@ -123,6 +127,27 @@ class AmbientSoundService {
   bool _muted;
   bool get isMuted => _muted;
 
+  /// Ambient bed volume (v1.0.0 — Settings slider), 0.0–1.0.
+  /// Defaults to [targetVolume] (0.35). The fade target
+  /// everywhere below is [_volume], never the constant.
+  double _volume;
+  double get volume => _volume;
+
+  /// Applies a new ambient volume immediately when the bed is
+  /// playing, and remembers it as the fade target for the next
+  /// mood switch / unmute / resume. Persistence lives with the
+  /// caller (the user profile).
+  Future<void> setVolume(double volume) async {
+    _volume = volume.clamp(0.0, 1.0);
+    if (!_muted && playing.value) {
+      try {
+        await _player.setVolume(_volume);
+      } catch (_) {
+        // Audio is best-effort.
+      }
+    }
+  }
+
   /// Listened to by the AppBar mute/unmute toggle.
   final ValueNotifier<bool> mutedNotifier = ValueNotifier<bool>(false);
 
@@ -171,7 +196,7 @@ class AmbientSoundService {
       playing.value = false;
       return;
     }
-    await _fadeTo(targetVolume, token);
+    await _fadeTo(_volume, token);
   }
 
   /// Mutes (fades out + pauses) or unmutes (loads the current
@@ -207,7 +232,7 @@ class AmbientSoundService {
         playing.value = false;
         return;
       }
-      await _fadeTo(targetVolume, token);
+      await _fadeTo(_volume, token);
     }
   }
 
@@ -242,7 +267,7 @@ class AmbientSoundService {
       playing.value = false;
       return;
     }
-    await _fadeTo(targetVolume, token);
+    await _fadeTo(_volume, token);
   }
 
   /// Plays one thunder clap, synced to a lightning flash
@@ -340,7 +365,7 @@ class AmbientSoundService {
         playing.value = false;
         return;
       }
-      await _fadeTo(targetVolume, ++_fadeToken);
+      await _fadeTo(_volume, ++_fadeToken);
     }
   }
 
