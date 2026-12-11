@@ -16,6 +16,7 @@ import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/cloud_mood_log_service.dart';
 import '../services/mood_log_service.dart';
+import '../services/reminder_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/weather_api_service.dart';
 import '../services/weather_service.dart';
@@ -277,6 +278,10 @@ class _AppShellState extends State<AppShell>
     } else {
       _logUnavailable = true;
     }
+    // v1.6.0 — weather-aware reminder: re-compose the daily
+    // notification from the latest known weather on every launch
+    // (it re-composes again below once fresh weather loads).
+    unawaited(_rescheduleReminder());
   }
 
   Future<void> _initVenomShader() async {
@@ -614,6 +619,32 @@ class _AppShellState extends State<AppShell>
     });
   }
 
+  /// v1.6.0 — weather-aware daily reminder: re-schedules the
+  /// daily notification from the latest known weather (stored in
+  /// the profile), when the reminder is on. A scheduled
+  /// notification cannot fetch live weather when it fires, so the
+  /// copy tracks the latest known sky instead. Best-effort and
+  /// never throws.
+  Future<void> _rescheduleReminder() async {
+    final UserProfileService? profile = widget.profileService;
+    if (profile == null || !profile.reminderEnabled) return;
+    final (int, int) t = profile.reminderTime;
+    await ReminderService.scheduleDaily(
+      TimeOfDay(hour: t.$1, minute: t.$2),
+      snapshot: profile.lastReminderWeather,
+    );
+  }
+
+  /// v1.6.0 — called with every fresh live snapshot: stores it
+  /// as the reminder's latest known weather and re-composes the
+  /// daily notification from it.
+  Future<void> _onLiveWeather(WeatherSnapshot snapshot) async {
+    final UserProfileService? profile = widget.profileService;
+    if (profile == null) return;
+    await profile.setLastReminderWeather(snapshot);
+    await _rescheduleReminder();
+  }
+
   /// Device-location flow: live city when location is granted, else
   /// the default city Kharian. Never shows fake live data. The
   /// forecast loads separately — a forecast failure hides the strip
@@ -632,6 +663,8 @@ class _AppShellState extends State<AppShell>
         _snapshot = snapshot;
         _loadingWeather = false;
       });
+      // v1.6.0 — fresh sky: store it + re-compose the reminder.
+      unawaited(_onLiveWeather(snapshot));
       await _loadForecastCurrent();
     } catch (_) {
       if (!mounted) return;
@@ -661,6 +694,8 @@ class _AppShellState extends State<AppShell>
         _snapshot = snapshot;
         _loadingWeather = false;
       });
+      // v1.6.0 — fresh sky: store it + re-compose the reminder.
+      unawaited(_onLiveWeather(snapshot));
       await _loadForecastFor(city.latitude, city.longitude);
     } catch (_) {
       if (!mounted) return;
