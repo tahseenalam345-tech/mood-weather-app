@@ -24,6 +24,7 @@ import '../widgets/audio_studio_sheet.dart';
 import '../widgets/city_search_sheet.dart';
 import '../widgets/live_atmosphere_background.dart';
 import '../widgets/share_card.dart';
+import '../widgets/share_preview_sheet.dart';
 import '../widgets/venom_transition_overlay.dart';
 import 'auth_screen.dart';
 import 'home_screen.dart';
@@ -646,27 +647,38 @@ class _AppShellState extends State<AppShell>
     }
   }
 
-  /// Renders the mood card to PNG and opens the platform share sheet.
+  /// Opens the live preview sheet for the mood card (v1.4.0):
+  /// the user sees the exact card, then taps Share Image or
+  /// Save to Gallery. The card shows the ACTIVE quote and the
+  /// live weather pill only for a real live snapshot.
   Future<void> _shareMoodCard() async {
     final MoodTheme theme = MoodTheme.byMood[_selected]!;
     final MoodQuote quote = moodQuotes[_selected]![_quoteIndex];
-    try {
-      await shareMoodCard(
-        card: ShareCard(
-          mood: _selected,
-          theme: theme,
-          quote: quote.text,
-          snapshot: _snapshot,
-        ),
-        context: context,
-        shareText: 'My mood today: ${_selected.labelRoman} — "${quote.text}"',
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not share the card ($e).')),
-      );
-    }
+    final WeatherSnapshot? live =
+        (_snapshot != null && _snapshot!.isLive) ? _snapshot : null;
+    final String city = _snapshot?.city ??
+        widget.profileService?.cityName ??
+        WeatherService.kharianName;
+    await showShareCardPreview(
+      context: context,
+      card: ShareCard(
+        mood: _selected,
+        theme: theme,
+        quote: quote,
+        snapshot: _snapshot,
+        cityName: city,
+        weatherLine: live == null
+            ? null
+            : '${_tempUnit.format(live.temperatureC)} • '
+                '${live.condition.label}',
+      ),
+      cardSize: const Size(kShareCardWidth, kShareCardHeight),
+      fileName: 'mood-weather-${_selected.id}.png',
+      shareText: 'My mood today: ${_selected.labelRoman} — "${quote.text}"',
+      subject: 'Mood Weather',
+      accent: theme.accent,
+      theme: theme,
+    );
   }
 
   void _openCitySearch() {
@@ -872,6 +884,10 @@ class _AppShellState extends State<AppShell>
                     logUnavailable: _logUnavailable,
                     accent: theme.accent,
                     theme: theme,
+                    // v1.4.0 — the share card's date & city pill.
+                    cityName: _snapshot?.city ??
+                        widget.profileService?.cityName ??
+                        WeatherService.kharianName,
                   ),
                   SettingsScreen(
                     profileService: widget.profileService,

@@ -51,6 +51,10 @@
          13+). Declaring it here is what makes the runtime request
          possible; without it the toggle can never be granted. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Save the share card to the gallery (v1.4.0, gal): only
+         needed on Android 9 and below; Android 10+ saves through
+         the MediaStore API without this permission. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
          https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.

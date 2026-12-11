@@ -39,6 +39,8 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Mood Weather uses your location to show live weather for your city.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save your Mood Weather cards to your photo library.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
