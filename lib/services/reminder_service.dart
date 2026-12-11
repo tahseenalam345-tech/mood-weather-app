@@ -4,13 +4,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'weather_service.dart';
+
 /// Daily mood reminder (v1.0.0 — Settings).
 ///
 /// A REAL daily local notification, scheduled on-device with
 /// flutter_local_notifications: every day at the time picked in
-/// Settings the phone shows "How are you feeling?" — tapping it
-/// opens the app. No server, no account, nothing leaves the
-/// device.
+/// Settings the phone shows a check-in — tapping it opens the app.
+/// No server, no account, nothing leaves the device.
+///
+/// v1.6.0 — weather-aware copy: the title + body are composed from
+/// the latest known weather ([WeatherSnapshot]) AT SCHEDULE TIME
+/// (see [composeReminder]). A scheduled notification cannot run
+/// code when it fires on Android without a background service, so
+/// the copy can never read live weather at the moment it fires —
+/// instead the shell re-composes + re-schedules on every app launch
+/// (once live weather loads) and whenever the reminder time
+/// changes, so the message always tracks the recent sky. When no
+/// weather was ever loaded, the plain generic copy is used — the
+/// weather is never faked.
 ///
 /// Honest limits (see Settings for the user-facing note):
 /// - The OS notification permission must be granted. Enabling the
@@ -39,6 +51,95 @@ class ReminderService {
   static const String _channelName = 'Mood reminders';
   static const String _channelDescription =
       'Daily reminder to check in with your mood.';
+
+  /// Composes the reminder's title + body from the latest known
+  /// weather at schedule time (v1.6.0). [snapshot] is the last
+  /// live snapshot the app loaded (or null when none was ever
+  /// loaded — then the plain generic copy is used). [time] is the
+  /// reminder time, used only for the morning / afternoon /
+  /// evening / night wording.
+  ///
+  /// Pure function, no platform calls — safe to unit-test and to
+  /// call from anywhere that re-schedules the reminder.
+  static ({String title, String body}) composeReminder(
+    WeatherSnapshot? snapshot,
+    TimeOfDay time,
+  ) {
+    const String fallbackTitle = 'How are you feeling?';
+    const String fallbackBody = 'Take a quiet moment — open Mood '
+        'Weather and let your mood paint the sky.';
+    if (snapshot == null || !snapshot.isLive) {
+      return (title: fallbackTitle, body: fallbackBody);
+    }
+    final String city = snapshot.city.trim().isEmpty
+        ? 'your city'
+        : snapshot.city.trim();
+    final String part;
+    final int hour = time.hour;
+    if (hour >= 5 && hour < 12) {
+      part = 'morning';
+    } else if (hour >= 12 && hour < 17) {
+      part = 'afternoon';
+    } else if (hour >= 17 && hour < 22) {
+      part = 'evening';
+    } else {
+      part = 'night';
+    }
+    final WeatherCondition cond = snapshot.condition;
+    final bool night = !snapshot.isDay;
+    switch (cond) {
+      case WeatherCondition.rain:
+      case WeatherCondition.heavyRain:
+        return (
+          title: 'Rainy $part in $city',
+          body: 'Take 10 seconds to log how you’re feeling.',
+        );
+      case WeatherCondition.drizzle:
+        return (
+          title: 'Drizzly $part in $city',
+          body: 'Take 10 seconds to log how you’re feeling.',
+        );
+      case WeatherCondition.thunderstorm:
+        return (
+          title: 'Stormy $part in $city',
+          body: 'Take shelter in a quiet moment — log how you’re '
+              'feeling.',
+        );
+      case WeatherCondition.snow:
+        return (
+          title: 'Snowy $part in $city',
+          body: 'Take a quiet moment to log how you’re feeling.',
+        );
+      case WeatherCondition.fog:
+        return (
+          title: 'Foggy $part in $city',
+          body: 'Take a quiet moment to log how you’re feeling.',
+        );
+      case WeatherCondition.cloudy:
+      case WeatherCondition.overcast:
+        return (
+          title: 'Grey skies over $city',
+          body: 'Check in with your inner weather — log how '
+              'you’re feeling.',
+        );
+      case WeatherCondition.partlyCloudy:
+        return (
+          title: 'Soft clouds over $city',
+          body: 'Take a quiet moment — how are you feeling?',
+        );
+      case WeatherCondition.clear:
+        if (night) {
+          return (
+            title: 'Calm night in $city',
+            body: 'Reflect on your day in Mood Weather.',
+          );
+        }
+        return (
+          title: 'Sunny $part in $city',
+          body: 'How are you feeling right now?',
+        );
+    }
+  }
 
   /// Initialises the plugin + the timezone database. Call once
   /// from main() before runApp; never throws.
@@ -108,9 +209,15 @@ class ReminderService {
   }
 
   /// Schedules the daily reminder at [time] (local time). Any
-  /// previous daily reminder is replaced. Returns true when the
-  /// schedule call succeeded. Never throws.
-  static Future<bool> scheduleDaily(TimeOfDay time) async {
+  /// previous daily reminder is replaced. The title + body are
+  /// composed from [snapshot] — the latest known live weather —
+  /// at schedule time (v1.6.0, see [composeReminder]); pass null
+  /// when no weather was ever loaded and the generic copy is used.
+  /// Returns true when the schedule call succeeded. Never throws.
+  static Future<bool> scheduleDaily(
+    TimeOfDay time, {
+    WeatherSnapshot? snapshot,
+  }) async {
     try {
       if (!_initialized) await initialize();
       final tz.TZDateTime now = tz.TZDateTime.now(tz.local);
@@ -125,11 +232,12 @@ class ReminderService {
       if (scheduled.isBefore(now)) {
         scheduled = scheduled.add(const Duration(days: 1));
       }
+      final ({String title, String body}) copy =
+          composeReminder(snapshot, time);
       await _plugin.zonedSchedule(
         notificationId,
-        'How are you feeling?',
-        'Take a quiet moment — open Mood Weather and let your '
-        'mood paint the sky.',
+        copy.title,
+        copy.body,
         scheduled,
         const NotificationDetails(
           android: AndroidNotificationDetails(
