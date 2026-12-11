@@ -337,7 +337,9 @@ class ShareQuoteBlock extends StatelessWidget {
             quote.urduText!,
             textAlign: TextAlign.right,
             textDirection: TextDirection.rtl,
-            style: AppFonts.jakarta(
+            // v1.5.0 — Noto Nastaliq Urdu, matching the Home
+            // quote card; the Roman line below keeps Playfair.
+            style: AppFonts.notoNastaliqUrdu(
               fontSize: 16,
               color: ink,
               height: 1.9,

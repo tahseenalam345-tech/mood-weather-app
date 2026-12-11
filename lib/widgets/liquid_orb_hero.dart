@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,6 +30,7 @@ class LiquidOrbHero extends StatefulWidget {
     required this.mood,
     required this.theme,
     this.chip,
+    this.breathing = false,
   });
 
   final Mood mood;
@@ -35,6 +38,13 @@ class LiquidOrbHero extends StatefulWidget {
 
   /// Live-weather chip, shown overlapping the orb's bottom-right.
   final Widget? chip;
+
+  /// v1.5.0 — guided 4-7-8 breathing mode: when true, the idle
+  /// float/scale/rotate loop is replaced by the breathing scale
+  /// cycle (inhale 4s → hold 7s → exhale 8s, repeating) with a
+  /// phase pill on top and a gentle haptic pulse at each phase
+  /// change. Widget-level scale only — the shaders are untouched.
+  final bool breathing;
 
   /// Mood-driven fluid turbulence speed (`uSpeed` shader uniform).
   /// Higher energy moods (`Ghussa`, `Pareshan`) swirl faster; calm
@@ -60,11 +70,21 @@ class LiquidOrbHero extends StatefulWidget {
   State<LiquidOrbHero> createState() => _LiquidOrbHeroState();
 }
 
-class _LiquidOrbHeroState extends State<LiquidOrbHero> {
+class _LiquidOrbHeroState extends State<LiquidOrbHero>
+    with SingleTickerProviderStateMixin {
   static Future<ui.FragmentProgram?>? _sharedProgramFuture;
 
   ui.FragmentProgram? _program;
   bool _shaderFailed = false;
+
+  /// v1.5.0 — 4-7-8 breathing cycle: one 19 s loop (inhale 4 s,
+  /// hold 7 s, exhale 8 s), repeating until breathing mode exits.
+  /// The scale runs 1.0 → 1.18 → 1.0; the phase label + haptic
+  /// pulse follow the controller value (see [_onBreathTick]).
+  static const double _breathCycleSeconds = 19.0;
+  late final AnimationController _breathController;
+  late final Animation<double> _breathScale;
+  String _breathPhase = 'Inhale…';
 
   static Future<ui.FragmentProgram?> _loadProgram() {
     return _sharedProgramFuture ??=
@@ -76,7 +96,72 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero> {
   @override
   void initState() {
     super.initState();
+    _breathController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 19000),
+    );
+    _breathScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.0, end: 1.18)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 4,
+      ),
+      TweenSequenceItem<double>(
+        tween: ConstantTween<double>(1.18),
+        weight: 7,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.18, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 8,
+      ),
+    ]).animate(_breathController);
+    _breathController.addListener(_onBreathTick);
+    if (widget.breathing) _breathController.repeat();
     _initShader();
+  }
+
+  /// Phase tracking for the breathing cycle: the label updates
+  /// and ONE gentle haptic pulse fires at each phase transition
+  /// (medium on inhale — the cue to breathe in — light on hold
+  /// and exhale). Nothing fires during a phase, so there is no
+  /// buzz storm; and no chime audio — there is no chime file in
+  /// the app, so cues are haptic-only (v1.5.0).
+  void _onBreathTick() {
+    if (!widget.breathing) return;
+    final double t = _breathController.value * _breathCycleSeconds;
+    final String phase =
+        t < 4 ? 'Inhale…' : t < 11 ? 'Hold…' : 'Exhale…';
+    if (phase == _breathPhase) return;
+    _breathPhase = phase;
+    if (phase == 'Inhale…') {
+      unawaited(HapticFeedback.mediumImpact());
+    } else {
+      unawaited(HapticFeedback.lightImpact());
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant LiquidOrbHero oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.breathing == oldWidget.breathing) return;
+    if (widget.breathing) {
+      // Fresh cycle from the inhale, so the phase label and the
+      // scale always start together.
+      _breathPhase = 'Inhale…';
+      _breathController.repeat();
+    } else {
+      _breathController.stop();
+      _breathController.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    _breathController.removeListener(_onBreathTick);
+    _breathController.dispose();
+    super.dispose();
   }
 
   Future<void> _initShader() async {
@@ -98,6 +183,66 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero> {
     // second orb row below the fold.
     final double heroH = MediaQuery.of(context).size.height * 0.24;
     final double glowSize = heroH;
+
+    // The mood cross-fade orb (shader / PNG / gradient fallback).
+    final Widget orbView = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 600),
+      switchInCurve: Curves.easeInOut,
+      switchOutCurve: Curves.easeInOut,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: animation.drive(
+            Tween<double>(begin: 0.96, end: 1.0).chain(
+              CurveTween(curve: Curves.easeOut),
+            ),
+          ),
+          child: child,
+        ),
+      ),
+      child: _ShaderOrbView(
+        key: ValueKey<String>(widget.mood.heroAsset),
+        mood: widget.mood,
+        theme: widget.theme,
+        program: _shaderFailed ? null : _program,
+        targetHeight: heroH,
+      ),
+    );
+
+    // v1.5.0 — breathing mode REPLACES the idle float/scale/
+    // rotate loop with the 4-7-8 scale cycle: the two scales
+    // would fight if both ran, so only one motion wrapper is
+    // ever applied.
+    final Widget orbMotion = widget.breathing
+        ? AnimatedBuilder(
+            animation: _breathScale,
+            builder: (context, child) => Transform.scale(
+              scale: _breathScale.value,
+              child: child,
+            ),
+            child: orbView,
+          )
+        : orbView
+            .animate(onPlay: (controller) => controller.repeat(reverse: true))
+            .moveY(
+              begin: -6,
+              end: 6,
+              duration: 3500.ms,
+              curve: Curves.easeInOut,
+            )
+            .scaleXY(
+              begin: 0.97,
+              end: 1.03,
+              duration: 4000.ms,
+              curve: Curves.easeInOut,
+            )
+            .rotate(
+              begin: -0.0048,
+              end: 0.0048,
+              duration: 4000.ms,
+              curve: Curves.easeInOut,
+            );
+
     return SizedBox(
       width: 320,
       height: heroH,
@@ -121,49 +266,37 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero> {
             ),
           ),
           // Gentle 3-axis float + mood cross-fade around the GPU-shaded
-          // liquid orb (or static/gradient fallback).
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 600),
-            switchInCurve: Curves.easeInOut,
-            switchOutCurve: Curves.easeInOut,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: ScaleTransition(
-                scale: animation.drive(
-                  Tween<double>(begin: 0.96, end: 1.0).chain(
-                    CurveTween(curve: Curves.easeOut),
+          // liquid orb (or static/gradient fallback) — or the
+          // 4-7-8 breathing scale in breathing mode (see above).
+          orbMotion,
+          // v1.5.0 — breathing phase pill (top centre, clear of
+          // the weather chip at bottom-right): Inhale… / Hold… /
+          // Exhale…, following the scale cycle.
+          if (widget.breathing)
+            Positioned(
+              top: 0,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.35),
+                    width: 1,
                   ),
                 ),
-                child: child,
+                child: Text(
+                  '$_breathPhase  ·  4-7-8',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                  ),
+                ),
               ),
             ),
-            child: _ShaderOrbView(
-              key: ValueKey<String>(widget.mood.heroAsset),
-              mood: widget.mood,
-              theme: widget.theme,
-              program: _shaderFailed ? null : _program,
-              targetHeight: heroH,
-            ),
-          )
-              .animate(onPlay: (controller) => controller.repeat(reverse: true))
-              .moveY(
-                begin: -6,
-                end: 6,
-                duration: 3500.ms,
-                curve: Curves.easeInOut,
-              )
-              .scaleXY(
-                begin: 0.97,
-                end: 1.03,
-                duration: 4000.ms,
-                curve: Curves.easeInOut,
-              )
-              .rotate(
-                begin: -0.0048,
-                end: 0.0048,
-                duration: 4000.ms,
-                curve: Curves.easeInOut,
-              ),
           // Live-weather chip overlapping the bottom-right.
           if (widget.chip != null)
             Positioned(
