@@ -4,12 +4,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/mood_quotes.dart';
 import '../models/mood.dart';
 import '../services/ambient_sound_service.dart';
 import '../services/audio_coordinator.dart';
+import '../services/audio_library.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/cloud_mood_log_service.dart';
@@ -185,6 +187,24 @@ class _AppShellState extends State<AppShell>
   bool _venomActive = false;
   int _captureToken = 0;
 
+  /// v1.5.0 — guided 4-7-8 breathing mode: the centre orb runs
+  /// the breathing scale cycle (see [LiquidOrbHero]). Lives here
+  /// because HomeScreen is stateless, like [_venomActive].
+  /// Never auto-starts music/Tilawat and never touches the
+  /// ambient bed.
+  bool _breathing = false;
+
+  /// Auto-exit timer for the Rescue card's "1-Min Breathing"
+  /// (see [_startRescueBreathing]): ~1 minute, then breathing
+  /// mode exits on its own. Null for a manual Breathe-pill
+  /// launch, which runs open-ended until the user exits.
+  Timer? _breathingTimer;
+
+  /// v1.5.0 — moods whose Rescue card was dismissed this
+  /// session (X or swipe): the card never reappears for that
+  /// mood until the next app launch.
+  final Set<Mood> _rescueDismissed = <Mood>{};
+
   /// Auth state subscription (v4.6). Rebuilds the shell (and the
   /// Settings account card) on sign-in / sign-out, pulls the cloud
   /// log down on sign-in, and opens the "set a new password" screen
@@ -298,6 +318,7 @@ class _AppShellState extends State<AppShell>
   @override
   void dispose() {
     _authSubscription?.cancel();
+    _breathingTimer?.cancel();
     _weatherCityOverride.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _venomController.removeStatusListener(_handleVenomStatus);
@@ -431,6 +452,12 @@ class _AppShellState extends State<AppShell>
   Future<void> _selectMood(Mood mood, [Offset? globalTap]) async {
     if (mood == _selected) return;
 
+    // v1.5.0 — one medium pulse per mood-orb tap: this is the
+    // single guarded place (after the same-mood guard), so it
+    // fires exactly once per real mood change — and it is also
+    // the Venom transition trigger.
+    unawaited(HapticFeedback.mediumImpact());
+
     final int token = ++_captureToken;
     final Offset origin = _normalizeOrigin(globalTap);
     final ui.Image? captured = await _captureOldScreen(token);
@@ -501,13 +528,82 @@ class _AppShellState extends State<AppShell>
   /// ambient bed at the new tab's mood.
   void _selectTab(int index) {
     if (index == _tab) return;
+    // v1.5.0 — one light pulse per tab switch.
+    unawaited(HapticFeedback.lightImpact());
     setState(() => _tab = index);
     _applyAmbientForTab();
   }
 
+  /// v1.5.0 — guided 4-7-8 breathing mode.
+  ///
+  /// Manual launch (Breathe pill / orb long-press) runs
+  /// open-ended; the Rescue card's "1-Min Breathing" passes
+  /// [oneMinute] and auto-exits after ~60 s (≈ 3 cycles).
+  /// Breathing never starts music/Tilawat and never touches the
+  /// ambient bed — it is a widget-level orb scale only.
+  void _startBreathing({bool oneMinute = false}) {
+    _breathingTimer?.cancel();
+    _breathingTimer = null;
+    if (oneMinute) {
+      _breathingTimer = Timer(const Duration(seconds: 60), () {
+        if (mounted && _breathing) _exitBreathing();
+      });
+    }
+    if (!_breathing && mounted) setState(() => _breathing = true);
+  }
+
+  void _exitBreathing() {
+    _breathingTimer?.cancel();
+    _breathingTimer = null;
+    if (_breathing && mounted) setState(() => _breathing = false);
+  }
+
+  void _toggleBreathing() {
+    if (_breathing) {
+      _exitBreathing();
+    } else {
+      _startBreathing();
+    }
+  }
+
+  /// v1.5.0 — Mood Rescue card: "1-Min Breathing".
+  void _startRescueBreathing() {
+    unawaited(HapticFeedback.lightImpact());
+    _startBreathing(oneMinute: true);
+  }
+
+  /// v1.5.0 — Mood Rescue card: "Play Recommended Tilawat".
+  /// The mood-matched recitation via the coordinator's normal
+  /// manual-play path — ducking + pill state stay correct, and
+  /// it is still an explicit user tap, so the manual-only audio
+  /// rule holds.
+  void _playRescueTilawat() {
+    unawaited(HapticFeedback.lightImpact());
+    unawaited(_coordinator.playLibraryTrack(
+      AudioLibrary.recommendedTilawatFor(_selected),
+      AudioSource.tilawat,
+    ));
+  }
+
+  /// v1.5.0 — Rescue card dismissed (X or swipe): never
+  /// reappears for this mood in the same session.
+  void _dismissRescue() {
+    if (mounted) setState(() => _rescueDismissed.add(_selected));
+  }
+
+  /// v1.5.0 — the Rescue card shows only for the three heavy
+  /// moods, and only until dismissed once this session.
+  bool get _showRescueCard =>
+      (_selected == Mood.udaas ||
+          _selected == Mood.ghussa ||
+          _selected == Mood.pareshan) &&
+      !_rescueDismissed.contains(_selected);
+
   /// v1.3.0 — tap the quote card: draw a random quote that is
   /// never the one showing now (no immediate repeats).
   void _nextQuote() {
+    // v1.5.0 — one light pulse per quote tap.
+    unawaited(HapticFeedback.lightImpact());
     final quotes = moodQuotes[_selected]!;
     int next = _quoteIndex;
     while (quotes.length > 1 && next == _quoteIndex) {
@@ -652,6 +748,8 @@ class _AppShellState extends State<AppShell>
   /// Save to Gallery. The card shows the ACTIVE quote and the
   /// live weather pill only for a real live snapshot.
   Future<void> _shareMoodCard() async {
+    // v1.5.0 — one light pulse per button press.
+    unawaited(HapticFeedback.lightImpact());
     final MoodTheme theme = MoodTheme.byMood[_selected]!;
     final MoodQuote quote = moodQuotes[_selected]![_quoteIndex];
     final WeatherSnapshot? live =
@@ -709,6 +807,8 @@ class _AppShellState extends State<AppShell>
   /// banner. The sheet listens to the coordinator, so it always
   /// reflects the true playback state.
   void _openAudioStudio(MoodTheme theme) {
+    // v1.5.0 — one light pulse per button press.
+    unawaited(HapticFeedback.lightImpact());
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -811,7 +911,10 @@ class _AppShellState extends State<AppShell>
                     icon: Icon(Icons.settings_outlined,
                         color: appBarTheme.headerTextColor),
                     tooltip: 'Settings',
-                    onPressed: () => setState(() => _tab = 4),
+                    // v1.5.0 — routed through _selectTab (was a
+                    // direct setState) so the tab-switch haptic
+                    // fires here too.
+                    onPressed: () => _selectTab(4),
                   ),
                 ],
                 // v1.2.0 — the header audio pill (live equalizer,
@@ -848,6 +951,17 @@ class _AppShellState extends State<AppShell>
                     onOpenCitySearch: _openCitySearch,
                     onShare: _shareMoodCard,
                     temperatureUnit: _tempUnit,
+                    // v1.5.0 — breathing mode + Mood Rescue card.
+                    breathingMode: _breathing,
+                    onToggleBreathing: _toggleBreathing,
+                    onLongPressOrb: () => _startBreathing(),
+                    showRescueCard: _showRescueCard,
+                    rescueTilawatTitle:
+                        AudioLibrary.recommendedTilawatFor(_selected)
+                            .title,
+                    onRescueBreathe: _startRescueBreathing,
+                    onRescueTilawat: _playRescueTilawat,
+                    onDismissRescue: _dismissRescue,
                   ),
                   // v4.14 — Weather tab. Its OWN mood mirror lives
                   // in [_weatherMood]; the callback only ever

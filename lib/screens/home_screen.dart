@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -46,6 +48,14 @@ class HomeScreen extends StatelessWidget {
     required this.onOpenCitySearch,
     required this.onShare,
     this.temperatureUnit = TemperatureUnit.celsius,
+    this.breathingMode = false,
+    required this.onToggleBreathing,
+    required this.onLongPressOrb,
+    this.showRescueCard = false,
+    this.rescueTilawatTitle = '',
+    required this.onRescueBreathe,
+    required this.onRescueTilawat,
+    required this.onDismissRescue,
   });
 
   final Mood selected;
@@ -67,6 +77,40 @@ class HomeScreen extends StatelessWidget {
   /// Temperature unit (v1.0.0 — Settings). The Home weather pill
   /// converts its Celsius snapshot at display time only.
   final TemperatureUnit temperatureUnit;
+
+  /// v1.5.0 — guided 4-7-8 breathing mode: the centre orb runs
+  /// the breathing scale cycle (state lives in the shell, like
+  /// the Venom transition). Long-press the orb or tap the small
+  /// "Breathe" pill below it to enter; tap "Exit" to leave.
+  final bool breathingMode;
+
+  /// Toggles breathing mode (Breathe pill / Exit pill).
+  final VoidCallback onToggleBreathing;
+
+  /// Long-press on the centre orb — starts breathing mode.
+  final VoidCallback onLongPressOrb;
+
+  /// v1.5.0 — Mood Rescue card: true only for Udaas, Ghussa and
+  /// Pareshan, and only until dismissed once this session (the
+  /// shell owns the dismissed set).
+  final bool showRescueCard;
+
+  /// Title of the mood-matched recitation for the Rescue card's
+  /// play button (e.g. 'Surah Ad-Duha').
+  final String rescueTilawatTitle;
+
+  /// Rescue card: "1-Min Breathing" — starts breathing mode and
+  /// auto-exits after ~1 minute.
+  final VoidCallback onRescueBreathe;
+
+  /// Rescue card: "Play Recommended Tilawat" — starts the
+  /// mood-matched recitation via the coordinator's normal
+  /// manual-play path.
+  final VoidCallback onRescueTilawat;
+
+  /// Rescue card dismissed (X or swipe) — never reappears for
+  /// this mood in the same session.
+  final VoidCallback onDismissRescue;
 
   /// v4.12 — a subtle dark drop shadow keeps text crisp over the
   /// dark storm valley (and the other dark scenes: Thaka Hua,
@@ -116,13 +160,33 @@ class HomeScreen extends StatelessWidget {
             // Big 3D liquid orb hero, live-weather chip overlapping
             // its bottom-right corner. v4.5 — the hero is 24% of
             // the screen height (~203 px on a 390x844 phone).
+            // v1.5.0 — long-press the orb to start guided 4-7-8
+            // breathing; the small pill below it does the same.
             Center(
-              child: LiquidOrbHero(
-                mood: selected,
-                theme: theme,
-                chip: _weatherChip(),
+              child: GestureDetector(
+                onLongPress: () {
+                  unawaited(HapticFeedback.mediumImpact());
+                  onLongPressOrb();
+                },
+                child: LiquidOrbHero(
+                  mood: selected,
+                  theme: theme,
+                  chip: _weatherChip(),
+                  breathing: breathingMode,
+                ),
               ),
             ),
+            // v1.5.0 — compact Breathe / Exit pill under the orb
+            // (28 px, so the orb grid below still fits above the
+            // bottom nav with zero scrolling — v4.5 constraint).
+            Center(
+              child: _BreathePill(
+                breathing: breathingMode,
+                theme: theme,
+                onTap: onToggleBreathing,
+              ),
+            ),
+            const SizedBox(height: 4),
             // Humidity + wind, only when the numbers are live, with
             // refresh + city search beside them.
             Center(
@@ -226,6 +290,20 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 20),
             // Feeling card + 7-day forecast strip (mockup).
             _feelingCard(),
+            // v1.5.0 — Mood Rescue card: only for Udaas, Ghussa
+            // and Pareshan, below the feeling card (never between
+            // the hero and the orb grid — v4.5 layout rule).
+            if (showRescueCard) ...[
+              const SizedBox(height: 16),
+              _MoodRescueCard(
+                mood: selected,
+                tilawatTitle: rescueTilawatTitle,
+                theme: theme,
+                onBreathe: onRescueBreathe,
+                onPlayTilawat: onRescueTilawat,
+                onDismiss: onDismissRescue,
+              ),
+            ],
             const SizedBox(height: 16),
             // Weekly report — real shares of logged days (Phase 5).
             _weeklyReportSection(),
@@ -345,6 +423,259 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
+/// v1.5.0 — compact "Breathe" / "Exit" pill under the centre
+/// orb. Tapping it toggles guided 4-7-8 breathing mode; long-
+/// pressing the orb does the same. One light haptic per tap.
+class _BreathePill extends StatelessWidget {
+  const _BreathePill({
+    required this.breathing,
+    required this.theme,
+    required this.onTap,
+  });
+
+  final bool breathing;
+  final MoodTheme theme;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        unawaited(HapticFeedback.lightImpact());
+        onTap();
+      },
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: breathing
+              ? theme.accent.withValues(alpha: 0.85)
+              : Colors.white.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.35),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              breathing ? Icons.close : Icons.self_improvement_outlined,
+              color: Colors.white,
+              size: 15,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              breathing ? 'Exit breathing' : 'Breathe · 4-7-8',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// v1.5.0 — "Mood Rescue" mini-card, shown only for Udaas,
+/// Ghussa and Pareshan. Frosted glass (same [GlassCard] as the
+/// feeling card above it), dismissible via the X or a horizontal
+/// swipe; once dismissed it never reappears for that mood in the
+/// same session (the shell owns the dismissed set).
+///
+/// Two one-tap actions:
+/// - "1-Min Breathing" — launches the breathing orb immediately
+///   (auto-exits after ~1 minute).
+/// - `Play <Tilawat>` — starts the mood-matched recitation via
+///   the coordinator's normal manual-play path, so ducking and
+///   the pill state stay correct.
+class _MoodRescueCard extends StatelessWidget {
+  const _MoodRescueCard({
+    required this.mood,
+    required this.tilawatTitle,
+    required this.theme,
+    required this.onBreathe,
+    required this.onPlayTilawat,
+    required this.onDismiss,
+  });
+
+  final Mood mood;
+  final String tilawatTitle;
+  final MoodTheme theme;
+  final VoidCallback onBreathe;
+  final VoidCallback onPlayTilawat;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dismissible(
+      key: ValueKey<String>('rescue-${mood.id}'),
+      direction: DismissDirection.horizontal,
+      onDismissed: (_) => onDismiss(),
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 20),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: const Icon(Icons.close, color: Colors.white54),
+      ),
+      secondaryBackground: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: const Icon(Icons.close, color: Colors.white54),
+      ),
+      child: GlassCard(
+        accent: theme.accent,
+        theme: theme,
+        padding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.spa_outlined,
+                    color: theme.textPrimary, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Mood Rescue',
+                    style: AppFonts.jakarta(
+                      color: theme.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: () {
+                    unawaited(HapticFeedback.lightImpact());
+                    onDismiss();
+                  },
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(Icons.close,
+                        color: theme.textSecondary, size: 18),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Feeling ${mood.labelRoman}? Take a minute — '
+              'breathe with the orb, or listen to $tilawatTitle.',
+              style: AppFonts.jakarta(
+                color: theme.textSecondary,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _RescueAction(
+                    label: '1-Min Breathing',
+                    icon: Icons.self_improvement_outlined,
+                    filled: true,
+                    accent: theme.accent,
+                    onTap: onBreathe,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _RescueAction(
+                    label: 'Play $tilawatTitle',
+                    icon: Icons.menu_book_outlined,
+                    filled: false,
+                    accent: theme.accent,
+                    onTap: onPlayTilawat,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One Rescue action button — filled accent for breathing,
+/// outlined glass for Tilawat.
+class _RescueAction extends StatelessWidget {
+  const _RescueAction({
+    required this.label,
+    required this.icon,
+    required this.filled,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool filled;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        unawaited(HapticFeedback.lightImpact());
+        onTap();
+      },
+      child: Container(
+        padding:
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+        decoration: BoxDecoration(
+          color: filled
+              ? accent
+              : Colors.white.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(12),
+          border: filled
+              ? null
+              : Border.all(
+                  color: Colors.white.withValues(alpha: 0.35),
+                  width: 1,
+                ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: Colors.white, size: 16),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Glossy liquid-glass share pill (v3 spec: borderRadius 40, share
 /// icon, "Share Mood & Weather Card", right chevron). Tapping it
 /// renders the mood card to PNG and opens the platform share sheet.
@@ -379,7 +710,11 @@ class _ShareButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: () {
+        // v1.5.0 — one light pulse per button press.
+        unawaited(HapticFeedback.lightImpact());
+        onTap();
+      },
       child: GlassCard(
         borderRadius: 40,
         accent: accent,
@@ -426,9 +761,10 @@ class _ShareButton extends StatelessWidget {
 /// (black 0.38) with off-white text (#F8F6FC) — every word and
 /// the author name stay 100% readable on every mood.
 ///
-/// Urdu couplets show the Urdu-script line first (RTL — the
-/// system font fallback renders the script, no font dependency),
-/// then the Roman Urdu line, then the short English meaning.
+/// Urdu couplets show the Urdu-script line first (RTL — Noto
+/// Nastaliq Urdu via google_fonts, v1.5.0; falls back to the
+/// system font offline), then the Roman Urdu line, then the
+/// short English meaning.
 class _QuoteCard extends StatelessWidget {
   const _QuoteCard({super.key, required this.quote, required this.theme});
 
@@ -468,10 +804,13 @@ class _QuoteCard extends StatelessWidget {
                   quote.urduText!,
                   textAlign: TextAlign.center,
                   textDirection: TextDirection.rtl,
-                  style: AppFonts.jakarta(
+                  // v1.5.0 — Noto Nastaliq Urdu (line height 1.8
+                  // for the tall sloping script); English quotes
+                  // below keep Playfair Display italic.
+                  style: AppFonts.notoNastaliqUrdu(
                     color: textColor,
                     fontSize: 17,
-                    height: 1.7,
+                    height: 1.8,
                   ),
                 ),
               if (quote.hasUrdu) const SizedBox(height: 8),
