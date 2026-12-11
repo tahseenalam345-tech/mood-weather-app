@@ -585,12 +585,13 @@ class WeatherApiService {
       case 1183:
       case 1186:
       case 1189:
+      case 1240:
+        return WeatherCondition.rain;
       case 1192:
       case 1195:
-      case 1240:
       case 1243:
       case 1246:
-        return WeatherCondition.rain;
+        return WeatherCondition.heavyRain;
       case 1168:
       case 1171:
         return WeatherCondition.drizzle;
