@@ -20,7 +20,9 @@ import 'tap_ripple_layer.dart';
 /// for Udaas, a photorealistic volcanic storm-valley painting
 /// for Ghussa (v4.13.1), a photorealistic twilight fog forest
 /// painting for Pareshan (v4.13.4), a photorealistic deep cosmic
-/// night painting for Thaka Hua (v4.13.5),
+/// night painting for Thaka Hua (v4.13.5), a photorealistic
+/// spring valley painting for Pur-Sukoon (v4.13.7, layered under
+/// the sakura branch + petals),
 /// and the 3D liquid orb PNG in the hero area (that PNG lives in
 /// [LiquidOrbHero], on top of this layer).
 ///
@@ -171,6 +173,10 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
         // planet_rings.png overlays are DELETED — the moon
         // and planet live inside the artwork now.
         'assets/images/bg_thaka.png',
+        // v4.13.7 — the generated spring valley artwork for
+        // Pur-Sukoon, layered UNDER the sakura branch +
+        // petals (those overlays are untouched).
+        'assets/images/bg_sukoon.png',
         'assets/overlays/sakura_branch.png',
         // v4.13.1 — no flames.png, no sprite_ember.png:
         // Ghussa's fire is the generated artwork and the

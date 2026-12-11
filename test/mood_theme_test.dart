@@ -64,10 +64,10 @@ void main() {
       expect(
         MoodTheme.byMood[Mood.purSukoon]!.meshColors,
         const <Color>[
-          Color(0xFFF8E1E7),
-          Color(0xFFE8C1CE),
-          Color(0xFFD4A3B5),
-          Color(0xFFEFD2DC),
+          Color(0xFFF9E6E9),
+          Color(0xFFEFC9D6),
+          Color(0xFFCDB6D8),
+          Color(0xFFDCE7D2),
         ],
       );
     });

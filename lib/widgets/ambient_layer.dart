@@ -692,15 +692,40 @@ class _AmbientLayerState extends State<AmbientLayer>
     ];
   }
 
-  // -- Pur-Sukoon: sakura branch + drifting petals. --
+  // -- Pur-Sukoon: photorealistic spring valley artwork (v4.13.7)
+  //    behind the sakura branch + drifting petals. --
   //
-  // PERFECT as it is. Do not touch.
+  // The flat solid pale-pink background layer is replaced by a
+  // generated photorealistic painting
+  // (`assets/images/bg_sukoon.png`, 9:16, no text, no orb, no
+  // branch inside the image): pearl-blush / rose-ivory sky,
+  // misted lavender-pink hills, a calm pond reflecting pink
+  // clouds and cherry trees, soft-focus spring meadow with
+  // scattered pink blossoms. It breathes gently (scale 1.02 →
+  // 1.06 over 16 s, infinite reverse).
+  //
+  // The top-right cherry blossom (sakura) branch and the
+  // drifting pink petals are PERFECT as they are and are NOT
+  // touched: same asset, same position, same size, same sway,
+  // same opacity — they now render on top of the artwork.
+  // If the PNG is missing the pastel mesh gradient underneath
+  // still shows — never a crash, never a black screen.
   List<Widget> _sukoonLayers(double t, double w, double h) {
     final double branchSize = (w * 0.88).clamp(300.0, 430.0);
     final double sway = 0.015 * math.sin(t * math.pi * 2 * 3);
     final List<Widget> layers = <Widget>[
-      // The realistic 3D sakura branch extending from the
+      // 1. The generated artwork, full-screen at the very
+      // bottom of the stack, breathing gently like a breeze.
+      _breathingBackground(
+        'assets/images/bg_sukoon.png',
+        'sukoon_artwork',
+        scaleBegin: 1.02,
+        scaleEnd: 1.06,
+        durationMs: 16000,
+      ),
+      // 2. The realistic 3D sakura branch extending from the
       // top-right corner, swaying gently in the breeze.
+      // UNTOUCHED since before v4.13.7.
       Positioned(
         top: -branchSize * 0.08,
         right: -branchSize * 0.12,

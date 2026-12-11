@@ -78,6 +78,15 @@ import '../models/mood.dart';
 /// The v4.3 tiled fog-bank marquee is DELETED. Labels are
 /// crisp off-white (#F4F1FA) on dark-violet frosted glass
 /// (black 0.40 + 1px white 0.22).
+///
+/// v4.13.7 — Pur-Sukoon keeps its PERFECT top-right sakura
+/// branch + drifting pink petals exactly as they are; only
+/// the flat solid pale-pink background layer behind them is
+/// replaced by a generated photorealistic spring valley
+/// painting (`assets/images/bg_sukoon.png`, no text, no orb,
+/// no branch inside the image) breathing gently (scale 1.02
+/// → 1.06 over 16 s). Text stays crisp dark charcoal/plum
+/// (#2D2638) on light frosted glass.
 class MoodTheme {
   /// Ink colours for text on the light pastel backgrounds — dark
   /// charcoal, as in the reference image. These are the light
@@ -509,20 +518,22 @@ class MoodTheme {
       navBorder: Color(0x38FFFFFF),
       isDarkScene: true,
     ),
-    // Pur-Sukoon — soft blush pink, pastel rose, creamy peach.
+    // Pur-Sukoon — soft blush pink, pastel rose, misted lavender,
+    // soft sage meadow (v4.13.7 — the fallback mesh now matches
+    // the generated bg_sukoon.png spring valley artwork).
     // Light scene: dark charcoal text on light frosted glass.
     Mood.purSukoon: MoodTheme(
       meshColors: <Color>[
-        Color(0xFFF8E1E7),
-        Color(0xFFE8C1CE),
-        Color(0xFFD4A3B5),
-        Color(0xFFEFD2DC),
+        Color(0xFFF9E6E9),
+        Color(0xFFEFC9D6),
+        Color(0xFFCDB6D8),
+        Color(0xFFDCE7D2),
       ],
-      gradientTop: Color(0xFFF8E1E7),
-      gradientMiddle: Color(0xFFE8C1CE),
-      gradientBottom: Color(0xFFD4A3B5),
-      blobOne: Color(0xFFE3A8BC),
-      blobTwo: Color(0xFFC49BB0),
+      gradientTop: Color(0xFFF9E6E9),
+      gradientMiddle: Color(0xFFEFC9D6),
+      gradientBottom: Color(0xFFDCE7D2),
+      blobOne: Color(0xFFE8B4C8),
+      blobTwo: Color(0xFFBFA8D6),
       orbBase: Color(0xFFC97B96),
       orbGlow: Color(0xFFE8B4C4),
       accent: Color(0xFFA85A70),
