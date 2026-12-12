@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 1.10.4+1
+version: 1.11.0+1
 
 environment:
   sdk: ^3.14.0
@@ -66,6 +66,11 @@ dependencies:
   # dashboard setup (Google Cloud + Supabase) before it can sign
   # anyone in — until then the button shows a friendly message.
   google_sign_in: ^7.2.0
+  # Native home-screen widget (v1.11.0): pushes mood / weather /
+  # quote to the Android AppWidgetProvider (obsidian card) and
+  # requests pinning it from Settings. Android is the target;
+  # calls are guarded so web/iOS never break.
+  home_widget: ^0.9.0
 
 dev_dependencies:
   flutter_test:

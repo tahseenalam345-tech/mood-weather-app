@@ -51,8 +51,7 @@ class AppLockService {
   static Future<bool> authenticate() async {
     try {
       return await _auth.authenticate(
-        localizedReason:
-            'Unlock Mood Weather to see your private mood journal.',
+        localizedReason: 'Unlock your private Mood Weather journal',
         // biometricOnly: false — no biometrics or nothing
         // enrolled falls back to the device PIN / pattern.
         biometricOnly: false,

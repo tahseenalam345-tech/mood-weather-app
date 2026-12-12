@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mood Weather home-screen widget (v1.11.0): dark-frosted
+     obsidian card — gradient mood orb, mood name, feeling +
+     live weather status line, active quote. RemoteViews-safe
+     views only (LinearLayout / TextView / ImageView). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="12dp">
+
+    <ImageView
+        android:id="@+id/widget_orb"
+        android:layout_width="62dp"
+        android:layout_height="62dp"
+        android:contentDescription="Mood orb"
+        android:src="@drawable/mood_orb_khush" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_mood_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Khush"
+            android:textColor="#F5F7FA"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_status_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Bright &amp; Joyful"
+            android:textColor="#B7C3F5"
+            android:textSize="12.5sp" />
+
+        <TextView
+            android:id="@+id/widget_quote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="Your mood becomes the weather."
+            android:textColor="#D8DCE8"
+            android:textSize="12.5sp"
+            android:textStyle="italic" />
+
+        <TextView
+            android:id="@+id/widget_quote_author"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="— Mood Weather"
+            android:textColor="#8B93AD"
+            android:textSize="11sp" />
+
+    </LinearLayout>
+
+</LinearLayout>
