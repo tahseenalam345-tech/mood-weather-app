@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -1588,8 +1587,11 @@ class _SettingsBackground extends StatelessWidget {
   }
 }
 
-/// Soft borderless frosted-glass card: white 0.06, blur 18,
-/// radius 22. No hard borders, no dividers.
+/// Soft frosted-glass card: translucent white gradient +
+/// 1px specular border, radius 22. Flat since v1.9.1 (was a
+/// sigma-18 BackdropFilter per section card over a static
+/// background — pure GPU cost while scrolling); the fill is
+/// boosted so the card reads exactly as before.
 class _FrostedCard extends StatelessWidget {
   const _FrostedCard({required this.child});
 
@@ -1597,16 +1599,24 @@ class _FrostedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          color: Colors.white.withValues(alpha: 0.06),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: child,
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.10),
+            Colors.white.withValues(alpha: 0.05),
+          ],
+        ),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.07),
+          width: 1,
         ),
       ),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      child: child,
     );
   }
 }

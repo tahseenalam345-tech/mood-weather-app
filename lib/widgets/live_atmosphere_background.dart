@@ -169,6 +169,8 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
           ((MediaQuery.sizeOf(context).width * 0.88).clamp(300.0, 430.0) *
                   MediaQuery.devicePixelRatioOf(context))
               .round();
+      final int branchDecodeHeight =
+          (branchDecodeWidth * 0.67).round();
       for (final String asset in <String>{
         // v4.13 — the generated photorealistic backgrounds
         // (Khush sunrise + Udaas storm valley artwork).
@@ -200,8 +202,16 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
             : asset.contains('sprite_petal')
                 ? 96
                 : bgDecodeWidth;
+        // v1.9.1: height bound matches the layer's decode
+        // exactly (bg artwork is 9:16), so precache still hits.
+        final int decodeHeight = asset.contains('sakura_branch')
+            ? branchDecodeHeight
+            : asset.contains('sprite_petal')
+                ? 87
+                : (bgDecodeWidth * 16 / 9).round();
         precacheImage(
-          ResizeImage(AssetImage(asset), width: decodeWidth),
+          ResizeImage(AssetImage(asset),
+              width: decodeWidth, height: decodeHeight),
           context,
         ).catchError((_) {});
       }
@@ -367,7 +377,10 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
               if (widget.mood == Mood.udaas)
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: AnimatedBuilder(
+                    // v1.9.1 perf: flash repaints in its own
+                    // layer, never the scene or foreground.
+                    child: RepaintBoundary(
+                      child: AnimatedBuilder(
                       animation: _flashAnimation,
                       builder: (context, child) {
                         final double a = (_flashAnimation.value * 0.55)
@@ -390,6 +403,7 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
                           ),
                         );
                       },
+                      ),
                     ),
                   ),
                 ),
@@ -397,8 +411,12 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
               // hit-tests first, so buttons, orbs and the quote
               // keep working exactly as before.
               Positioned.fill(
-                child: TapRippleLayer(
-                    mood: widget.mood, theme: widget.theme),
+                // v1.9.1 perf: ripples repaint isolated from
+                // the scene below and the UI above.
+                child: RepaintBoundary(
+                  child: TapRippleLayer(
+                      mood: widget.mood, theme: widget.theme),
+                ),
               ),
               child!,
             ],

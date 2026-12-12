@@ -206,6 +206,7 @@ class _RecommendationBanner extends StatelessWidget {
         final LibraryTrack tilawat =
             AudioLibrary.recommendedTilawatFor(mood);
         return GlassCard(
+          frosted: false,
           padding: const EdgeInsets.all(14),
           borderRadius: 18,
           child: ValueListenableBuilder<AudioPlaybackState>(

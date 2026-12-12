@@ -214,10 +214,19 @@ class AppTourOverlay extends StatelessWidget {
 /// Paints the dim layer with a rounded-rect spotlight cutout
 /// (even-odd fill) and an accent ring around the target.
 class _SpotlightPainter extends CustomPainter {
-  const _SpotlightPainter({required this.spot, required this.accent});
+  _SpotlightPainter({required this.spot, required this.accent});
 
   final Rect spot;
   final Color accent;
+
+  /// Pre-allocated (v1.9.1): the spotlight glides between steps,
+  /// repainting every frame — no Paint/Path allocation per frame.
+  final Paint _dimPaint = Paint()
+    ..color = Colors.black.withValues(alpha: 0.55);
+  final Paint _ringPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2;
+  final Path _dimPath = Path();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -225,18 +234,14 @@ class _SpotlightPainter extends CustomPainter {
       spot,
       const Radius.circular(20),
     );
-    final Path dim = Path()
+    final Path dim = _dimPath
+      ..reset()
       ..addRect(Offset.zero & size)
       ..addRRect(cutout)
       ..fillType = PathFillType.evenOdd;
-    canvas.drawPath(dim, Paint()..color = Colors.black.withValues(alpha: 0.55));
-    canvas.drawRRect(
-      cutout,
-      Paint()
-        ..color = accent.withValues(alpha: 0.9)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
+    canvas.drawPath(dim, _dimPaint);
+    _ringPaint.color = accent.withValues(alpha: 0.9);
+    canvas.drawRRect(cutout, _ringPaint);
   }
 
   @override

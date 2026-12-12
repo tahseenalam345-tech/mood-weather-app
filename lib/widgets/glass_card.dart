@@ -7,7 +7,8 @@ import '../theme/mood_theme.dart';
 /// Liquid-glass card from the v3 reference (the reusable container
 /// style for MOOD LOG, WEEKLY REPORT and the Share button).
 ///
-/// `ClipRRect(borderRadius 24)` + `BackdropFilter` blur (sigma 22) +
+/// `ClipRRect(borderRadius 24)` + `BackdropFilter` blur (sigma 10
+/// since v1.9.1 — visually the same frost, far cheaper on GPU) +
 /// a linear gradient fill + a 1.5px specular border whose gradient
 /// runs bright (top-left) → dim (bottom-right). The gradient border
 /// is built as an outer gradient container with a 1.5px inset inner
@@ -25,6 +26,13 @@ import '../theme/mood_theme.dart';
 /// border, so the card stays readable over live rain, fire, stars
 /// and fog. When no theme is passed the fill stays the v3 white
 /// frosted glass (used by the share card and by standalone tests).
+///
+/// v1.9.1 perf: [frosted] false renders the SAME card without a
+/// BackdropFilter — a translucent gradient fill (alpha boosted to
+/// keep text contrast identical without the blur) + the same
+/// specular gradient border. Used for small/repeated items
+/// (metric tiles, list entries, stat chips) so only the 2–3 main
+/// large cards per screen pay for a live backdrop blur.
 class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
@@ -33,6 +41,7 @@ class GlassCard extends StatelessWidget {
     this.borderRadius = 24,
     this.accent,
     this.theme,
+    this.frosted = true,
   });
 
   final Widget child;
@@ -46,6 +55,10 @@ class GlassCard extends StatelessWidget {
   /// and border for the background behind the card.
   final MoodTheme? theme;
 
+  /// True (default): real BackdropFilter frosted glass.
+  /// False: flat translucent glass, no backdrop blur (v1.9.1).
+  final bool frosted;
+
   @override
   Widget build(BuildContext context) {
     final Color? accent = this.accent;
@@ -54,14 +67,21 @@ class GlassCard extends StatelessWidget {
     // Fill gradient: theme's card fill fading to 35% of itself
     // (light: white 0.28 → 0.10, as in the v3 reference; dark:
     // black 0.25 → 0.09). Without a theme, the v3 white fill.
-    final List<Color> fillColors = theme == null
+    // Flat (non-frosted) cards boost the fill alpha and fade less,
+    // so text contrast over the live scene matches the blurred
+    // version without paying for the blur (v1.9.1).
+    final Color baseFill =
+        theme?.cardFill ?? Colors.white.withValues(alpha: 0.30);
+    final List<Color> fillColors = frosted
         ? <Color>[
-            Colors.white.withValues(alpha: 0.30),
-            Colors.white.withValues(alpha: 0.10),
+            baseFill,
+            baseFill.withValues(alpha: baseFill.a * 0.35),
           ]
         : <Color>[
-            theme.cardFill,
-            theme.cardFill.withValues(alpha: theme.cardFill.a * 0.35),
+            baseFill.withValues(
+                alpha: (baseFill.a + 0.14).clamp(0.0, 0.88)),
+            baseFill.withValues(
+                alpha: ((baseFill.a + 0.14) * 0.72).clamp(0.0, 0.88)),
           ];
 
     // Border gradient: theme's card border fading to 35% of itself
@@ -92,11 +112,7 @@ class GlassCard extends StatelessWidget {
       borderStops = const <double>[0.0, 0.5, 1.0];
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
+    final Widget card = Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(borderRadius),
             gradient: LinearGradient(
@@ -119,8 +135,18 @@ class GlassCard extends StatelessWidget {
             ),
             child: child,
           ),
-        ),
-      ),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      // v1.9.1 perf: sigma 10 (was 22) — the frost reads the
+      // same, the GPU blur cost drops sharply. Flat cards skip
+      // the BackdropFilter entirely.
+      child: frosted
+          ? BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: card,
+            )
+          : card,
     );
   }
 }

@@ -118,6 +118,12 @@ class ShareCardFrame extends StatelessWidget {
           Image.asset(
             shareCardBgAsset(mood),
             fit: BoxFit.cover,
+            // v1.9.1 perf: decode bounded to the export size
+            // (card 360x640/720 at pixelRatio 3) instead of the
+            // full artwork — export stays pixel-crisp.
+            cacheWidth: (width * 3).round(),
+            cacheHeight: (height * 3).round(),
+            filterQuality: FilterQuality.medium,
             errorBuilder: (context, _, _) => Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -164,6 +170,9 @@ class ShareCardFrame extends StatelessWidget {
                   width: 118,
                   height: 118,
                   fit: BoxFit.contain,
+                  cacheWidth: 354,
+                  cacheHeight: 354,
+                  filterQuality: FilterQuality.medium,
                   errorBuilder: (context, _, _) => _FallbackOrb(
                     mood: mood,
                     theme: theme,
@@ -392,11 +401,17 @@ class _CardHeader extends StatelessWidget {
             width: 36,
             height: 36,
             fit: BoxFit.cover,
+            cacheWidth: 108,
+            cacheHeight: 108,
+            filterQuality: FilterQuality.medium,
             errorBuilder: (context, _, _) => Image.asset(
               'assets/images/hero_liquid_orb.webp',
               width: 36,
               height: 36,
               fit: BoxFit.cover,
+              cacheWidth: 108,
+              cacheHeight: 108,
+              filterQuality: FilterQuality.medium,
               errorBuilder: (context, _, _) => Container(
                 width: 36,
                 height: 36,
@@ -465,6 +480,9 @@ class _WatermarkPill extends StatelessWidget {
               width: 16,
               height: 16,
               fit: BoxFit.cover,
+              cacheWidth: 48,
+              cacheHeight: 48,
+              filterQuality: FilterQuality.medium,
               errorBuilder: (context, _, _) => const SizedBox(
                 width: 16,
                 height: 16,

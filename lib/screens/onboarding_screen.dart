@@ -260,14 +260,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             child: child,
           );
         },
-        child: ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 42, sigmaY: 42),
+        // v1.9.1 perf: boundary so the sigma-42 blur
+        // rasterizes once; the float transform composites it.
+        child: RepaintBoundary(
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: 42, sigmaY: 42),
           child: Container(
             width: size,
             height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(colors: colors),
+            ),
             ),
           ),
         ),
@@ -515,7 +519,7 @@ class _GlassPanel extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(28),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
           width: double.infinity,
           color: Colors.white.withValues(alpha: 0.08),
@@ -633,6 +637,7 @@ class _LiquidOrbVisual extends StatelessWidget {
                 .round(),
             cacheHeight: (168 * MediaQuery.devicePixelRatioOf(context))
                 .round(),
+            filterQuality: FilterQuality.medium,
             errorBuilder:
                 (BuildContext context, Object error, StackTrace? stack) {
               return Container(
@@ -693,6 +698,7 @@ class _WorldsVisual extends StatelessWidget {
               (78 * MediaQuery.devicePixelRatioOf(context)).round(),
           cacheHeight:
               (78 * MediaQuery.devicePixelRatioOf(context)).round(),
+          filterQuality: FilterQuality.medium,
           errorBuilder:
               (BuildContext context, Object error, StackTrace? stack) {
             return Container(
@@ -1395,6 +1401,7 @@ class _CityStep extends StatelessWidget {
         if (results.isNotEmpty) ...[
           const SizedBox(height: 12),
           GlassCard(
+            frosted: false,
             padding: EdgeInsets.zero,
             child: Column(
               children: [
@@ -1425,6 +1432,7 @@ class _CityStep extends StatelessWidget {
         if (selectedCity != null) ...[
           const SizedBox(height: 12),
           GlassCard(
+            frosted: false,
             child: Row(
               children: [
                 const Icon(Icons.check_circle,

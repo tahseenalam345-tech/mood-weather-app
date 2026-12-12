@@ -96,7 +96,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(32),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                     child: Container(
                       width: 88,
                       height: 88,

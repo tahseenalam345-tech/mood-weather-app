@@ -7,6 +7,98 @@ import 'package:material_ui/material_ui.dart';
 import '../models/mood.dart';
 import '../theme/mood_theme.dart';
 
+/// v1.9.1 perf — cached soft-glow paints for every ambient
+/// painter. Before, each particle allocated a fresh Paint + a
+/// fresh radial-gradient shader on EVERY frame (rain 36, stars
+/// 36, fog 20, motes 14, smoke 18...). Now a unit radial
+/// gradient (center 0, radius 1) is cached per colour + alpha
+/// bucket (1/32 steps — visually identical) and each glow is
+/// drawn by translating/scaling the canvas, so paint() performs
+/// zero Paint/shader allocations.
+final Map<int, Paint> _glowPaintCache = <int, Paint>{};
+
+Paint _glowPaint(Color color, double alpha, {bool threeStop = false}) {
+  final int bucket = (alpha * 32).round().clamp(0, 32);
+  final int key =
+      (color.toARGB32() << 7) | (bucket << 1) | (threeStop ? 1 : 0);
+  return _glowPaintCache.putIfAbsent(key, () {
+    final double a = bucket / 32;
+    return Paint()
+      ..shader = ui.Gradient.radial(
+        Offset.zero,
+        1,
+        threeStop
+            ? <Color>[
+                color.withValues(alpha: a),
+                color.withValues(alpha: a * 0.35),
+                color.withValues(alpha: 0.0),
+              ]
+            : <Color>[
+                color.withValues(alpha: a),
+                color.withValues(alpha: 0.0),
+              ],
+        threeStop
+            ? const <double>[0.0, 0.55, 1.0]
+            : const <double>[0.0, 1.0],
+      )
+      ..blendMode = BlendMode.screen;
+  });
+}
+
+/// Draws one soft radial glow (BlendMode.screen) with a cached
+/// paint — no per-frame allocation (v1.9.1).
+void _drawGlow(
+  Canvas canvas,
+  Offset center,
+  double radius,
+  Color color,
+  double alpha, {
+  bool threeStop = false,
+}) {
+  if (radius <= 0 || alpha <= 0) return;
+  canvas.save();
+  canvas.translate(center.dx, center.dy);
+  canvas.scale(radius);
+  canvas.drawCircle(
+      Offset.zero, 1, _glowPaint(color, alpha, threeStop: threeStop));
+  canvas.restore();
+}
+
+/// v1.9.1 perf — ShaderMask whose fade shader is created once
+/// per bounds and cached, instead of a fresh createShader() on
+/// every repaint of the animated child underneath.
+class _CachedFadeMask extends StatefulWidget {
+  const _CachedFadeMask({required this.gradient, required this.child});
+
+  final LinearGradient gradient;
+  final Widget child;
+
+  @override
+  State<_CachedFadeMask> createState() => _CachedFadeMaskState();
+}
+
+class _CachedFadeMaskState extends State<_CachedFadeMask> {
+  Rect? _bounds;
+  Shader? _shader;
+
+  Shader _callback(Rect bounds) {
+    if (_bounds != bounds) {
+      _bounds = bounds;
+      _shader = widget.gradient.createShader(bounds);
+    }
+    return _shader!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      shaderCallback: _callback,
+      blendMode: BlendMode.dstIn,
+      child: widget.child,
+    );
+  }
+}
+
 /// Ambient mood layer (v4.4) — the living sky behind the glass.
 ///
 /// v4.2 replaced the flat 2D cartoon Lottie vectors with realistic
@@ -195,6 +287,7 @@ class _AmbientLayerState extends State<AmbientLayer>
     BoxFit fit = BoxFit.contain,
     double opacity = 1.0,
     int? cacheWidth,
+    int? cacheHeight,
   }) {
     if (asset == null) return const SizedBox.shrink();
     final Widget image = Image.asset(
@@ -203,8 +296,11 @@ class _AmbientLayerState extends State<AmbientLayer>
       height: height,
       fit: fit,
       // v1.8.0 perf: decode at display size, not full
-      // resolution — identical pixels on screen.
+      // resolution — identical pixels on screen. v1.9.1:
+      // explicit height bound + medium filter quality too.
       cacheWidth: cacheWidth,
+      cacheHeight: cacheHeight,
+      filterQuality: FilterQuality.medium,
       errorBuilder: (context, error, stackTrace) =>
           const SizedBox.shrink(),
     );
@@ -384,11 +480,17 @@ class _AmbientLayerState extends State<AmbientLayer>
             MediaQuery.devicePixelRatioOf(context) *
             1.1)
         .round();
+    // v1.9.1: explicit height bound at the artwork's exact
+    // 9:16 aspect, so the decode is identical to the v1.8.0
+    // width-only decode — bounded on both axes, no distortion.
+    final int decodeHeight = (decodeWidth * 16 / 9).round();
     final Widget image = RepaintBoundary(
       child: Image.asset(
         asset,
         fit: BoxFit.cover,
         cacheWidth: decodeWidth,
+        cacheHeight: decodeHeight,
+        filterQuality: FilterQuality.medium,
         errorBuilder: (context, error, stackTrace) =>
             const SizedBox.shrink(),
       ),
@@ -498,8 +600,8 @@ class _AmbientLayerState extends State<AmbientLayer>
       // lava streams at the bottom, dissolving as they rise
       // (vertical ShaderMask fade).
       Positioned.fill(
-        child: ShaderMask(
-          shaderCallback: (Rect bounds) => const LinearGradient(
+        child: _CachedFadeMask(
+          gradient: const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: <Color>[
@@ -507,8 +609,7 @@ class _AmbientLayerState extends State<AmbientLayer>
               Color(0xFFFFFFFF),
             ],
             stops: <double>[0.0, 0.55],
-          ).createShader(bounds),
-          blendMode: BlendMode.dstIn,
+          ),
           child: CustomPaint(
             painter: _SmokeWispPainter(v: v),
           ),
@@ -644,8 +745,8 @@ class _AmbientLayerState extends State<AmbientLayer>
       // screen edge. Soft radial-gradient mist blobs
       // (BlendMode.screen, opacity ~0.20).
       Positioned.fill(
-        child: ShaderMask(
-          shaderCallback: (Rect bounds) => const LinearGradient(
+        child: _CachedFadeMask(
+          gradient: const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: <Color>[
@@ -657,8 +758,7 @@ class _AmbientLayerState extends State<AmbientLayer>
               Color(0x00FFFFFF),
             ],
             stops: <double>[0.0, 0.05, 0.10, 0.90, 0.95, 1.0],
-          ).createShader(bounds),
-          blendMode: BlendMode.dstIn,
+          ),
           child: CustomPaint(
             painter: _FogDriftPainter(
               t: t,
@@ -671,8 +771,8 @@ class _AmbientLayerState extends State<AmbientLayer>
         ),
       ),
       Positioned.fill(
-        child: ShaderMask(
-          shaderCallback: (Rect bounds) => const LinearGradient(
+        child: _CachedFadeMask(
+          gradient: const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: <Color>[
@@ -684,8 +784,7 @@ class _AmbientLayerState extends State<AmbientLayer>
               Color(0x00FFFFFF),
             ],
             stops: <double>[0.0, 0.05, 0.10, 0.90, 0.95, 1.0],
-          ).createShader(bounds),
-          blendMode: BlendMode.dstIn,
+          ),
           child: CustomPaint(
             painter: _FogDriftPainter(
               t: t,
@@ -755,6 +854,10 @@ class _AmbientLayerState extends State<AmbientLayer>
             cacheWidth: (branchSize *
                     MediaQuery.devicePixelRatioOf(context))
                 .round(),
+            cacheHeight: (branchSize *
+                    0.67 *
+                    MediaQuery.devicePixelRatioOf(context))
+                .round(),
           ),
         ),
       ),
@@ -780,7 +883,7 @@ class _AmbientLayerState extends State<AmbientLayer>
               // v1.8.0 perf: every petal shares ONE small
               // decode (96 px) instead of the full sprite.
               child: _overlay(widget.theme.ambientSprite,
-                  cacheWidth: 96),
+                  cacheWidth: 96, cacheHeight: 87),
             ),
           ),
         ),
@@ -894,7 +997,8 @@ class _RainPainter extends CustomPainter {
 
   static List<_RainStreak> _buildStreaks() {
     final math.Random rand = math.Random(413);
-    return List<_RainStreak>.generate(36, (int i) {
+    // v1.9.1 perf: capped at 32 streaks (was 36).
+    return List<_RainStreak>.generate(32, (int i) {
       final bool near = i % 3 != 0;
       return _RainStreak(
         x: rand.nextDouble(),
@@ -911,6 +1015,17 @@ class _RainPainter extends CustomPainter {
     });
   }
 
+  /// Pre-allocated streak paints (v1.9.1): only two depth
+  /// variants exist, so paint() allocates nothing.
+  static final Paint _nearPaint = Paint()
+    ..color = const Color(0xFFDCE8FF).withValues(alpha: 0.22)
+    ..strokeWidth = 1.4
+    ..strokeCap = StrokeCap.round;
+  static final Paint _farPaint = Paint()
+    ..color = const Color(0xFFDCE8FF).withValues(alpha: 0.12)
+    ..strokeWidth = 1.0
+    ..strokeCap = StrokeCap.round;
+
   @override
   void paint(Canvas canvas, Size size) {
     // Gentle wind drift across one fall, in pixels.
@@ -919,14 +1034,10 @@ class _RainPainter extends CustomPainter {
       final double p = (t * s.speed + s.phase) % 1.0;
       final double y = p * (size.height + s.length) - s.length;
       final double x = s.x * size.width - p * slant;
-      final Paint paint = Paint()
-        ..color = const Color(0xFFDCE8FF).withValues(alpha: s.alpha)
-        ..strokeWidth = s.width
-        ..strokeCap = StrokeCap.round;
       canvas.drawLine(
         Offset(x, y),
         Offset(x - slant * 0.12, y + s.length),
-        paint,
+        s.width > 1.2 ? _nearPaint : _farPaint,
       );
     }
   }
@@ -1003,22 +1114,8 @@ class _LavaHeatPulsePainter extends CustomPainter {
   /// transparent at its edge.
   void _glow(
       Canvas canvas, Offset center, double radius, Color color, double alpha) {
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          center,
-          radius,
-          <Color>[
-            color.withValues(alpha: alpha),
-            color.withValues(alpha: alpha * 0.35),
-            color.withValues(alpha: 0.0),
-          ],
-          <double>[0.0, 0.55, 1.0],
-        )
-        ..blendMode = BlendMode.screen,
-    );
+    // v1.9.1: cached glow paint, zero per-frame allocation.
+    _drawGlow(canvas, center, radius, color, alpha, threeStop: true);
   }
 
   @override
@@ -1062,24 +1159,11 @@ class _SmokeWispPainter extends CustomPainter {
                 size.width * 0.03;
         final double cx = w.x * size.width + wobble;
         final double r = 18.0 + q * 52.0;
-        canvas.drawCircle(
-          Offset(cx, y),
-          r,
-          Paint()
-            ..shader = ui.Gradient.radial(
-              Offset(cx, y),
-              r,
-              <Color>[
-                // Warm lava-lit smoke, additive (screen) so
-                // it reads as glowing steam over the dark
-                // valley instead of flat grey dust.
-                const Color(0xFFE6D5C2).withValues(alpha: 0.28 * life),
-                const Color(0xFFE6D5C2).withValues(alpha: 0.0),
-              ],
-              <double>[0.0, 1.0],
-            )
-            ..blendMode = BlendMode.screen,
-        );
+        // Warm lava-lit smoke, additive (screen) so it reads
+        // as glowing steam over the dark valley instead of
+        // flat grey dust. Cached paint (v1.9.1).
+        _drawGlow(canvas, Offset(cx, y), r, const Color(0xFFE6D5C2),
+            0.28 * life);
       }
     }
   }
@@ -1188,21 +1272,8 @@ class _FogDriftPainter extends CustomPainter {
       final double dir = reverse ? 1.0 - q : q;
       final double cx = dir * span - 180.0;
       final double cy = b.y * size.height;
-      canvas.drawCircle(
-        Offset(cx, cy),
-        b.radius,
-        Paint()
-          ..shader = ui.Gradient.radial(
-            Offset(cx, cy),
-            b.radius,
-            <Color>[
-              const Color(0xFFD8CFF2).withValues(alpha: b.alpha),
-              const Color(0xFFD8CFF2).withValues(alpha: 0.0),
-            ],
-            <double>[0.0, 1.0],
-          )
-          ..blendMode = BlendMode.screen,
-      );
+      _drawGlow(canvas, Offset(cx, cy), b.radius,
+          const Color(0xFFD8CFF2), b.alpha);
     }
   }
 
@@ -1283,22 +1354,8 @@ class _MistMotePainter extends CustomPainter {
       final double cy = m.y * size.height + math.cos(a * 0.7) * m.sway;
       // Gentle twinkle: the mote breathes in and out as it drifts.
       final double twinkle = 0.6 + 0.4 * math.sin(a * 2.0);
-      canvas.drawCircle(
-        Offset(cx, cy),
-        m.radius,
-        Paint()
-          ..shader = ui.Gradient.radial(
-            Offset(cx, cy),
-            m.radius,
-            <Color>[
-              const Color(0xFFE8E0F7)
-                  .withValues(alpha: m.alpha * twinkle),
-              const Color(0xFFE8E0F7).withValues(alpha: 0.0),
-            ],
-            <double>[0.0, 1.0],
-          )
-          ..blendMode = BlendMode.screen,
-      );
+      _drawGlow(canvas, Offset(cx, cy), m.radius,
+          const Color(0xFFE8E0F7), m.alpha * twinkle);
     }
   }
 
@@ -1347,22 +1404,8 @@ class _PareshanLightPainter extends CustomPainter {
   /// at its edge.
   void _glow(
       Canvas canvas, Offset center, double radius, Color color, double alpha) {
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          center,
-          radius,
-          <Color>[
-            color.withValues(alpha: alpha),
-            color.withValues(alpha: alpha * 0.35),
-            color.withValues(alpha: 0.0),
-          ],
-          <double>[0.0, 0.55, 1.0],
-        )
-        ..blendMode = BlendMode.screen,
-    );
+    // v1.9.1: cached glow paint, zero per-frame allocation.
+    _drawGlow(canvas, center, radius, color, alpha, threeStop: true);
   }
 
   @override
@@ -1413,22 +1456,8 @@ class _ThakaMoonHaloPainter extends CustomPainter {
   /// at its edge.
   void _glow(
       Canvas canvas, Offset center, double radius, Color color, double alpha) {
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          center,
-          radius,
-          <Color>[
-            color.withValues(alpha: alpha),
-            color.withValues(alpha: alpha * 0.35),
-            color.withValues(alpha: 0.0),
-          ],
-          <double>[0.0, 0.55, 1.0],
-        )
-        ..blendMode = BlendMode.screen,
-    );
+    // v1.9.1: cached glow paint, zero per-frame allocation.
+    _drawGlow(canvas, center, radius, color, alpha, threeStop: true);
   }
 
   @override
@@ -1489,7 +1518,8 @@ class _ThakaStarlightPainter extends CustomPainter {
 
   static List<_ThakaSparkle> _buildSparkles() {
     final math.Random rand = math.Random(4135);
-    return List<_ThakaSparkle>.generate(36, (int i) {
+    // v1.9.1 perf: capped at 32 sparkles (was 36).
+    return List<_ThakaSparkle>.generate(32, (int i) {
       return _ThakaSparkle(
         x: rand.nextDouble(),
         // Upper two-thirds of the sky, where the stars are.
@@ -1510,22 +1540,8 @@ class _ThakaStarlightPainter extends CustomPainter {
       final double a = (t * s.speed + s.phase) * math.pi * 2;
       final double twinkle = 0.55 + 0.45 * math.sin(a);
       final Offset c = Offset(s.x * size.width, s.y * size.height);
-      canvas.drawCircle(
-        c,
-        s.radius,
-        Paint()
-          ..shader = ui.Gradient.radial(
-            c,
-            s.radius,
-            <Color>[
-              const Color(0xFFE8ECFF)
-                  .withValues(alpha: s.alpha * twinkle),
-              const Color(0xFFE8ECFF).withValues(alpha: 0.0),
-            ],
-            <double>[0.0, 1.0],
-          )
-          ..blendMode = BlendMode.screen,
-      );
+      _drawGlow(canvas, c, s.radius, const Color(0xFFE8ECFF),
+          s.alpha * twinkle);
     }
 
     // 2. Shooting star — one per ~6 s window. The window
@@ -1553,40 +1569,48 @@ class _ThakaStarlightPainter extends CustomPainter {
     final double tailLen = size.width * 0.16;
     final double tailX = headX + tailLen * 0.82;
     final double tailY = headY - tailLen * 0.55;
-    final Paint streakPaint = Paint()
-      ..shader = ui.Gradient.linear(
-        Offset(tailX, tailY),
-        Offset(headX, headY),
-        <Color>[
-          const Color(0xFFDCE8FF).withValues(alpha: 0.0),
-          const Color(0xFFDCE8FF)
-              .withValues(alpha: 0.55 * envelope),
-          const Color(0xFFFFFFFF).withValues(alpha: 0.85 * envelope),
-        ],
-        <double>[0.0, 0.75, 1.0],
-      )
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..blendMode = BlendMode.screen;
-    canvas.drawLine(Offset(tailX, tailY), Offset(headX, headY), streakPaint);
+    // v1.9.1: streak paint cached per length + envelope bucket
+    // (gradient in local space, canvas translated/rotated to
+    // the streak) — no per-frame Paint/shader allocation.
+    final double dx = headX - tailX;
+    final double dy = headY - tailY;
+    final double len = math.sqrt(dx * dx + dy * dy);
+    canvas.save();
+    canvas.translate(tailX, tailY);
+    canvas.rotate(math.atan2(dy, dx));
+    canvas.drawLine(
+        Offset.zero, Offset(len, 0), _streakPaint(len, envelope));
+    canvas.restore();
     // Glowing head — a soft radial glow, not a hard dot.
-    final Offset head = Offset(headX, headY);
-    canvas.drawCircle(
-      head,
-      3.0,
-      Paint()
-        ..shader = ui.Gradient.radial(
-          head,
-          3.0,
+    _drawGlow(canvas, Offset(headX, headY), 3.0,
+        const Color(0xFFFFFFFF), 0.9 * envelope);
+  }
+
+  /// Cached streak paints keyed by streak length + envelope
+  /// bucket (v1.9.1) — the gradient lives in local space
+  /// (0,0) → (len,0); paint() translates/rotates into it.
+  static final Map<int, Paint> _streakCache = <int, Paint>{};
+
+  static Paint _streakPaint(double len, double envelope) {
+    final int bucket = (envelope * 16).round().clamp(0, 16);
+    final int key = len.round() * 32 + bucket;
+    return _streakCache.putIfAbsent(key, () {
+      final double e = bucket / 16;
+      return Paint()
+        ..shader = ui.Gradient.linear(
+          Offset.zero,
+          Offset(len.roundToDouble(), 0),
           <Color>[
-            const Color(0xFFFFFFFF)
-                .withValues(alpha: 0.9 * envelope),
-            const Color(0xFFFFFFFF).withValues(alpha: 0.0),
+            const Color(0xFFDCE8FF).withValues(alpha: 0.0),
+            const Color(0xFFDCE8FF).withValues(alpha: 0.55 * e),
+            const Color(0xFFFFFFFF).withValues(alpha: 0.85 * e),
           ],
-          <double>[0.0, 1.0],
+          const <double>[0.0, 0.75, 1.0],
         )
-        ..blendMode = BlendMode.screen,
-    );
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round
+        ..blendMode = BlendMode.screen;
+    });
   }
 
   @override

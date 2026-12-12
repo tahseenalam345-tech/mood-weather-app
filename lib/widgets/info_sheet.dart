@@ -101,7 +101,7 @@ Future<void> showInfoSheet({
               top: Radius.circular(28),
             ),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: const BorderRadius.vertical(

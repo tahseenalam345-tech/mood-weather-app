@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../services/user_profile_service.dart';
@@ -10,7 +8,7 @@ import 'weather_condition_icon.dart';
 
 /// Live-weather chip (v3 — frosted glass pill).
 ///
-/// The pill from the reference image: `BackdropFilter` blur
+/// The pill from the reference image: translucent glass
 /// (sigma 15), a frosted fill, a 1.2px white gradient border, and
 /// the condition icon + temperature/city. Shows a small LIVE badge
 /// only when the data really came from the Open-Meteo API
@@ -181,8 +179,10 @@ class WeatherLoadingChip extends StatelessWidget {
   }
 }
 
-/// The frosted glass pill shared by the three chip states: blur
-/// (sigma 15), a frosted fill, 1.2px white gradient border. The
+/// The frosted glass pill shared by the three chip states: a
+/// translucent fill (flat since v1.9.1 — no BackdropFilter on
+/// this small pill; fill alpha boosted so it reads the same),
+/// 1.2px white gradient border. The
 /// fill follows the mood theme — white 0.28 on light scenes,
 /// black 0.25 on dark scenes (v4). v4.4: the pill has its own
 /// glass ([MoodTheme.chipFill] / [MoodTheme.chipBorder]) — on
@@ -200,9 +200,13 @@ class _FrostedPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final MoodTheme? theme = this.theme;
-    final Color fill = theme == null
+    final Color baseFill = theme == null
         ? Colors.white.withValues(alpha: 0.25)
         : theme.chipFill;
+    // v1.9.1: no backdrop blur on this small pill — boost the
+    // fill alpha so contrast over the live scene is unchanged.
+    final Color fill =
+        baseFill.withValues(alpha: (baseFill.a + 0.16).clamp(0.0, 0.88));
     final Color borderTop = theme == null
         ? Colors.white.withValues(alpha: 0.75)
         : theme.chipBorder;
@@ -211,9 +215,7 @@ class _FrostedPill extends StatelessWidget {
         : theme.chipBorder.withValues(alpha: theme.chipBorder.a * 0.35);
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-        child: Container(
+      child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             gradient: LinearGradient(
@@ -232,7 +234,6 @@ class _FrostedPill extends StatelessWidget {
             ),
             child: child,
           ),
-        ),
       ),
     );
   }

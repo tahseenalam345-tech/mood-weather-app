@@ -105,6 +105,7 @@ class MoodOrb extends StatelessWidget {
                     (70 * MediaQuery.devicePixelRatioOf(context)).round(),
                 cacheHeight:
                     (70 * MediaQuery.devicePixelRatioOf(context)).round(),
+                filterQuality: FilterQuality.medium,
                   errorBuilder: (context, error, stackTrace) =>
                       _FallbackOrb(mood: mood, orbTheme: orbTheme),
                 ),

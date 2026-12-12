@@ -331,7 +331,12 @@ class HomeScreen extends StatelessWidget {
               // childAspectRatio 0.92 (was 0.82) with 70 px orbs,
               // so both rows + labels fit above the bottom nav.
               _fade(
-                GridView.builder(
+                // v1.9.1 perf: the orb grid (float animations +
+                // labels) repaints isolated from the rest of
+                // the foreground; each orb already has its own
+                // boundary inside MoodOrb.
+                RepaintBoundary(
+                  child: GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       gridDelegate:
@@ -364,6 +369,7 @@ class HomeScreen extends StatelessWidget {
                     .animate()
                     .fadeIn(delay: 200.ms)
                     .slideY(begin: 0.05, end: 0, duration: 500.ms),
+                ),
               ),
               const SizedBox(height: 20),
               // Feeling card + 7-day forecast strip (mockup).
@@ -621,6 +627,7 @@ class _MoodRescueCard extends StatelessWidget {
         child: const Icon(Icons.close, color: Colors.white54),
       ),
       child: GlassCard(
+        frosted: false,
         accent: theme.accent,
         theme: theme,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -836,7 +843,8 @@ class _ShareButton extends StatelessWidget {
 /// Frosted-glass quote card (v1.3.0; fixed-place one-language
 /// layout v1.8.0).
 ///
-/// `ClipRRect` borderRadius 18 + `BackdropFilter` blur (sigma 16).
+/// `ClipRRect` borderRadius 18 + `BackdropFilter` blur (sigma 10
+/// since v1.9.1, was 16).
 /// Bright scenes (Khush, Pur-Sukoon) get warm white glass
 /// (white 0.45) with dark charcoal text (#1E1926); dark scenes
 /// (Udaas, Ghussa, Thaka Hua, Pareshan) get dark glass
@@ -889,7 +897,7 @@ class _QuoteCard extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
           height: fixedHeight,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),

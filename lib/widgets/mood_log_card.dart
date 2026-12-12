@@ -50,6 +50,7 @@ class MoodLogCard extends StatelessWidget {
     final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
 
     return GlassCard(
+      frosted: false,
       accent: accent,
       theme: theme,
       child: Column(

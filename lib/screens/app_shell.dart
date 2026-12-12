@@ -1287,6 +1287,7 @@ class _AppShellState extends State<AppShell>
                 duration: const Duration(milliseconds: 400),
                 child: Center(
                   child: GlassCard(
+                    frosted: false,
                     accent: theme.accent,
                     theme: theme,
                     borderRadius: 999,
@@ -1390,6 +1391,7 @@ class _AmbientMuteButton extends StatelessWidget {
 /// gesture area at the bottom of the screen.
 ///
 /// v4.3: the bar is SOLID frosted glass — a BackdropFilter blur
+/// (sigma 10 since v1.9.1, was 20)
 /// plus the theme's 0.60-opaque nav fill — so the Ghussa flames
 /// and rising embers read as a warm glow *behind* the bar, never
 /// a wash over the icons and labels.
@@ -1421,7 +1423,7 @@ class _BottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRect(
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
           decoration: BoxDecoration(
             color: theme.navFill,

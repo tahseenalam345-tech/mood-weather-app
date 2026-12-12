@@ -32,6 +32,7 @@ class PlaceholderCard extends StatelessWidget {
     final Color ink = theme?.textPrimary ?? MoodTheme.ink;
     final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
     return GlassCard(
+      frosted: false,
       theme: theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

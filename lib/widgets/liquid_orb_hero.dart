@@ -396,11 +396,13 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
     // v1.8.0 perf: decode the shader texture at display
     // height instead of full resolution — the shader samples
     // it at exactly this size, so pixels are identical.
+    final int decodeSize = (widget.targetHeight *
+            MediaQuery.devicePixelRatioOf(context))
+        .round();
     final ImageStream stream = ResizeImage(
       AssetImage(assetPath),
-      height: (widget.targetHeight *
-              MediaQuery.devicePixelRatioOf(context))
-          .round(),
+      width: decodeSize,
+      height: decodeSize,
     ).resolve(createLocalImageConfiguration(context));
     _imageStream = stream;
     _imageListener = ImageStreamListener(
@@ -478,20 +480,23 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
 
     // Fallback when shader hasn't compiled, failed on an older GPU, or
     // the PNG asset is missing.
+    final int decodeSize = (widget.targetHeight *
+            MediaQuery.devicePixelRatioOf(context))
+        .round();
     return Image.asset(
       widget.mood.heroAsset,
       height: widget.targetHeight,
       fit: BoxFit.contain,
-      cacheHeight: (widget.targetHeight *
-              MediaQuery.devicePixelRatioOf(context))
-          .round(),
+      cacheWidth: decodeSize,
+      cacheHeight: decodeSize,
+      filterQuality: FilterQuality.medium,
       errorBuilder: (context, error, stackTrace) => Image.asset(
         'assets/images/hero_liquid_orb.webp',
         height: widget.targetHeight,
         fit: BoxFit.contain,
-        cacheHeight: (widget.targetHeight *
-                MediaQuery.devicePixelRatioOf(context))
-            .round(),
+        cacheWidth: decodeSize,
+        cacheHeight: decodeSize,
+        filterQuality: FilterQuality.medium,
         errorBuilder: (context, error, stackTrace) =>
             _FallbackOrb(theme: widget.theme, size: widget.targetHeight * 0.83),
       ),
@@ -512,6 +517,9 @@ class _LiquidOrbShaderPainter extends CustomPainter {
   final ValueNotifier<double> timeSeconds;
   final double speed;
 
+  /// Pre-allocated (v1.9.1): no Paint() allocation per frame.
+  final Paint _paint = Paint();
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
@@ -522,8 +530,8 @@ class _LiquidOrbShaderPainter extends CustomPainter {
       ..setFloat(3, speed)
       ..setImageSampler(0, image);
 
-    final Paint paint = Paint()..shader = shader;
-    canvas.drawRect(Offset.zero & size, paint);
+    _paint.shader = shader;
+    canvas.drawRect(Offset.zero & size, _paint);
   }
 
   @override

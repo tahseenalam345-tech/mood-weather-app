@@ -732,6 +732,7 @@ class _LogScreenState extends State<LogScreen> {
                 const SizedBox(height: 18),
                 if (all.isEmpty)
                   GlassCard(
+                    frosted: false,
                     accent: widget.accent,
                     theme: widget.theme,
                     child: Column(
@@ -763,6 +764,7 @@ class _LogScreenState extends State<LogScreen> {
                   )
                 else if (entries.isEmpty)
                   GlassCard(
+                    frosted: false,
                     accent: widget.accent,
                     theme: widget.theme,
                     child: Center(
@@ -1372,6 +1374,7 @@ class _MiniOrb extends StatelessWidget {
             (size * MediaQuery.devicePixelRatioOf(context)).round(),
         cacheHeight:
             (size * MediaQuery.devicePixelRatioOf(context)).round(),
+        filterQuality: FilterQuality.medium,
         errorBuilder: (context, error, stackTrace) => Container(
           width: size,
           height: size,
@@ -1477,6 +1480,7 @@ class _EntryCard extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: GlassCard(
+          frosted: false,
           accent: accent,
           theme: theme,
           child: Column(

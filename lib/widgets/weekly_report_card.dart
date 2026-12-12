@@ -52,6 +52,7 @@ class WeeklyReportCard extends StatelessWidget {
     final Color inkFaint = theme?.textFaint ?? MoodTheme.inkFaint;
     final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
     return GlassCard(
+      frosted: false,
       accent: accent,
       theme: theme,
       child: Column(

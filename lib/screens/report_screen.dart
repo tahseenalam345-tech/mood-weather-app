@@ -956,6 +956,7 @@ class _ReportScreenState extends State<ReportScreen>
   Widget _statChip(String value, String label, Color ink, Color inkSoft) {
     return Expanded(
       child: GlassCard(
+        frosted: false,
         accent: widget.accent,
         theme: widget.theme,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
@@ -1287,6 +1288,7 @@ class _ReportScreenState extends State<ReportScreen>
         .fold(0, math.max);
 
     return GlassCard(
+      frosted: false,
       accent: widget.accent,
       theme: widget.theme,
       child: Column(
@@ -1428,6 +1430,7 @@ class _ReportScreenState extends State<ReportScreen>
           ..sort((a, b) => b.value.compareTo(a.value));
 
     return GlassCard(
+      frosted: false,
       accent: widget.accent,
       theme: widget.theme,
       child: Column(
@@ -1547,6 +1550,7 @@ class _ReportScreenState extends State<ReportScreen>
         .fold(0, math.max);
 
     return GlassCard(
+      frosted: false,
       accent: widget.accent,
       theme: widget.theme,
       child: Column(
@@ -1636,6 +1640,7 @@ class _ReportScreenState extends State<ReportScreen>
 
   Widget _shareCard(_ReportData data, Color ink, Color inkSoft) {
     return GlassCard(
+      frosted: false,
       accent: widget.accent,
       theme: widget.theme,
       child: Column(
@@ -1854,6 +1859,11 @@ class _DonutPainter extends CustomPainter {
   final double progress;
   final Mood? selected;
 
+  /// Pre-allocated (v1.9.1): no Paint() per arc per frame.
+  final Paint _paint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.butt;
+
   @override
   void paint(Canvas canvas, Size size) {
     final Offset center = Offset(size.width / 2, size.height / 2);
@@ -1861,18 +1871,16 @@ class _DonutPainter extends CustomPainter {
     for (final _DonutArc arc in arcs) {
       final bool isSelected = selected == arc.mood;
       final bool dimmed = selected != null && !isSelected;
-      final Paint paint = Paint()
+      _paint
         ..color = MoodTheme.byMood[arc.mood]!.accent
             .withValues(alpha: dimmed ? 0.35 : 1.0)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = isSelected ? 34 : 26
-        ..strokeCap = StrokeCap.butt;
+        ..strokeWidth = isSelected ? 34 : 26;
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         arc.start,
         arc.sweep * progress.clamp(0.0, 1.0),
         false,
-        paint,
+        _paint,
       );
     }
   }
@@ -1901,6 +1909,40 @@ class _TrendLinePainter extends CustomPainter {
   final Color lineColor;
   final Color labelColor;
 
+  /// Pre-allocated paints + cached area gradient / grid labels
+  /// (v1.9.1): the draw-in animation repaints every frame, so
+  /// paint() must not allocate Paints, shaders or TextPainters.
+  final Paint _gridPaint = Paint()..strokeWidth = 1;
+  final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _linePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final Paint _dotPaint = Paint();
+  final Paint _dotRingPaint = Paint()
+    ..color = Colors.white
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5;
+  final Path _linePath = Path();
+  final Path _fillPath = Path();
+  Rect? _gradientRect;
+  Color? _gradientColor;
+  final Map<String, TextPainter> _labelCache = <String, TextPainter>{};
+
+  TextPainter _label(String text) {
+    return _labelCache.putIfAbsent(
+      '$text-${labelColor.toARGB32()}',
+      () => TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(color: labelColor, fontSize: 10),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(),
+    );
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (points.isEmpty) return;
@@ -1914,24 +1956,15 @@ class _TrendLinePainter extends CustomPainter {
         topPad + (1 - (value - 1) / 9) * plotHeight;
 
     // Gridlines at 1 / 5 / 10 with tiny labels.
-    final Paint gridPaint = Paint()
-      ..color = labelColor.withValues(alpha: 0.35)
-      ..strokeWidth = 1;
+    _gridPaint.color = labelColor.withValues(alpha: 0.35);
     for (final double level in <double>[1, 5, 10]) {
       final double y = yFor(level);
       canvas.drawLine(
         Offset(sidePad, y),
         Offset(size.width - sidePad, y),
-        gridPaint,
+        _gridPaint,
       );
-      final TextPainter tp = TextPainter(
-        text: TextSpan(
-          text: level.toInt().toString(),
-          style: TextStyle(color: labelColor, fontSize: 10),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(0, y - 5));
+      _label(level.toInt().toString()).paint(canvas, Offset(0, y - 5));
     }
 
     Offset pointAt(int i) {
@@ -1942,7 +1975,7 @@ class _TrendLinePainter extends CustomPainter {
     }
 
     // Smooth path through the points (Catmull-Rom → cubic).
-    final Path linePath = Path();
+    final Path linePath = _linePath..reset();
     linePath.moveTo(pointAt(0).dx, pointAt(0).dy);
     for (int i = 0; i < points.length - 1; i++) {
       final Offset p0 = pointAt(i == 0 ? 0 : i - 1);
@@ -1964,40 +1997,36 @@ class _TrendLinePainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, revealWidth, size.height));
 
-    // Soft area fill under the line.
-    final Path fillPath = Path.from(linePath)
+    // Soft area fill under the line. The gradient shader is
+    // cached and rebuilt only when size/colour change (v1.9.1).
+    final Path fillPath = _fillPath
+      ..reset()
+      ..addPath(linePath, Offset.zero)
       ..lineTo(pointAt(points.length - 1).dx, size.height - bottomPad)
       ..lineTo(pointAt(0).dx, size.height - bottomPad)
       ..close();
-    canvas.drawPath(
-      fillPath,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            lineColor.withValues(alpha: 0.25),
-            lineColor.withValues(alpha: 0.02),
-          ],
-        ).createShader(
-            Rect.fromLTWH(0, topPad, size.width, plotHeight))
-        ..style = PaintingStyle.fill,
-    );
-    canvas.drawPath(
-      linePath,
-      Paint()
-        ..color = lineColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
+    final Rect gradientRect =
+        Rect.fromLTWH(0, topPad, size.width, plotHeight);
+    if (_gradientRect != gradientRect || _gradientColor != lineColor) {
+      _gradientRect = gradientRect;
+      _gradientColor = lineColor;
+      _fillPaint.shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          lineColor.withValues(alpha: 0.25),
+          lineColor.withValues(alpha: 0.02),
+        ],
+      ).createShader(gradientRect);
+    }
+    canvas.drawPath(fillPath, _fillPaint);
+    _linePaint.color = lineColor;
+    canvas.drawPath(linePath, _linePaint);
+    _dotPaint.color = lineColor;
     for (int i = 0; i < points.length; i++) {
       final Offset p = pointAt(i);
-      canvas.drawCircle(p, 4.5, Paint()..color = lineColor);
-      canvas.drawCircle(
-          p, 4.5, Paint()..color = Colors.white..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5);
+      canvas.drawCircle(p, 4.5, _dotPaint);
+      canvas.drawCircle(p, 4.5, _dotRingPaint);
     }
     canvas.restore();
   }

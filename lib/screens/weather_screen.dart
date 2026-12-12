@@ -394,6 +394,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     final Color ink = theme.textPrimary;
     final Color inkFaint = theme.textFaint;
     return GlassCard(
+      frosted: false,
       theme: theme,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       borderRadius: 20,
@@ -426,6 +427,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     final Color inkSoft = theme.textSecondary;
     if (_searching) {
       return GlassCard(
+        frosted: false,
         theme: theme,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -444,6 +446,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     }
     if (_searchError != null) {
       return GlassCard(
+        frosted: false,
         theme: theme,
         child: Text(
           _searchError!,
@@ -454,6 +457,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     }
     if (_suggestions.isEmpty) {
       return GlassCard(
+        frosted: false,
         theme: theme,
         child: Text(
           'No city found for "$_query".',
@@ -463,6 +467,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
       );
     }
     return GlassCard(
+      frosted: false,
       theme: theme,
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
       child: ConstrainedBox(
@@ -933,6 +938,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     if ((weekMax - weekMin).abs() < 1) weekMax = weekMin + 1;
 
     return GlassCard(
+      frosted: false,
       theme: theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1161,6 +1167,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     final Color ink = theme.textPrimary;
     final Color inkSoft = theme.textSecondary;
     return GlassCard(
+      frosted: false,
       theme: theme,
       // v4.14.1: 12 (was 14) — frees 4px of vertical room so the UV
       // level bar and sun-arc times fit inside the tile.
@@ -1233,6 +1240,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
   Widget _loadingCard(MoodTheme theme) {
     final Color ink = theme.textSecondary;
     return GlassCard(
+      frosted: false,
       theme: theme,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 28),
@@ -1262,6 +1270,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     final Color ink = theme.textPrimary;
     final Color inkSoft = theme.textSecondary;
     return GlassCard(
+      frosted: false,
       theme: theme,
       child: Column(
         children: [
@@ -1626,31 +1635,33 @@ class _SunArcPainter extends CustomPainter {
   final double? progress;
   final Color color;
 
+  /// Pre-allocated (v1.9.1): no Paint() allocation in paint().
+  final Paint _trackPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2
+    ..strokeCap = StrokeCap.round;
+  final Paint _glowPaint = Paint()
+    ..color = const Color(0xFFFFC46B).withValues(alpha: 0.35);
+  final Paint _dotPaint = Paint()..color = const Color(0xFFFFC46B);
+
   @override
   void paint(Canvas canvas, Size size) {
     final double r = math.min(size.width / 2 - 6, size.height - 6);
     final Offset center = Offset(size.width / 2, size.height - 2);
-    final Paint track = Paint()
-      ..color = color.withValues(alpha: 0.3)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
+    _trackPaint.color = color.withValues(alpha: 0.3);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: r),
       math.pi,
       math.pi,
       false,
-      track,
+      _trackPaint,
     );
     if (progress != null) {
       final double theta = math.pi * (1 - progress!);
       final Offset pos = center +
           Offset(math.cos(theta) * r, -math.sin(theta) * r);
-      final Paint glow = Paint()
-        ..color = const Color(0xFFFFC46B).withValues(alpha: 0.35);
-      canvas.drawCircle(pos, 9, glow);
-      final Paint dot = Paint()..color = const Color(0xFFFFC46B);
-      canvas.drawCircle(pos, 4.5, dot);
+      canvas.drawCircle(pos, 9, _glowPaint);
+      canvas.drawCircle(pos, 4.5, _dotPaint);
     }
   }
 

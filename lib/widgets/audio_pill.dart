@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -99,15 +98,18 @@ class _AudioPillState extends State<AudioPill>
   @override
   Widget build(BuildContext context) {
     final Color textColor = widget.theme.headerTextColor;
+    // v1.9.1 perf: flat translucent pill (no BackdropFilter on
+    // this small always-visible bar); fill alpha boosted so it
+    // reads exactly as frosted over the live scene.
+    final Color pillFill = widget.theme.cardFill.withValues(
+        alpha: (widget.theme.cardFill.a + 0.16).clamp(0.0, 0.88));
     return ClipRRect(
       borderRadius: BorderRadius.circular(21),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
+      child: Container(
           height: 42,
           padding: const EdgeInsets.only(left: 12, right: 6),
           decoration: BoxDecoration(
-            color: widget.theme.cardFill,
+            color: pillFill,
             borderRadius: BorderRadius.circular(21),
             border: Border.all(color: widget.theme.cardBorder, width: 1),
           ),
@@ -220,7 +222,6 @@ class _AudioPillState extends State<AudioPill>
               );
             },
           ),
-        ),
       ),
     );
   }

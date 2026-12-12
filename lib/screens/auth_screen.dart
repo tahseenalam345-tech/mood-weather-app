@@ -500,6 +500,7 @@ class _AuthScreenState extends State<AuthScreen>
                 (88 * MediaQuery.devicePixelRatioOf(context)).round(),
             cacheHeight:
                 (88 * MediaQuery.devicePixelRatioOf(context)).round(),
+            filterQuality: FilterQuality.medium,
             errorBuilder:
                 (BuildContext context, Object error, StackTrace? stack) {
               return Container(
@@ -542,14 +543,18 @@ class _AuthScreenState extends State<AuthScreen>
             child: child,
           );
         },
-        child: ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 42, sigmaY: 42),
+        // v1.9.1 perf: boundary so the sigma-42 blur
+        // rasterizes once; the float transform composites it.
+        child: RepaintBoundary(
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: 42, sigmaY: 42),
           child: Container(
             width: size,
             height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(colors: colors),
+            ),
             ),
           ),
         ),
@@ -558,7 +563,8 @@ class _AuthScreenState extends State<AuthScreen>
   }
 
   /// Frosted 3D liquid-glass card (v4.8): 28px radius, backdrop
-  /// blur 25, translucent dark-metallic fill, crisp 1.5px specular
+  /// blur 10 (v1.9.1, was 25), translucent dark-metallic fill,
+  /// crisp 1.5px specular
   /// metallic border (bright top-left → faint bottom-right).
   Widget _glassCard({required Widget child}) {
     return Container(
@@ -584,7 +590,7 @@ class _AuthScreenState extends State<AuthScreen>
       child: ClipRRect(
         borderRadius: BorderRadius.circular(26.5),
         child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 25, sigmaY: 25),
+          filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Container(
             color: Colors.white.withValues(alpha: 0.10),
             padding: const EdgeInsets.fromLTRB(22, 26, 22, 24),
