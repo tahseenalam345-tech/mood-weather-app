@@ -563,6 +563,9 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                                 ),
                                 child: Text(
                                   'Keep $_cityLabel',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.end,
                                   style: AppFonts.jakarta(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
@@ -592,6 +595,9 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                       ),
                       child: Text(
                         'Done',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
                         style: AppFonts.jakarta(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
@@ -704,47 +710,63 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
     required VoidCallback? onSecondary,
   }) {
     final MoodTheme theme = widget.theme;
-    return Row(
-      children: [
-        Expanded(
-          child: FilledButton(
-            onPressed: onPrimary,
-            style: FilledButton.styleFrom(
-              // v1.12.1 — filledAccent: white label ≥4.8:1.
-              backgroundColor: theme.filledAccent,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: const Color(0xFF3A3F5C),
-              disabledForegroundColor: Colors.white70,
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            child: Text(
-              primaryLabel,
-              style: AppFonts.jakarta(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
+    final Widget primary = FilledButton(
+      onPressed: onPrimary,
+      style: FilledButton.styleFrom(
+        // v1.12.1 — filledAccent: white label ≥4.8:1.
+        backgroundColor: theme.filledAccent,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: const Color(0xFF3A3F5C),
+        disabledForegroundColor: Colors.white70,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
         ),
-        const SizedBox(width: 8),
-        TextButton(
-          onPressed: onSecondary,
-          style: TextButton.styleFrom(
-            foregroundColor: theme.textSecondary,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          ),
-          child: Text(
-            secondaryLabel,
-            style: AppFonts.jakarta(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
+      ),
+      child: Text(
+        primaryLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: AppFonts.jakarta(fontSize: 13.5, fontWeight: FontWeight.w800),
+      ),
+    );
+    final Widget secondary = TextButton(
+      onPressed: onSecondary,
+      style: TextButton.styleFrom(
+        foregroundColor: theme.textSecondary,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      ),
+      child: Text(
+        secondaryLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: AppFonts.jakarta(fontSize: 13.5, fontWeight: FontWeight.w700),
+      ),
+    );
+    // v1.13.2 — on narrow phones the sheet/card/item padding
+    // leaves ~256dp inside an item, too little for long label
+    // pairs ("Use current location" + "Search city") side by
+    // side: the primary label wrapped/clipped and the
+    // secondary was squeezed off. Stack full-width there;
+    // share the row by flex when there is room.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 280) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [primary, const SizedBox(height: 4), secondary],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(flex: 3, child: primary),
+            const SizedBox(width: 8),
+            Expanded(flex: 2, child: secondary),
+          ],
+        );
+      },
     );
   }
 
@@ -779,6 +801,9 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                   alignment: Alignment.center,
                   child: Text(
                     labels[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: AppFonts.jakarta(
                       color: options[i] == selected
                           ? Colors.white
