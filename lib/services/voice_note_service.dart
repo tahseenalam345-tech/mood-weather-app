@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:audioplayers/audioplayers.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -22,9 +22,15 @@ import 'package:record/record.dart';
 /// - The 30-second cap is enforced by a timer inside the recorder:
 ///   at 30s the take stops itself ([onAutoStop] fires).
 /// - Playback state comes ONLY from the player's
-///   [AudioPlayer.onPlayerStateChanged] stream (the v1.3.1
-///   discipline) — no hand-flipped `playing` boolean anywhere, so
-///   the card's play/pause icon can never lie about the player.
+///   [AudioPlayer.playerStateStream] (the v1.3.1 discipline) — no
+///   hand-flipped `playing` boolean anywhere, so the card's
+///   play/pause icon can never lie about the player.
+/// - v1.10.3 — recording is MONO voice config and playback runs
+///   on just_audio (the same engine as the ambient bed and
+///   Music/Tilawat). The old stereo capture + audioplayers
+///   playback path could produce a take that silently never
+///   played back; every failure now surfaces as a plain message
+///   instead of a dead play button.
 
 /// Where a finished recording ended up, and how long it ran.
 class VoiceNoteResult {
@@ -138,8 +144,23 @@ class VoiceNoteRecorder {
       final bool allowed = await _recorder.hasPermission();
       if (!allowed) return VoiceNoteStart.denied;
       final String path = await VoiceNoteStorage.pathForEntry(entryId);
+      // A re-record replaces the old take: delete the previous
+      // file first so the muxer never appends to (or trips over)
+      // a stale recording at the same path.
+      await VoiceNoteStorage.deleteFile(path);
       await _recorder.start(
-        const RecordConfig(encoder: AudioEncoder.aacLc),
+        // v1.10.3 — MONO voice config. The plugin defaults
+        // (stereo, 44.1kHz, 128kbps) are music settings: stereo
+        // mic capture is unreliable on budget Android phones
+        // (most have a single mic) and can yield a silent or
+        // unplayable take. Mono AAC-LC is what every voice-note
+        // app records, and it plays back everywhere.
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 96000,
+          sampleRate: 44100,
+          numChannels: 1,
+        ),
         path: path,
       );
       _path = path;
@@ -148,19 +169,16 @@ class VoiceNoteRecorder {
       recording.value = true;
       elapsed.value = Duration.zero;
       level.value = 0;
-      _tickTimer = Timer.periodic(
-        const Duration(milliseconds: 200),
-        (_) {
-          elapsed.value = DateTime.now().difference(startedAt);
-        },
-      );
+      _tickTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+        elapsed.value = DateTime.now().difference(startedAt);
+      });
       _amplitudeSub = _recorder
           .onAmplitudeChanged(const Duration(milliseconds: 120))
           .listen((Amplitude amp) {
-        // dBFS, roughly -60 (silence) to 0 (loud). Map to 0–1.
-        final double v = ((amp.current + 55) / 55).clamp(0.0, 1.0);
-        level.value = v;
-      }, onError: (_) {});
+            // dBFS, roughly -60 (silence) to 0 (loud). Map to 0–1.
+            final double v = ((amp.current + 55) / 55).clamp(0.0, 1.0);
+            level.value = v;
+          }, onError: (_) {});
       _capTimer = Timer(const Duration(seconds: maxSeconds), () {
         // The cap stops the take; the widget collects the result
         // through [stop] when it hears [onAutoStop].
@@ -194,6 +212,21 @@ class VoiceNoteRecorder {
       if (path.isEmpty) return null;
       // A sub-second tap is not a note — drop the empty file.
       if (seconds < 1) {
+        await VoiceNoteStorage.deleteFile(path);
+        return null;
+      }
+      // v1.10.3 — never save an entry pointing at a file that
+      // cannot play. A real 1s mono AAC take is ~12KB; anything
+      // missing or near-empty means capture failed (mic/encoder),
+      // so drop it and let the sheet say so plainly instead of
+      // saving a dead voice note.
+      final File file = File(path);
+      final int length = await file.exists() ? await file.length() : 0;
+      if (length < 1024) {
+        debugPrint(
+          'Voice note discarded: $path is $length bytes '
+          'after ${seconds}s (capture failed).',
+        );
         await VoiceNoteStorage.deleteFile(path);
         return null;
       }
@@ -240,75 +273,143 @@ class VoiceNoteRecorder {
   }
 }
 
+/// What a [VoiceNotePlayer.toggle] tap did — so the card can
+/// say exactly what happened instead of a generic failure (or,
+/// worse, silence).
+enum VoiceNoteToggle {
+  /// Playback started from the top.
+  started,
+
+  /// The playing note was paused.
+  paused,
+
+  /// A paused note resumed in place.
+  resumed,
+
+  /// The file is gone (or empty) — e.g. an entry saved before
+  /// the v1.10.2 draft fix pointed at an orphaned recording.
+  missing,
+
+  /// The file exists but could not be played (corrupt take).
+  failed,
+}
+
 /// Plays voice notes back from timeline cards (v1.6.0).
 ///
 /// ONE player for the whole Log page: tapping a second card stops
 /// the first note, so two notes never talk over each other.
 ///
+/// v1.10.3 — playback runs on just_audio, the same engine as the
+/// ambient bed and Music/Tilawat (audioplayers is gone). The old
+/// path could fail silently: a corrupt/empty take made the
+/// player error asynchronously AFTER toggle had already reported
+/// success, so the play button simply did nothing. Now the file
+/// is checked before play, load errors return
+/// [VoiceNoteToggle.failed], and late playback errors fire
+/// [onPlaybackError] — the card always says what happened.
+///
 /// Playback state is driven EXCLUSIVELY by
-/// [AudioPlayer.onPlayerStateChanged] (the v1.3.1 discipline):
-/// [playing] is true exactly while the player reports
-/// [PlayerState.playing], and [currentPath] clears when the note
-/// finishes or stops — nothing here flips state by hand.
+/// [AudioPlayer.playerStateStream] (the v1.3.1 discipline):
+/// [playing] is true exactly while the player reports playing,
+/// and [currentPath] clears when the note finishes or stops —
+/// nothing here flips state by hand except clearing on error.
 class VoiceNotePlayer {
   VoiceNotePlayer() : _player = AudioPlayer() {
-    _stateSub = _player.onPlayerStateChanged.listen(_onPlayerState);
-    _completeSub = _player.onPlayerComplete.listen((_) {
-      // The note ended: not playing any more, and no card shows
-      // a pause icon for a finished note.
-      playing.value = false;
-      currentPath.value = null;
-    });
+    _stateSub = _player.playerStateStream.listen(_onPlayerState);
+    _errorSub = _player.playbackEventStream.listen(
+      (_) {},
+      onError: _onPlaybackError,
+    );
   }
 
   final AudioPlayer _player;
   late final StreamSubscription<PlayerState> _stateSub;
-  late final StreamSubscription<void> _completeSub;
+  late final StreamSubscription<PlaybackEvent> _errorSub;
 
   /// Path of the note currently loaded, or null when idle.
   final ValueNotifier<String?> currentPath = ValueNotifier<String?>(null);
 
-  /// True exactly while the player reports `playing`.
+  /// True exactly while the player reports playing.
   final ValueNotifier<bool> playing = ValueNotifier<bool>(false);
 
+  /// Fires when playback fails AFTER [toggle] already reported
+  /// started/resumed (async platform error). The Log page shows
+  /// a plain snackbar; without this the failure was silent.
+  VoidCallback? onPlaybackError;
+
+  /// The file actually loaded in the player (resume is only
+  /// valid while this matches [currentPath]).
+  String? _loadedPath;
+
   void _onPlayerState(PlayerState state) {
-    if (state == PlayerState.playing) {
-      playing.value = true;
-    } else if (state == PlayerState.paused ||
-        state == PlayerState.stopped ||
-        state == PlayerState.completed ||
-        state == PlayerState.disposed) {
-      playing.value = false;
-      if (state == PlayerState.completed ||
-          state == PlayerState.stopped) {
-        currentPath.value = null;
-      }
+    final bool completed = state.processingState == ProcessingState.completed;
+    playing.value = state.playing && !completed;
+    if (completed) {
+      // The note ended: no card shows a pause icon for a
+      // finished note, and the next tap reloads from the top.
+      currentPath.value = null;
+      _loadedPath = null;
     }
+  }
+
+  void _onPlaybackError(Object error, StackTrace stackTrace) {
+    debugPrint('Voice note playback error: $error');
+    playing.value = false;
+    currentPath.value = null;
+    _loadedPath = null;
+    onPlaybackError?.call();
   }
 
   /// Play / pause for the note at [path]. Tapping the playing
   /// note pauses it; tapping a paused note resumes it; tapping a
-  /// different note switches to it. Returns false when the file
-  /// is gone or playback failed — the card then says so plainly.
-  Future<bool> toggle(String path) async {
+  /// different note switches to it. The result says exactly
+  /// what happened so the card can message honestly.
+  Future<VoiceNoteToggle> toggle(String path) async {
     try {
       if (currentPath.value == path && playing.value) {
         await _player.pause();
-        return true;
+        return VoiceNoteToggle.paused;
       }
-      if (currentPath.value == path && !playing.value) {
-        await _player.resume();
-        return true;
+      if (currentPath.value == path && !playing.value && _loadedPath == path) {
+        _play();
+        return VoiceNoteToggle.resumed;
       }
-      if (!await VoiceNoteStorage.exists(path)) return false;
+      // Never hand the player a missing or empty file: entries
+      // saved before the v1.10.2 draft fix can point at
+      // orphaned recordings, and those must say so plainly.
+      final File file = File(path);
+      if (!await file.exists() || await file.length() == 0) {
+        return VoiceNoteToggle.missing;
+      }
       currentPath.value = path;
-      await _player.play(DeviceFileSource(path));
-      return true;
-    } catch (_) {
+      await _player.setLoopMode(LoopMode.off);
+      await _player.setVolume(1.0);
+      // A corrupt take throws here (PlayerException) instead of
+      // failing silently later — that is the honest-failure path.
+      await _player.setFilePath(path);
+      _loadedPath = path;
+      _play();
+      return VoiceNoteToggle.started;
+    } catch (e) {
+      debugPrint('Voice note toggle failed for $path: $e');
       playing.value = false;
       currentPath.value = null;
-      return false;
+      _loadedPath = null;
+      return VoiceNoteToggle.failed;
     }
+  }
+
+  /// Starts playback without awaiting it: just_audio's play()
+  /// future only completes when playback pauses/completes, so
+  /// awaiting it would hang the tap handler for the whole note.
+  /// Late errors are routed to [_onPlaybackError] instead of
+  /// being swallowed.
+  void _play() {
+    unawaited(
+      _player.play().catchError((Object e, StackTrace st) {
+        _onPlaybackError(e, st);
+      }),
+    );
   }
 
   /// Stops playback (e.g. when leaving the Log page). Never throws.
@@ -320,11 +421,12 @@ class VoiceNotePlayer {
     }
     playing.value = false;
     currentPath.value = null;
+    _loadedPath = null;
   }
 
   void dispose() {
     _stateSub.cancel();
-    _completeSub.cancel();
+    _errorSub.cancel();
     currentPath.dispose();
     playing.dispose();
     unawaited(_player.dispose());

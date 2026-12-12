@@ -1225,6 +1225,15 @@ class _AppShellState extends State<AppShell>
                 temperatureUnit: _tempUnit,
                 snapshot: _snapshot,
                 onLogChanged: _refreshLog,
+                // v1.10.3 — duck the ambient bed under voice-note
+                // playback, restore it after (like Music/Tilawat).
+                onVoicePlaybackChanged: (bool playing) {
+                  if (playing) {
+                    unawaited(_coordinator.duckForVoiceNote());
+                  } else {
+                    unawaited(_coordinator.unduckAfterVoiceNote());
+                  }
+                },
               ),
               ReportScreen(
                 logService: _logService,

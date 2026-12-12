@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 1.10.2+1
+version: 1.10.3+1
 
 environment:
   sdk: ^3.14.0
@@ -50,13 +50,14 @@ dependencies:
   flutter_local_notifications: ^19.0.0
   timezone: ^0.10.0
   flutter_timezone: ^4.0.0
-  # Voice notes in the Log (v1.6.0): record + audioplayers play the
-  # note back from the timeline card; path_provider locates the
-  # app documents folder where notes live (local-only, never
+  # Voice notes in the Log (v1.6.0): record captures the note,
+  # just_audio (above) plays it back from the timeline card
+  # (v1.10.3 — audioplayers removed, its silent-failure path made
+  # voice notes look dead); path_provider locates the app
+  # documents folder where notes live (local-only, never
   # synced). local_auth is the biometric / device-PIN App Lock in
   # Settings (v1.6.0).
   record: ^7.2.0
-  audioplayers: ^6.8.1
   local_auth: ^3.0.3
   path_provider: ^2.1.6
   # "Continue with Google" (v1.8.0): native Google account picker;

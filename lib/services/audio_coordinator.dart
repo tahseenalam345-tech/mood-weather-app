@@ -308,6 +308,35 @@ class AudioCoordinator {
   }
 
   // ---------------------------------------------------------------
+  // Voice notes (v1.10.3): the Log page reports voice playback
+  // through these so a note is never buried under the bed.
+  // ---------------------------------------------------------------
+
+  /// A voice note started playing: fade-pause the bed under it,
+  /// exactly like Music/Tilawat. If the bed is not currently
+  /// audible but would be (unmuted, not pill-paused) — e.g. it
+  /// was just paused by the audio-focus loss when the voice
+  /// player requested focus — still remember to restore it.
+  Future<void> duckForVoiceNote() async {
+    _ambient.cancelLaunchRetries();
+    if (_ambient.playing.value) {
+      _ducked = true;
+      await _ambient.duck();
+    } else if (!_ambient.isMuted && !_ambient.isUserPaused) {
+      _ducked = true;
+    }
+    _refreshState();
+  }
+
+  /// Voice playback paused/finished/stopped: fade the bed back
+  /// in (only when it was ducked for the note — a pill-pause or
+  /// mute is never overridden).
+  Future<void> unduckAfterVoiceNote() async {
+    await _unduckAmbient();
+    _refreshState();
+  }
+
+  // ---------------------------------------------------------------
   // Lifecycle: stop ALL on background, ambient-only on resume.
   // ---------------------------------------------------------------
 
