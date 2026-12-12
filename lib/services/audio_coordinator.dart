@@ -10,6 +10,7 @@ import '../models/mood.dart';
 import 'ambient_sound_service.dart';
 import 'audio_library.dart';
 import 'audio_service.dart';
+import 'voice_note_service.dart';
 
 /// Which layer is (or was) the foreground sound.
 enum AudioSource { ambient, music, tilawat }
@@ -177,6 +178,10 @@ class AudioCoordinator {
   Future<void> setMuted(bool muted) async {
     if (muted) {
       if (_music.playing.value) _resumeMusicOnUnmute = true;
+      // A voice note already playing is paused too — mute is
+      // absolute, no layer stays audible (v1.14.1). Its pause
+      // fires the Log page's unduck, which respects the mute.
+      await VoiceNotePlayer.pauseAllForMute();
       await _music.setMuted(true);
       await _ambient.setMuted(true);
     } else {

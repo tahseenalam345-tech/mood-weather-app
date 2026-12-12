@@ -51,7 +51,11 @@ class AppLockService {
   /// any trailing paused/hidden event for a brief moment; a
   /// genuine backgrounding after that still re-locks normally.
   static void noteAppResumed() {
-    if (_inFlight != null || _lifecycleGuardUntil == null) return;
+    // Only extend a guard that is still armed. Extending after it
+    // expired would re-arm a fail-open window on every resume for
+    // the rest of the process lifetime, ignoring a genuine
+    // backgrounding/screen-lock that lands inside it (v1.14.1).
+    if (_inFlight != null || !lifecycleGuardActive) return;
     final DateTime trailingGuard = DateTime.now().add(
       const Duration(milliseconds: 750),
     );

@@ -374,11 +374,32 @@ enum VoiceNoteToggle {
 /// nothing here flips state by hand except clearing on error.
 class VoiceNotePlayer {
   VoiceNotePlayer() : _player = AudioPlayer() {
+    _live.add(this);
     _stateSub = _player.playerStateStream.listen(_onPlayerState);
     _errorSub = _player.playbackEventStream.listen(
       (_) {},
       onError: _onPlaybackError,
     );
+  }
+
+  /// Every live player, so the absolute speaker mute (v1.14.0)
+  /// can silence a note that is already playing — the player is
+  /// owned by the Log page, outside the AudioCoordinator, and
+  /// muting mid-note used to leave it audible under a muted
+  /// speaker icon (v1.14.1).
+  static final Set<VoiceNotePlayer> _live = <VoiceNotePlayer>{};
+
+  /// Pauses any playing voice note (position kept, so the card
+  /// can resume it after unmuting). Never throws.
+  static Future<void> pauseAllForMute() async {
+    for (final VoiceNotePlayer player in List<VoiceNotePlayer>.of(_live)) {
+      if (!player.playing.value) continue;
+      try {
+        await player._player.pause();
+      } catch (_) {
+        // Best-effort: mute must never throw.
+      }
+    }
   }
 
   final AudioPlayer _player;
@@ -484,6 +505,7 @@ class VoiceNotePlayer {
   }
 
   void dispose() {
+    _live.remove(this);
     _stateSub.cancel();
     _errorSub.cancel();
     currentPath.dispose();

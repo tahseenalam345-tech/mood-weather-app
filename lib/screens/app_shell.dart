@@ -1776,7 +1776,7 @@ class _AmbientMuteButton extends StatelessWidget {
             muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
             color: theme.headerTextColor,
           ),
-          tooltip: muted ? 'Unmute ambient sounds' : 'Mute ambient sounds',
+          tooltip: muted ? 'Unmute sounds' : 'Mute sounds',
           onPressed: onToggle,
         );
       },

@@ -179,8 +179,8 @@ class UserProfileService {
   static const String _kAppTourSeeded = 'appTourSeeded';
 
   /// Hold-to-admire hint (v1.9.0): 'true' once the user has
-  /// successfully press-and-held empty Home space to hide the
-  /// UI. After that the 10-second hint pill never shows again,
+  /// successfully press-and-held the eye icon to hide the UI.
+  /// After that the 10-second hint pill never shows again,
   /// in any session — they have found the feature.
   static const String _kHoldHintDone = 'holdHintDone';
 
