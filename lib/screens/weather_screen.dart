@@ -69,6 +69,7 @@ class WeatherScreen extends StatefulWidget {
     required this.apiService,
     required this.profileService,
     this.onWeatherMoodChanged,
+    this.onWeatherUpdated,
     this.temperatureUnit = TemperatureUnit.celsius,
     this.cityOverride,
   });
@@ -97,6 +98,12 @@ class WeatherScreen extends StatefulWidget {
   /// soundscape to it while this tab is active; it NEVER writes
   /// the Home mood.
   final ValueChanged<Mood>? onWeatherMoodChanged;
+
+  /// Fired after every successful live load (v1.11.0) with the
+  /// city + temperature, so the shell can keep the home-screen
+  /// widget's weather line fresh. Display-only: it never writes
+  /// the Home mood or the Home weather snapshot.
+  final void Function(String city, double temperatureC)? onWeatherUpdated;
 
   @override
   State<WeatherScreen> createState() => _WeatherScreenState();
@@ -179,8 +186,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
       _error = null;
     });
     try {
-      final WeatherDetail detail =
-          await widget.apiService.fetchWeather(city);
+      final WeatherDetail detail = await widget.apiService.fetchWeather(city);
       if (!mounted) return;
       await widget.profileService?.setWeatherLastCity(city);
       setState(() {
@@ -188,6 +194,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
         _loading = false;
       });
       _applyMood(weatherMoodFor(detail));
+      widget.onWeatherUpdated?.call(detail.cityName, detail.temperatureC);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -210,10 +217,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
     });
     final List<CityResult> updated = <CityResult>[
       city,
-      ..._savedCities.where((CityResult c) =>
-          !(c.name == city.name &&
-              c.latitude == city.latitude &&
-              c.longitude == city.longitude)),
+      ..._savedCities.where(
+        (CityResult c) =>
+            !(c.name == city.name &&
+                c.latitude == city.latitude &&
+                c.longitude == city.longitude),
+      ),
     ].take(6).toList();
     setState(() => _savedCities = updated);
     await widget.profileService?.addWeatherSavedCity(city);
@@ -227,8 +236,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
       _error = null;
     });
     try {
-      final WeatherDetail detail =
-          await widget.apiService.fetchWeatherForCurrentPosition();
+      final WeatherDetail detail = await widget.apiService
+          .fetchWeatherForCurrentPosition();
       if (!mounted) return;
       final CityResult city = CityResult(
         name: detail.cityName,
@@ -245,6 +254,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
         _usingGps = true;
       });
       _applyMood(weatherMoodFor(detail));
+      widget.onWeatherUpdated?.call(detail.cityName, detail.temperatureC);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -267,8 +277,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
     if (_query.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 400), () async {
       try {
-        final List<CityResult> results =
-            await widget.apiService.searchCities(_query);
+        final List<CityResult> results = await widget.apiService.searchCities(
+          _query,
+        );
         if (!mounted) return;
         setState(() {
           _suggestions = results;
@@ -301,8 +312,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
         color: theme.accent,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding:
-              const EdgeInsets.fromLTRB(20, 8, 20, 100),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -330,9 +340,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
               else if (_detail == null && _error != null)
                 _errorCard(theme)
               else if (_detail != null) ...[
-                _heroCard(_detail!, theme)
-                    .animate()
-                    .fadeIn(duration: 400.ms),
+                _heroCard(_detail!, theme).animate().fadeIn(duration: 400.ms),
                 const SizedBox(height: 14),
                 _hourlyCard(_detail!, theme),
                 const SizedBox(height: 14),
@@ -378,11 +386,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
   /// light ones.
   List<Shadow>? _textShadow(MoodTheme theme) => theme.isDarkScene
       ? const <Shadow>[
-          Shadow(
-            color: Color(0x40000000),
-            blurRadius: 6,
-            offset: Offset(0, 1),
-          ),
+          Shadow(color: Color(0x40000000), blurRadius: 6, offset: Offset(0, 1)),
         ]
       : null;
 
@@ -435,10 +439,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
             child: SizedBox(
               width: 22,
               height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: ink,
-              ),
+              child: CircularProgressIndicator(strokeWidth: 2, color: ink),
             ),
           ),
         ),
@@ -481,12 +482,13 @@ class _WeatherScreenState extends State<WeatherScreen> {
               onTap: () => _selectCity(city),
               borderRadius: BorderRadius.circular(12),
               child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 10,
+                ),
                 child: Row(
                   children: [
-                    Icon(Icons.place_outlined,
-                        color: inkSoft, size: 20),
+                    Icon(Icons.place_outlined, color: inkSoft, size: 20),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -500,10 +502,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                     ),
                     Text(
                       city.country,
-                      style: AppFonts.jakarta(
-                        color: inkSoft,
-                        fontSize: 12,
-                      ),
+                      style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
                     ),
                   ],
                 ),
@@ -533,7 +532,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
               theme: theme,
               label: city.name,
               icon: Icons.place_outlined,
-              selected: !_usingGps &&
+              selected:
+                  !_usingGps &&
                   city.name == _city.name &&
                   city.latitude == _city.latitude &&
                   city.longitude == _city.longitude,
@@ -571,11 +571,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon,
-                size: 16,
-                color: selected ? Colors.white : ink,
-              ),
+              Icon(icon, size: 16, color: selected ? Colors.white : ink),
               const SizedBox(width: 6),
               Text(
                 label,
@@ -774,24 +770,20 @@ class _WeatherScreenState extends State<WeatherScreen> {
   /// fall inside the displayed window, in chronological order.
   List<_StripSlot> _hourlySlots(WeatherDetail d) {
     final List<HourlyWeather> hours = d.hourly;
-    final List<_StripSlot> slots =
-        hours.map(_StripSlot.hour).toList();
+    final List<_StripSlot> slots = hours.map(_StripSlot.hour).toList();
     if (hours.isEmpty) return slots;
     final DateTime windowStart = hours.first.time;
-    final DateTime windowEnd =
-        hours.last.time.add(const Duration(hours: 1));
+    final DateTime windowEnd = hours.last.time.add(const Duration(hours: 1));
     final List<_StripSlot> events = <_StripSlot>[
       if (d.sunrise != null) _StripSlot.sun(d.sunrise!, true),
       if (d.sunset != null) _StripSlot.sun(d.sunset!, false),
     ];
     for (final _StripSlot event in events) {
       // Outside the window: omit, never show a wrong time.
-      if (!event.time.isAfter(windowStart) ||
-          !event.time.isBefore(windowEnd)) {
+      if (!event.time.isAfter(windowStart) || !event.time.isBefore(windowEnd)) {
         continue;
       }
-      int at = slots.indexWhere(
-          (_StripSlot s) => s.time.isAfter(event.time));
+      int at = slots.indexWhere((_StripSlot s) => s.time.isAfter(event.time));
       if (at < 0) at = slots.length;
       slots.insert(at, event);
     }
@@ -813,9 +805,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
             ? theme.accent.withValues(alpha: 0.25)
             : theme.cardFill.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: index == 0 ? theme.accent : theme.cardBorder,
-        ),
+        border: Border.all(color: index == 0 ? theme.accent : theme.cardBorder),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -891,11 +881,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          _SunEventIcon(
-            isSunrise: isSunrise,
-            size: 30,
-            color: ink,
-          ),
+          _SunEventIcon(isSunrise: isSunrise, size: 30, color: ink),
           const SizedBox(height: 6),
           Text(
             isSunrise ? 'Sunrise' : 'Sunset',
@@ -966,8 +952,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                       style: AppFonts.jakarta(
                         color: ink,
                         fontSize: 14,
-                        fontWeight:
-                            i == 0 ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600,
                         shadows: _textShadow(theme),
                       ),
                     ),
@@ -984,7 +969,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
                     child: days[i].precipProbability > 0
                         ? Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 5, vertical: 2),
+                              horizontal: 5,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: const Color(0xFF3B82F6)
                                   .withValues(alpha: 0.25),
@@ -1087,12 +1074,14 @@ class _WeatherScreenState extends State<WeatherScreen> {
               ? null
               : _LevelBar(
                   value: d.uvIndex! / 11,
-                  gradient: const LinearGradient(colors: <Color>[
-                    Color(0xFF4CAF50),
-                    Color(0xFFFFC107),
-                    Color(0xFFFF5722),
-                    Color(0xFF9C27B0),
-                  ]),
+                  gradient: const LinearGradient(
+                    colors: <Color>[
+                      Color(0xFF4CAF50),
+                      Color(0xFFFFC107),
+                      Color(0xFFFF5722),
+                      Color(0xFF9C27B0),
+                    ],
+                  ),
                 ),
         ),
         _metricTile(
@@ -1100,7 +1089,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
           icon: Icons.air_outlined,
           label: 'WIND',
           value: '${d.windKmh.round()} km/h',
-          sub: '${d.windCompass} · Gusts '
+          sub:
+              '${d.windCompass} · Gusts '
               '${d.windGustKmh == null ? '—' : '${d.windGustKmh!.round()} km/h'}',
           // v4.14.1: the "blowing toward …" compass footer is gone —
           // it duplicated the ENE direction above and overflowed the
@@ -1127,7 +1117,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
               : '${d.visibilityKm!.toStringAsFixed(0)} km',
           // v4.14.1: dropped the trailing AQI word label ('Unhealthy'
           // was cut mid-word to 'Unh…'); the number alone fits cleanly.
-          sub: '${d.pressureHpa.round()} hPa'
+          sub:
+              '${d.pressureHpa.round()} hPa'
               '${d.usAqi == null ? '' : '  ·  AQI ${d.usAqi}'}',
         ),
         _metricTile(
@@ -1289,18 +1280,13 @@ class _WeatherScreenState extends State<WeatherScreen> {
           Text(
             _error ?? 'Check your connection and try again.',
             textAlign: TextAlign.center,
-            style: AppFonts.jakarta(
-              color: inkSoft,
-              fontSize: 13,
-              height: 1.4,
-            ),
+            style: AppFonts.jakarta(color: inkSoft, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 14),
           GestureDetector(
             onTap: () => _load(_city),
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               decoration: BoxDecoration(
                 color: theme.accent,
                 borderRadius: BorderRadius.circular(20),
@@ -1392,10 +1378,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
 /// ([isSunrise] null) or a sunrise / sunset card.
 class _StripSlot {
   // Not const: `h.time` is not a constant expression.
-  _StripSlot.hour(HourlyWeather h)
-      : hour = h,
-        time = h.time,
-        isSunrise = null;
+  _StripSlot.hour(HourlyWeather h) : hour = h, time = h.time, isSunrise = null;
 
   _StripSlot.sun(this.time, this.isSunrise) : hour = null;
 
@@ -1432,16 +1415,12 @@ class _SunEventIcon extends StatelessWidget {
         height: size,
         fit: BoxFit.contain,
         placeholderBuilder: (context) => Icon(
-          isSunrise
-              ? Icons.wb_twilight_outlined
-              : Icons.nights_stay_outlined,
+          isSunrise ? Icons.wb_twilight_outlined : Icons.nights_stay_outlined,
           color: color,
           size: size,
         ),
         errorBuilder: (context, _, _) => Icon(
-          isSunrise
-              ? Icons.wb_twilight_outlined
-              : Icons.nights_stay_outlined,
+          isSunrise ? Icons.wb_twilight_outlined : Icons.nights_stay_outlined,
           color: color,
           size: size,
         ),
@@ -1472,8 +1451,7 @@ class _TempRangeBar extends StatelessWidget {
         ? 1
         : weekMax - weekMin;
     final double left = ((min - weekMin) / span).clamp(0.0, 1.0);
-    final double width =
-        ((max - min) / span).clamp(0.06, 1.0 - left);
+    final double width = ((max - min) / span).clamp(0.06, 1.0 - left);
     return LayoutBuilder(
       builder: (context, constraints) {
         final double w = constraints.maxWidth;
@@ -1547,10 +1525,7 @@ class _LevelBar extends StatelessWidget {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(2),
                     boxShadow: const <BoxShadow>[
-                      BoxShadow(
-                        color: Color(0x66000000),
-                        blurRadius: 2,
-                      ),
+                      BoxShadow(color: Color(0x66000000), blurRadius: 2),
                     ],
                   ),
                 ),
@@ -1583,8 +1558,7 @@ class _SunArc extends StatelessWidget {
     if (sunrise != null && sunset != null) {
       final int total = sunset!.difference(sunrise!).inMinutes;
       if (total > 0) {
-        progress = (now.difference(sunrise!).inMinutes / total)
-            .clamp(0.0, 1.0);
+        progress = (now.difference(sunrise!).inMinutes / total).clamp(0.0, 1.0);
       }
     }
     final Color ink = theme.textPrimary;
@@ -1597,10 +1571,7 @@ class _SunArc extends StatelessWidget {
           height: 34,
           width: double.infinity,
           child: CustomPaint(
-            painter: _SunArcPainter(
-              progress: progress,
-              color: ink,
-            ),
+            painter: _SunArcPainter(progress: progress, color: ink),
           ),
         ),
         Row(
@@ -1658,8 +1629,8 @@ class _SunArcPainter extends CustomPainter {
     );
     if (progress != null) {
       final double theta = math.pi * (1 - progress!);
-      final Offset pos = center +
-          Offset(math.cos(theta) * r, -math.sin(theta) * r);
+      final Offset pos =
+          center + Offset(math.cos(theta) * r, -math.sin(theta) * r);
       canvas.drawCircle(pos, 9, _glowPaint);
       canvas.drawCircle(pos, 4.5, _dotPaint);
     }
