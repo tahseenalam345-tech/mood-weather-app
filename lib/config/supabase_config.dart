@@ -54,5 +54,5 @@ abstract final class SupabaseConfig {
   ///
   /// While this is empty, the "Continue with Google" button
   /// shows a friendly "being set up" message — never a crash.
-  static const String googleWebClientId = '';
+  static const String googleWebClientId = '759531078319-l11rd95equm1focho1h6i5uemananpct.apps.googleusercontent.com';
 }
