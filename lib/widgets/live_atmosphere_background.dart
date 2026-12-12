@@ -160,23 +160,23 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
       for (final String asset in <String>{
         // v4.13 — the generated photorealistic backgrounds
         // (Khush sunrise + Udaas storm valley artwork).
-        'assets/images/bg_khush.png',
-        'assets/images/bg_udaas.png',
+        'assets/images/bg_khush.webp',
+        'assets/images/bg_udaas.webp',
         // v4.13.1 — the generated volcanic storm-valley
         // artwork for Ghussa.
-        'assets/images/bg_ghussa.png',
+        'assets/images/bg_ghussa.webp',
         // v4.13.4 — the generated twilight fog forest
         // artwork for Pareshan.
-        'assets/images/bg_pareshan.png',
+        'assets/images/bg_pareshan.webp',
         // v4.13.5 — the generated deep cosmic night artwork
         // for Thaka Hua. The old moon_crescent_3d.png +
         // planet_rings.png overlays are DELETED — the moon
         // and planet live inside the artwork now.
-        'assets/images/bg_thaka.png',
+        'assets/images/bg_thaka.webp',
         // v4.13.7 — the generated spring valley artwork for
         // Pur-Sukoon, layered UNDER the sakura branch +
         // petals (those overlays are untouched).
-        'assets/images/bg_sukoon.png',
+        'assets/images/bg_sukoon.webp',
         'assets/overlays/sakura_branch.png',
         // v4.13.1 — no flames.png, no sprite_ember.png:
         // Ghussa's fire is the generated artwork and the

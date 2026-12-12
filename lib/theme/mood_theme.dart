@@ -41,7 +41,7 @@ import '../models/mood.dart';
 /// [chipBorder] / [navBorder]) on the Thaka scene only.
 /// v4.13.5 — the Thaka shader is DELETED: the sky is now a
 /// generated photorealistic deep cosmic night painting
-/// (`assets/images/bg_thaka.png`) with a soft silver-indigo
+/// (`assets/images/bg_thaka.webp`) with a soft silver-indigo
 /// moonlit halo, ultra-fine twinkling starlight sparkles and a
 /// shooting star every ~6 s. The moon/planet overlay PNGs are
 /// DELETED too — the artwork already contains the crescent moon
@@ -60,7 +60,7 @@ import '../models/mood.dart';
 /// the fire glow stays behind the bar.
 /// v4.13.1 — the Ghussa shader is DELETED: the sky is now a
 /// generated photorealistic volcanic storm-valley painting
-/// (`assets/images/bg_ghussa.png`) with a lightweight
+/// (`assets/images/bg_ghussa.webp`) with a lightweight
 /// rising-ember + wind-gust particle overlay. The Feeling
 /// card uses dark-crimson frosted glass (black 0.45 + 1px
 /// glowing orange-red border).
@@ -73,7 +73,7 @@ import '../models/mood.dart';
 /// bright lava art.
 /// v4.13.4 — Pareshan is a dark scene now: the twilight fog
 /// forest is a generated photorealistic painting
-/// (`assets/images/bg_pareshan.png`) with two soft drifting
+/// (`assets/images/bg_pareshan.webp`) with two soft drifting
 /// mist layers + a dim moonlight pulse + tiny mist motes.
 /// The v4.3 tiled fog-bank marquee is DELETED. Labels are
 /// crisp off-white (#F4F1FA) on dark-violet frosted glass
@@ -83,7 +83,7 @@ import '../models/mood.dart';
 /// branch + drifting pink petals exactly as they are; only
 /// the flat solid pale-pink background layer behind them is
 /// replaced by a generated photorealistic spring valley
-/// painting (`assets/images/bg_sukoon.png`, no text, no orb,
+/// painting (`assets/images/bg_sukoon.webp`, no text, no orb,
 /// no branch inside the image) breathing gently (scale 1.02
 /// → 1.06 over 16 s). Text stays crisp dark charcoal/plum
 /// (#2D2638) on light frosted glass.
@@ -173,7 +173,7 @@ class MoodTheme {
   /// transparent PNG, `planet_rings.png`, rendered near the
   /// upper-right horizon at ~25% opacity for depth). v4.13.5 —
   /// DELETED: the ringed planet lives inside the generated
-  /// bg_thaka.png artwork now, so this is null for every mood.
+  /// bg_thaka.webp artwork now, so this is null for every mood.
   final String? ambientPlanet;
 
   /// Frosted-glass card fill and border. Light scenes: white
@@ -267,7 +267,7 @@ class MoodTheme {
 
   static const Map<Mood, MoodTheme> byMood = {
     // Khush — photorealistic golden sunrise (v4.13). The sky
-    // is a generated painting (`assets/images/bg_khush.png`,
+    // is a generated painting (`assets/images/bg_khush.webp`,
     // 9:16): slate-blue dawn sky with golden-rimmed clouds,
     // glowing sun on the left horizon with golden sunbeams,
     // distant hazy mountains, warm golden valley mist, and
@@ -298,7 +298,7 @@ class MoodTheme {
       orbGlow: Color(0xFFFFC46B),
       accent: Color(0xFFC96A1B),
       // v4.13 — no sun PNG and no gradient sun: the sunrise
-      // is the full-screen bg_khush.png artwork.
+      // is the full-screen bg_khush.webp artwork.
       ambientOverlay: null,
       cardFill: Color(0x47FFFFFF),
       cardBorder: Color(0xBFFFFFFF),
@@ -320,7 +320,7 @@ class MoodTheme {
     ),
     // Udaas — photorealistic dark stormy rain valley (v4.13).
     // The scene is a generated painting
-    // (`assets/images/bg_udaas.png`, 9:16): billowing dark
+    // (`assets/images/bg_udaas.webp`, 9:16): billowing dark
     // silver-grey and charcoal storm clouds filling the top
     // 35% of the sky with visible cloud texture and a faint
     // lightning glow, mist-shrouded mountains and dark
@@ -354,7 +354,7 @@ class MoodTheme {
       accent: Color(0xFF8AA5D8),
       ambientOverlay: null,
       // v4.13 — no rain sprite and no cloud PNG: the clouds
-      // are the bg_udaas.png artwork and the rain is a subtle
+      // are the bg_udaas.webp artwork and the rain is a subtle
       // animated overlay below the clouds.
       ambientSprite: null,
       // v4.12 — dark frosted glass: black 0.45 fill + 1px crisp
@@ -378,7 +378,7 @@ class MoodTheme {
     ),
     // Ghussa — dramatic dark volcanic storm valley (v4.13.1).
     // The sky is a generated photorealistic painting
-    // (`assets/images/bg_ghussa.png`, 9:16): turbulent dark
+    // (`assets/images/bg_ghussa.webp`, 9:16): turbulent dark
     // crimson/charcoal storm clouds lit from below by fiery
     // magma light, rugged obsidian cliffs with wind-blown
     // smoke, glowing molten lava cracks at the bottom. The
@@ -436,7 +436,7 @@ class MoodTheme {
     ),
     // Thaka Hua — photorealistic deep cosmic night (v4.13.5).
     // The sky is a generated painting (`assets/images/
-    // bg_thaka.png`): pitch obsidian black (#04040A) at the
+    // bg_thaka.webp`): pitch obsidian black (#04040A) at the
     // top/edges, deep midnight indigo-violet (#120E24, #1E173B)
     // behind the orb, with a soft violet-blue nebula. The mesh
     // gradient below is the artwork's static twin, so the
@@ -464,7 +464,7 @@ class MoodTheme {
       accent: Color(0xFFB3A5E0),
       // v4.13.5 — no overlay PNG anymore: the crescent moon
       // and the ringed planet live inside the generated
-      // bg_thaka.png artwork. No cartoon star sprite either —
+      // bg_thaka.webp artwork. No cartoon star sprite either —
       // the stars are twinkling painter sparkles + a shooting
       // star.
       ambientOverlay: null,
@@ -487,7 +487,7 @@ class MoodTheme {
     ),
     // Pareshan — twilight fog forest (v4.13.4).
     // Dark scene now: deep slate-indigo / muted lavender dusk
-    // matching the generated bg_pareshan.png artwork. Crisp
+    // matching the generated bg_pareshan.webp artwork. Crisp
     // off-white (#F4F1FA) text on dark-violet frosted glass
     // (black 0.40 + 1px white 0.22). The v4.3 tiled fog-bank
     // marquee is DELETED — no ambientOverlay PNG anymore.
@@ -520,7 +520,7 @@ class MoodTheme {
     ),
     // Pur-Sukoon — soft blush pink, pastel rose, misted lavender,
     // soft sage meadow (v4.13.7 — the fallback mesh now matches
-    // the generated bg_sukoon.png spring valley artwork).
+    // the generated bg_sukoon.webp spring valley artwork).
     // Light scene: dark charcoal text on light frosted glass.
     Mood.purSukoon: MoodTheme(
       meshColors: <Color>[

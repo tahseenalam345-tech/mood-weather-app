@@ -18,7 +18,7 @@ import '../theme/mood_theme.dart';
 /// cartoon icons):
 ///
 /// * Khush — a photorealistic golden sunrise painting
-///   (`assets/images/bg_khush.png`, 9:16, v4.13): slate-blue
+///   (`assets/images/bg_khush.webp`, 9:16, v4.13): slate-blue
 ///   dawn sky, golden-rimmed clouds, sun on the left horizon
 ///   with sunbeams, hazy mountains, golden valley mist and
 ///   sunlit green-gold meadow hills — no text, no orb, no
@@ -29,7 +29,7 @@ import '../theme/mood_theme.dart';
 ///   cut lines and its V-line birds read as fake stick-birds.
 ///   Zero code-drawn hills, zero code-drawn birds remain.
 /// * Udaas — a photorealistic dark storm valley painting
-///   (`assets/images/bg_udaas.png`, 9:16, v4.13): billowing
+///   (`assets/images/bg_udaas.webp`, 9:16, v4.13): billowing
 ///   silver-grey / charcoal storm clouds across the top 35%,
 ///   mist-shrouded mountains and dark evergreen pines, wet
 ///   dark-emerald mossy ground with a glistening winding
@@ -45,7 +45,7 @@ import '../theme/mood_theme.dart';
 ///   thunder clap fires in sync (see
 ///   [LiveAtmosphereBackground.onLightningStrike]).
 /// * Ghussa — a photorealistic ERUPTING VOLCANO painting
-///   (`assets/images/bg_ghussa.png`, 9:16, v4.13.2): a towering
+///   (`assets/images/bg_ghussa.webp`, 9:16, v4.13.2): a towering
 ///   dark volcanic peak in the center-background erupting with
 ///   bright molten orange-gold lava bursting from its crater,
 ///   glowing lava rivers flowing down the rocky slopes, thick
@@ -63,7 +63,7 @@ import '../theme/mood_theme.dart';
 ///   fire glow rises *behind* the solid frosted-glass bottom
 ///   nav (see [_BottomNav]), never over the icons.
 /// * Thaka Hua — a photorealistic deep cosmic night painting
-///   (`assets/images/bg_thaka.png`, 9:16, v4.13.5): pitch
+///   (`assets/images/bg_thaka.webp`, 9:16, v4.13.5): pitch
 ///   obsidian-black space blending into deep midnight indigo
 ///   and soft violet-blue nebula stardust, a realistic
 ///   silver-white crescent moon glowing softly in the
@@ -82,7 +82,7 @@ import '../theme/mood_theme.dart';
 ///   contains the moon and the planet inside the image, so
 ///   the overlays would double them.
 /// * Pareshan — a photorealistic twilight fog forest painting
-///   (`assets/images/bg_pareshan.png`, 9:16, v4.13.4): deep
+///   (`assets/images/bg_pareshan.webp`, 9:16, v4.13.4): deep
 ///   slate-indigo / muted lavender dusk sky, dim moonlight
 ///   beams through dense mist, pine ridges half-submerged in
 ///   thick rolling silver-violet valley fog, winding misty
@@ -313,7 +313,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   // textured ridge masks rendered as three horizontal brown cut
   // lines and its V-line birds read as fake stick-birds. The
   // sky is now a generated photorealistic painting
-  // (`assets/images/bg_khush.png`, 9:16, no text, no orb, no
+  // (`assets/images/bg_khush.webp`, 9:16, no text, no orb, no
   // birds inside the image): slate-blue dawn sky, golden-rimmed
   // clouds, sun on the left horizon with sunbeams, hazy
   // mountains, golden valley mist, sunlit green-gold meadow
@@ -323,7 +323,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   // never a black screen.
   List<Widget> _khushLayers(double t, double w, double h) {
     return <Widget>[
-      _breathingBackground('assets/images/bg_khush.png', 'khush_sunrise'),
+      _breathingBackground('assets/images/bg_khush.webp', 'khush_sunrise'),
     ];
   }
 
@@ -331,7 +331,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   //
   // The v4.12–v4.12.1 GPU storm shader is DELETED. The scene
   // is now a generated photorealistic painting
-  // (`assets/images/bg_udaas.png`, 9:16, no text, no orb, no
+  // (`assets/images/bg_udaas.webp`, 9:16, no text, no orb, no
   // birds inside the image): billowing silver-grey / charcoal
   // storm clouds across the top 35%, mist-shrouded mountains
   // and dark evergreen pines, wet dark-emerald mossy ground
@@ -343,7 +343,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   // glow through [lightningFlash].
   List<Widget> _udaasLayers(double t, double w, double h) {
     return <Widget>[
-      _breathingBackground('assets/images/bg_udaas.png', 'udaas_storm'),
+      _breathingBackground('assets/images/bg_udaas.webp', 'udaas_storm'),
       _rainOverlay(t),
     ];
   }
@@ -427,7 +427,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   //
   // The v4.5 GPU volcanic storm shader is DELETED — its flat
   // brown/red sky is gone. The scene is now a generated
-  // photorealistic painting (`assets/images/bg_ghussa.png`,
+  // photorealistic painting (`assets/images/bg_ghussa.webp`,
   // 9:16, no text, no orb inside the image): a towering dark
   // volcanic peak in the center-background erupting with
   // bright molten orange-gold lava bursting from its crater,
@@ -461,7 +461,7 @@ class _AmbientLayerState extends State<AmbientLayer>
       // the dark crimson mesh gradient underneath still shows
       // — never a crash, never a black screen.
       _breathingBackground(
-        'assets/images/bg_ghussa.png',
+        'assets/images/bg_ghussa.webp',
         'ghussa_artwork',
         scaleEnd: 1.09,
         durationMs: 8000,
@@ -509,7 +509,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   // already contains the crescent moon and the ringed planet
   // inside the image, so the overlays would double them). The
   // scene is now a generated photorealistic painting
-  // (`assets/images/bg_thaka.png`, 9:16, no text, no orb inside
+  // (`assets/images/bg_thaka.webp`, 9:16, no text, no orb inside
   // the image): pitch obsidian-black space blending into deep
   // midnight indigo and soft violet-blue nebula stardust, a
   // realistic silver-white crescent moon glowing softly in the
@@ -532,7 +532,7 @@ class _AmbientLayerState extends State<AmbientLayer>
       // 1. The generated artwork, full-screen, breathing with
       // a slow peaceful zoom.
       _breathingBackground(
-        'assets/images/bg_thaka.png',
+        'assets/images/bg_thaka.webp',
         'thaka_artwork',
         scaleBegin: 1.02,
         scaleEnd: 1.07,
@@ -565,7 +565,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   // fog_bank.png tiles rendered as flat cartoon mist shapes
   // with visible vertical cut lines where the copies met.
   // The scene is now a generated photorealistic painting
-  // (`assets/images/bg_pareshan.png`, 9:16, no text, no orb
+  // (`assets/images/bg_pareshan.webp`, 9:16, no text, no orb
   // inside the image): deep slate-indigo / muted lavender
   // dusk sky, dim diffused moonlight beams piercing faintly
   // through dense mist, silhouetted pine ridges
@@ -590,7 +590,7 @@ class _AmbientLayerState extends State<AmbientLayer>
       // missing the dark violet mesh gradient underneath still
       // shows — never a crash, never a black screen.
       _breathingBackground(
-        'assets/images/bg_pareshan.png',
+        'assets/images/bg_pareshan.webp',
         'pareshan_artwork',
         scaleEnd: 1.08,
         durationMs: 14000,
@@ -697,7 +697,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   //
   // The flat solid pale-pink background layer is replaced by a
   // generated photorealistic painting
-  // (`assets/images/bg_sukoon.png`, 9:16, no text, no orb, no
+  // (`assets/images/bg_sukoon.webp`, 9:16, no text, no orb, no
   // branch inside the image): pearl-blush / rose-ivory sky,
   // misted lavender-pink hills, a calm pond reflecting pink
   // clouds and cherry trees, soft-focus spring meadow with
@@ -717,7 +717,7 @@ class _AmbientLayerState extends State<AmbientLayer>
       // 1. The generated artwork, full-screen at the very
       // bottom of the stack, breathing gently like a breeze.
       _breathingBackground(
-        'assets/images/bg_sukoon.png',
+        'assets/images/bg_sukoon.webp',
         'sukoon_artwork',
         scaleBegin: 1.02,
         scaleEnd: 1.06,

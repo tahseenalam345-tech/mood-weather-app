@@ -6,6 +6,12 @@ import 'audio_service.dart';
 /// sheet and the header pill show. Durations are ffprobe-verified
 /// from the delivered files — never guessed.
 ///
+/// v1.7.0 (APK shrink): the Tilawat + Calm Music MP3s are no
+/// longer bundled — those entries are `streamFirst: true` and
+/// play straight from their remote URL (verified live
+/// 2026-12-12: HTTP 200, audio/mpeg, range requests supported).
+/// The Mood Sounds ambient loops stay bundled and asset-first.
+///
 /// Remote fallbacks:
 /// - Mixkit SFX / Music preview URLs (assets.mixkit.co) for the
 ///   ambient loops and calm instrumentals.
@@ -182,6 +188,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/tilawat_ar_rahman.mp3',
         remoteUrl:
             'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/55.mp3',
+        streamFirst: true,
       ),
       surah: 55,
     ),
@@ -194,6 +201,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/tilawat_ad_duha.mp3',
         remoteUrl:
             'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/93.mp3',
+        streamFirst: true,
       ),
       surah: 93,
     ),
@@ -206,6 +214,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/tilawat_al_inshirah.mp3',
         remoteUrl:
             'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/94.mp3',
+        streamFirst: true,
       ),
       surah: 94,
     ),
@@ -218,6 +227,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/tilawat_al_mulk.mp3',
         remoteUrl:
             'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/67.mp3',
+        streamFirst: true,
       ),
       surah: 67,
     ),
@@ -230,6 +240,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/tilawat_yaseen.mp3',
         remoteUrl:
             'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/36.mp3',
+        streamFirst: true,
       ),
       surah: 36,
     ),
@@ -242,6 +253,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/tilawat_al_fajr.mp3',
         remoteUrl:
             'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/89.mp3',
+        streamFirst: true,
       ),
       surah: 89,
     ),
@@ -253,6 +265,7 @@ class AudioLibrary {
       track: AudioTrack(
         assetPath: 'assets/audio/tilawat.mp3',
         remoteUrl: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+        streamFirst: true,
       ),
       surah: 2,
     ),
@@ -294,6 +307,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/khush.mp3',
         remoteUrl:
             'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_bright_v1.mp3',
+        streamFirst: true,
       ),
       mood: Mood.khush,
       isMoodTrack: true,
@@ -307,6 +321,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/udaas.mp3',
         remoteUrl:
             'https://archive.org/download/rain-sounds-gentle-rain-thunderstorms/gentle-rainfall-16960.mp3',
+        streamFirst: true,
       ),
       mood: Mood.udaas,
       isMoodTrack: true,
@@ -320,6 +335,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/ghussa.mp3',
         remoteUrl:
             'https://archive.org/download/CubeDronebeginning/cube%20drone%20%28beginning%29.mp3',
+        streamFirst: true,
       ),
       mood: Mood.ghussa,
       isMoodTrack: true,
@@ -333,6 +349,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/thaka.mp3',
         remoteUrl:
             'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_calm_v3.mp3',
+        streamFirst: true,
       ),
       mood: Mood.thakaHua,
       isMoodTrack: true,
@@ -346,6 +363,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/pareshan.mp3',
         remoteUrl:
             'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_warm_v1.mp3',
+        streamFirst: true,
       ),
       mood: Mood.pareshan,
       isMoodTrack: true,
@@ -359,6 +377,7 @@ class AudioLibrary {
         assetPath: 'assets/audio/sukoon.mp3',
         remoteUrl:
             'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_calm_v1.mp3',
+        streamFirst: true,
       ),
       mood: Mood.purSukoon,
       isMoodTrack: true,
@@ -371,6 +390,7 @@ class AudioLibrary {
       track: AudioTrack(
         assetPath: 'assets/audio/calm_piano.mp3',
         remoteUrl: 'https://assets.mixkit.co/music/22/22.mp3',
+        streamFirst: true,
       ),
     ),
     LibraryTrack(
@@ -381,6 +401,7 @@ class AudioLibrary {
       track: AudioTrack(
         assetPath: 'assets/audio/calm_rain_melody.mp3',
         remoteUrl: 'https://assets.mixkit.co/music/599/599.mp3',
+        streamFirst: true,
       ),
     ),
     LibraryTrack(
@@ -391,6 +412,7 @@ class AudioLibrary {
       track: AudioTrack(
         assetPath: 'assets/audio/calm_flute.mp3',
         remoteUrl: 'https://assets.mixkit.co/music/21/21.mp3',
+        streamFirst: true,
       ),
     ),
     LibraryTrack(
@@ -401,6 +423,7 @@ class AudioLibrary {
       track: AudioTrack(
         assetPath: 'assets/audio/calm_lofi.mp3',
         remoteUrl: 'https://assets.mixkit.co/music/764/764.mp3',
+        streamFirst: true,
       ),
     ),
     LibraryTrack(
@@ -411,6 +434,7 @@ class AudioLibrary {
       track: AudioTrack(
         assetPath: 'assets/audio/calm_guitar.mp3',
         remoteUrl: 'https://assets.mixkit.co/music/839/839.mp3',
+        streamFirst: true,
       ),
     ),
     LibraryTrack(
@@ -421,6 +445,7 @@ class AudioLibrary {
       track: AudioTrack(
         assetPath: 'assets/audio/calm_pad.mp3',
         remoteUrl: 'https://assets.mixkit.co/music/109/109.mp3',
+        streamFirst: true,
       ),
     ),
   ];

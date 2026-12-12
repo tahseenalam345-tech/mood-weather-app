@@ -11,14 +11,34 @@ import 'user_profile_service.dart';
 /// clone — binary MP3s cannot be pushed to GitHub via the API), the
 /// service streams the remote URL instead, so the app never crashes
 /// and music still plays.
+///
+/// v1.7.0 (APK shrink): Tilawat + Calm Music are [streamFirst] —
+/// their MP3s (~52 MB) are no longer bundled, so the player goes
+/// straight to [remoteUrl] and never attempts the deleted asset
+/// (no failed-asset delay or error flash). The ambient loops and
+/// the thunder clap stay bundled and asset-first exactly as
+/// before; only [AudioService] honours this flag, and every track
+/// it plays is Tilawat or Calm Music.
 class AudioTrack {
-  const AudioTrack({required this.assetPath, required this.remoteUrl});
+  const AudioTrack({
+    required this.assetPath,
+    required this.remoteUrl,
+    this.streamFirst = false,
+  });
 
-  /// e.g. 'assets/audio/khush.mp3'.
+  /// e.g. 'assets/audio/khush.mp3'. For [streamFirst] tracks this
+  /// is now only the registry identity (sheet highlight, pill
+  /// naming) plus an offline fallback if the file still exists.
   final String assetPath;
 
   /// Stable public direct-download URL for the same file.
   final String remoteUrl;
+
+  /// True for Tilawat + Calm Music (v1.7.0): stream [remoteUrl]
+  /// first, fall back to the bundled asset only if streaming
+  /// fails. False (ambient loops, thunder): asset first, remote
+  /// URL only when the asset is missing.
+  final bool streamFirst;
 }
 
 /// Per-mood background music + Tilawat (v2).
@@ -53,37 +73,44 @@ class AudioService {
       assetPath: 'assets/audio/khush.mp3',
       remoteUrl:
           'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_bright_v1.mp3',
+      streamFirst: true,
     ),
     Mood.udaas: AudioTrack(
       assetPath: 'assets/audio/udaas.mp3',
       remoteUrl:
           'https://archive.org/download/rain-sounds-gentle-rain-thunderstorms/gentle-rainfall-16960.mp3',
+      streamFirst: true,
     ),
     Mood.ghussa: AudioTrack(
       assetPath: 'assets/audio/ghussa.mp3',
       remoteUrl:
           'https://archive.org/download/CubeDronebeginning/cube%20drone%20%28beginning%29.mp3',
+      streamFirst: true,
     ),
     Mood.thakaHua: AudioTrack(
       assetPath: 'assets/audio/thaka.mp3',
       remoteUrl:
           'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_calm_v3.mp3',
+      streamFirst: true,
     ),
     Mood.pareshan: AudioTrack(
       assetPath: 'assets/audio/pareshan.mp3',
       remoteUrl:
           'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_warm_v1.mp3',
+      streamFirst: true,
     ),
     Mood.purSukoon: AudioTrack(
       assetPath: 'assets/audio/sukoon.mp3',
       remoteUrl:
           'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_calm_v1.mp3',
+      streamFirst: true,
     ),
   };
 
   static const AudioTrack tilawatTrack = AudioTrack(
     assetPath: 'assets/audio/tilawat.mp3',
     remoteUrl: 'https://everyayah.com/data/Alafasy_128kbps/002255.mp3',
+    streamFirst: true,
   );
 
   AudioChoice _choice = AudioChoice.music;
@@ -241,8 +268,15 @@ class AudioService {
     }
   }
 
-  /// Loads [track], asset first, remote URL on failure, then plays
-  /// when [autoplay] is true. Any failure leaves [playing] false.
+  /// Loads [track], then plays when [autoplay] is true. Any
+  /// failure leaves [playing] false.
+  ///
+  /// v1.7.0 — every track this service plays is Tilawat or Calm
+  /// Music, and all of them are [AudioTrack.streamFirst]: the
+  /// remote URL is attempted FIRST and the bundled asset only as
+  /// an offline fallback (the MP3s are no longer bundled, so an
+  /// asset-first attempt would always fail first). A track
+  /// without the flag keeps the old asset-first order.
   Future<void> _load(AudioTrack track, {required bool autoplay}) async {
     _current = track;
     try {
@@ -252,19 +286,37 @@ class AudioService {
       // Loop/volume are best-effort.
     }
     bool loaded = false;
-    try {
-      await _player.setAsset(track.assetPath);
-      loaded = true;
-    } catch (_) {
-      // Asset missing (fresh clone) — fall through to the URL.
-      loaded = false;
-    }
-    if (!loaded) {
+    if (track.streamFirst) {
       try {
         await _player.setUrl(track.remoteUrl);
         loaded = true;
       } catch (_) {
+        // Stream failed (offline?) — fall through to the asset.
         loaded = false;
+      }
+      if (!loaded) {
+        try {
+          await _player.setAsset(track.assetPath);
+          loaded = true;
+        } catch (_) {
+          loaded = false;
+        }
+      }
+    } else {
+      try {
+        await _player.setAsset(track.assetPath);
+        loaded = true;
+      } catch (_) {
+        // Asset missing (fresh clone) — fall through to the URL.
+        loaded = false;
+      }
+      if (!loaded) {
+        try {
+          await _player.setUrl(track.remoteUrl);
+          loaded = true;
+        } catch (_) {
+          loaded = false;
+        }
       }
     }
     if (!loaded) {

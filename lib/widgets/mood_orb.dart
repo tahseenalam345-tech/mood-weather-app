@@ -7,7 +7,7 @@ import '../theme/mood_theme.dart';
 
 /// Glossy 3D mood orb (v3 — real PNG asset).
 ///
-/// Each orb is a genuine 3D render (`assets/images/orb_<mood>.png`):
+/// Each orb is a genuine 3D render (`assets/images/orb_<mood>.webp`):
 /// a glossy glass sphere in the mood's colour with a minimalist
 /// white icon inside — no more CustomPainter spheres or standard
 /// icons. The selected orb glows and grows slightly, and every orb
@@ -44,17 +44,17 @@ class MoodOrb extends StatefulWidget {
   static String assetFor(Mood mood) {
     switch (mood) {
       case Mood.khush:
-        return 'assets/images/orb_khush.png';
+        return 'assets/images/orb_khush.webp';
       case Mood.udaas:
-        return 'assets/images/orb_udaas.png';
+        return 'assets/images/orb_udaas.webp';
       case Mood.ghussa:
-        return 'assets/images/orb_ghussa.png';
+        return 'assets/images/orb_ghussa.webp';
       case Mood.thakaHua:
-        return 'assets/images/orb_thaka.png';
+        return 'assets/images/orb_thaka.webp';
       case Mood.pareshan:
-        return 'assets/images/orb_pareshan.png';
+        return 'assets/images/orb_pareshan.webp';
       case Mood.purSukoon:
-        return 'assets/images/orb_sukoon.png';
+        return 'assets/images/orb_sukoon.webp';
     }
   }
 

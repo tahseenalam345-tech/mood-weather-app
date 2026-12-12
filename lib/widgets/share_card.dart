@@ -38,24 +38,24 @@ String shareCardDateLabel(DateTime now) =>
     '${_monthNames[now.month - 1]} ${now.day}';
 
 /// Asset path for a mood's full-screen atmospheric artwork
-/// (`bg_<mood>.png`). The PNGs are delivered by ZIP and are NOT
+/// (`bg_<mood>.webp`). The PNGs are delivered by ZIP and are NOT
 /// on GitHub — a fresh pull has no file, so every use goes through
 /// an errorBuilder that falls back to the mood's mesh gradient.
 /// Never a crash, never a blank card.
 String shareCardBgAsset(Mood mood) {
   switch (mood) {
     case Mood.khush:
-      return 'assets/images/bg_khush.png';
+      return 'assets/images/bg_khush.webp';
     case Mood.udaas:
-      return 'assets/images/bg_udaas.png';
+      return 'assets/images/bg_udaas.webp';
     case Mood.ghussa:
-      return 'assets/images/bg_ghussa.png';
+      return 'assets/images/bg_ghussa.webp';
     case Mood.thakaHua:
-      return 'assets/images/bg_thaka.png';
+      return 'assets/images/bg_thaka.webp';
     case Mood.pareshan:
-      return 'assets/images/bg_pareshan.png';
+      return 'assets/images/bg_pareshan.webp';
     case Mood.purSukoon:
-      return 'assets/images/bg_sukoon.png';
+      return 'assets/images/bg_sukoon.webp';
   }
 }
 
@@ -391,7 +391,7 @@ class _CardHeader extends StatelessWidget {
             height: 36,
             fit: BoxFit.cover,
             errorBuilder: (context, _, _) => Image.asset(
-              'assets/images/hero_liquid_orb.png',
+              'assets/images/hero_liquid_orb.webp',
               width: 36,
               height: 36,
               fit: BoxFit.cover,

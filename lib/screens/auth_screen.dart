@@ -361,7 +361,7 @@ class _AuthScreenState extends State<AuthScreen>
     );
   }
 
-  /// The real 3D liquid orb logo (assets/images/hero_liquid_orb.png
+  /// The real 3D liquid orb logo (assets/images/hero_liquid_orb.webp
   /// — the same orb the home screen uses). Falls back to a pure
   /// gradient orb on a fresh pull, where the PNG is not in the
   /// repo yet. Slow float + soft ambient glow.
@@ -389,7 +389,7 @@ class _AuthScreenState extends State<AuthScreen>
         ),
         child: ClipOval(
           child: Image.asset(
-            'assets/images/hero_liquid_orb.png',
+            'assets/images/hero_liquid_orb.webp',
             width: 88,
             height: 88,
             fit: BoxFit.cover,

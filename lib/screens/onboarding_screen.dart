@@ -625,7 +625,7 @@ class _LiquidOrbVisual extends StatelessWidget {
         ),
         child: ClipOval(
           child: Image.asset(
-            'assets/images/hero_liquid_orb.png',
+            'assets/images/hero_liquid_orb.webp',
             width: 168,
             height: 168,
             fit: BoxFit.cover,
@@ -739,11 +739,11 @@ class _WorldsVisual extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _miniOrb('assets/images/orb_khush.png'),
+            _miniOrb('assets/images/orb_khush.webp'),
             const SizedBox(width: 14),
-            _miniOrb('assets/images/orb_udaas.png', raised: true),
+            _miniOrb('assets/images/orb_udaas.webp', raised: true),
             const SizedBox(width: 14),
-            _miniOrb('assets/images/orb_ghussa.png'),
+            _miniOrb('assets/images/orb_ghussa.webp'),
           ],
         ),
         const SizedBox(height: 22),

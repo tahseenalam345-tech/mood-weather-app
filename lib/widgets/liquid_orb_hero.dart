@@ -12,7 +12,7 @@ import '../theme/mood_theme.dart';
 /// The big 3D liquid orb hero (v5 — real-time GPU fluid shader).
 ///
 /// Each mood has its own 3D liquid splash in `assets/images/` (for
-/// example `hero_khush.png`). When the `shaders/liquid_orb.frag`
+/// example `hero_khush.webp`). When the `shaders/liquid_orb.frag`
 /// GPU program and the mood's PNG texture are available, the orb is
 /// rendered via [FragmentProgram] + [CustomPaint] at 60 fps:
 /// multi-layered sinusoidal + simplex noise distorts the inner
@@ -23,7 +23,7 @@ import '../theme/mood_theme.dart';
 /// Fallback chain, so the app never crashes or shows a broken image:
 /// if `FragmentProgram.fromAsset` fails (e.g. older emulators) or a
 /// PNG is absent, it gracefully falls back to `Image.asset` →
-/// `hero_liquid_orb.png` → [_FallbackOrb].
+/// `hero_liquid_orb.webp` → [_FallbackOrb].
 class LiquidOrbHero extends StatefulWidget {
   const LiquidOrbHero({
     super.key,
@@ -409,9 +409,9 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
       onError: (Object error, StackTrace? stackTrace) {
         if (!mounted) return;
         if (!_triedFallbackAsset &&
-            assetPath != 'assets/images/hero_liquid_orb.png') {
+            assetPath != 'assets/images/hero_liquid_orb.webp') {
           _triedFallbackAsset = true;
-          _resolveAsset('assets/images/hero_liquid_orb.png');
+          _resolveAsset('assets/images/hero_liquid_orb.webp');
         } else {
           setState(() => _imageFailed = true);
         }
@@ -476,7 +476,7 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
       height: widget.targetHeight,
       fit: BoxFit.contain,
       errorBuilder: (context, error, stackTrace) => Image.asset(
-        'assets/images/hero_liquid_orb.png',
+        'assets/images/hero_liquid_orb.webp',
         height: widget.targetHeight,
         fit: BoxFit.contain,
         errorBuilder: (context, error, stackTrace) =>
