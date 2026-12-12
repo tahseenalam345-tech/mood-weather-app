@@ -8,6 +8,7 @@ import '../models/mood.dart';
 import '../services/ambient_sound_service.dart';
 import '../services/app_lock_service.dart';
 import '../services/auth_service.dart';
+import '../services/home_widget_service.dart';
 import '../services/mood_log_service.dart';
 import '../services/reminder_service.dart';
 import '../services/supabase_service.dart';
@@ -148,8 +149,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// [_setAppLockEnabled]).
   late bool _appLockEnabled;
 
-  /// Wallpaper Sync state (v1.10.0), persisted in Hive. Off by
-  /// default; [_wallpaperTarget] picks Home / Lock / Both.
+  /// Wallpaper Sync state (v1.10.0), persisted in Hive. ON by
+  /// default since v1.11.0 (only an explicitly stored OFF is
+  /// off); [_wallpaperTarget] picks Home / Lock / Both.
   late bool _wallpaperSyncEnabled;
   late WallpaperTarget _wallpaperTarget;
 
@@ -174,7 +176,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final (int, int) reminderTime = profile?.reminderTime ?? (20, 30);
     _reminderTime = TimeOfDay(hour: reminderTime.$1, minute: reminderTime.$2);
     _appLockEnabled = profile?.appLockEnabled ?? false;
-    _wallpaperSyncEnabled = profile?.wallpaperSyncEnabled ?? false;
+    _wallpaperSyncEnabled = profile?.wallpaperSyncEnabled ?? true;
     _wallpaperTarget = profile?.wallpaperTarget ?? WallpaperTarget.both;
     _loadVersion();
   }
@@ -427,6 +429,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (unit == _tempUnit) return;
     setState(() => _tempUnit = unit);
     widget.onTempUnitChanged?.call(unit);
+  }
+
+  // ------------------------------------------------------------------
+  // Home Screen Widget (v1.11.0)
+  // ------------------------------------------------------------------
+
+  /// Asks the launcher to pin the Mood Weather widget. When the
+  /// launcher cannot (older Android / OEM launcher), say plainly
+  /// how to add it by hand — Android never lets an app place a
+  /// widget silently.
+  Future<void> _addHomeWidget() async {
+    final bool prompted = await HomeWidgetService.requestPin();
+    if (!mounted) return;
+    _snack(
+      prompted
+          ? 'Follow the prompt to place the widget.'
+          : 'Long-press your home screen → Widgets → '
+                'Mood Weather to add it.',
+    );
   }
 
   // ------------------------------------------------------------------
@@ -1437,6 +1458,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                       ],
+                      const SizedBox(height: 8),
+                      // ---- Home Screen Widget (v1.11.0) ----
+                      // Android AppWidgetProvider: mood orb +
+                      // name, live weather line and the active
+                      // quote on an obsidian card, pushed fresh
+                      // on mood change / log save / weather
+                      // update. iOS/web have no widget target,
+                      // so the row explains instead.
+                      if (!HomeWidgetService.isSupported)
+                        const _Row(
+                          icon: Icons.widgets_outlined,
+                          iconTint: Color(0xFF9AD1FF),
+                          title: 'Home Screen Widget',
+                          subtitle:
+                              'Only available on Android — long-press '
+                              'your home screen → Widgets → Mood '
+                              'Weather',
+                        )
+                      else ...[
+                        const _Row(
+                          icon: Icons.widgets_outlined,
+                          iconTint: Color(0xFF9AD1FF),
+                          title: 'Home Screen Widget',
+                          subtitle:
+                              'Mood, live weather and quote on your '
+                              'home screen — updates with your mood',
+                        ),
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 44),
+                          child: _CardButton(
+                            label: 'Add Widget to Home Screen',
+                            icon: Icons.add_to_home_screen_outlined,
+                            onTap: _addHomeWidget,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 44),
+                          child: Text(
+                            'Or long-press your home screen → '
+                            'Widgets → Mood Weather. Tapping the '
+                            'widget opens the app.',
+                            style: AppFonts.jakarta(
+                              color: _kSubtitle,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1448,7 +1520,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: _Row(
                     icon: Icons.fingerprint_outlined,
                     iconTint: const Color(0xFFB7C3F5),
-                    title: 'Privacy & App Lock',
+                    title: 'App Lock (Fingerprint / Face ID / PIN)',
                     subtitle: _appLockEnabled
                         ? 'Locked on open — fingerprint, face or PIN'
                         : 'Lock the app with fingerprint, face or PIN',
