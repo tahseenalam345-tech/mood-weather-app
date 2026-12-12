@@ -242,8 +242,18 @@ class _LogScreenState extends State<LogScreen> {
     // v1.10.2 — lets Save collect a still-running recording
     // instead of silently saving the entry without its voice
     // note (the recorder only reports the path on stop).
-    final GlobalKey<_VoiceNoteRecorderRowState> recorderKey =
-        GlobalKey<_VoiceNoteRecorderRowState>();
+    // v1.10.4 — a plain controller instead of a GlobalKey: a
+    // keyed subtree inside this modal route (which rebuilds on
+    // every keyboard/MediaQuery change) can be grafted across
+    // the route during teardown, which is exactly the shape of
+    // the '_dependents.isEmpty' crash seen when recording
+    // failed with the mic busy in a call.
+    final _VoiceNoteRecorderController recorderController =
+        _VoiceNoteRecorderController();
+    // v1.10.4 — async recorder callbacks must never setState
+    // into this sheet after it starts closing.
+    bool sheetAlive = true;
+    bool saving = false;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -548,31 +558,38 @@ class _LogScreenState extends State<LogScreen> {
                         ),
                         const SizedBox(height: 10),
                         _VoiceNoteRecorderRow(
-                          key: recorderKey,
+                          controller: recorderController,
                           entryId: draftId,
                           initialPath: voiceNotePath,
                           initialSeconds: voiceNoteDurationSec,
                           accent: MoodTheme.byMood[selectedMood]!.orbBase,
                           ink: ink,
                           inkSoft: inkSoft,
-                          onChanged: (String? path, int seconds) =>
-                              setSheetState(() {
-                                voiceNotePath = path;
-                                voiceNoteDurationSec = seconds;
-                              }),
+                          onChanged: (String? path, int seconds) {
+                            if (!sheetAlive) return;
+                            setSheetState(() {
+                              voiceNotePath = path;
+                              voiceNoteDurationSec = seconds;
+                            });
+                          },
                         ),
                         const SizedBox(height: 24),
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton(
                             onPressed: () async {
+                              // v1.10.4 — one save at a time: a
+                              // double-tap must not collect/pop
+                              // twice while the first save runs.
+                              if (saving) return;
+                              saving = true;
                               final NavigatorState sheetNavigator =
                                   Navigator.of(sheetContext);
                               // v1.10.2 — if a take is still
                               // recording, stop and collect it
                               // first so the saved entry actually
                               // carries its voice note.
-                              await recorderKey.currentState?.stopIfRecording();
+                              await recorderController.stopIfRecording();
                               final String note = noteController.text.trim();
                               final MoodLogEntry savedEntry;
                               if (isEdit) {
@@ -627,6 +644,7 @@ class _LogScreenState extends State<LogScreen> {
                                         ),
                                       );
                                 }
+                                saving = false;
                                 return;
                               }
                               if (!mounted) return;
@@ -700,7 +718,10 @@ class _LogScreenState extends State<LogScreen> {
           },
         );
       },
-    ).whenComplete(noteController.dispose);
+    ).whenComplete(() {
+      sheetAlive = false;
+      noteController.dispose();
+    });
   }
 
   Widget _sheetWeatherRow(MoodLogEntry? entry, bool liveAvailable) {
@@ -1735,9 +1756,20 @@ class _EntryCard extends StatelessWidget {
 /// sheet without saving can never orphan an entry that still
 /// points at a deleted file (a re-record overwrites the same
 /// file, and a confirmed entry delete removes it).
+/// v1.10.4 — plain handle the sheet's Save button uses to
+/// collect a still-running take. Replaces a GlobalKey on the
+/// recorder row (see the note in _openEntrySheet).
+class _VoiceNoteRecorderController {
+  Future<void> Function()? _stopIfRecording;
+
+  Future<void> stopIfRecording() async {
+    await _stopIfRecording?.call();
+  }
+}
+
 class _VoiceNoteRecorderRow extends StatefulWidget {
   const _VoiceNoteRecorderRow({
-    super.key,
+    required this.controller,
     required this.entryId,
     required this.initialPath,
     required this.initialSeconds,
@@ -1747,6 +1779,7 @@ class _VoiceNoteRecorderRow extends StatefulWidget {
     required this.onChanged,
   });
 
+  final _VoiceNoteRecorderController controller;
   final String entryId;
   final String? initialPath;
   final int initialSeconds;
@@ -1789,22 +1822,34 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat();
+    widget.controller._stopIfRecording = stopIfRecording;
   }
 
   @override
   void dispose() {
+    // Detach every callback before teardown so nothing can call
+    // back into this row (or the sheet) while it is deactivating.
+    widget.controller._stopIfRecording = null;
+    _recorder.onAutoStop = null;
     _waveController.dispose();
     unawaited(_recorder.dispose());
     super.dispose();
   }
 
+  bool _busy = false;
+
   Future<void> _start() async {
+    // v1.10.4 — ignore taps while a start/stop is in flight: a
+    // double-tap used to race two native recorder starts.
+    if (_busy) return;
+    _busy = true;
     setState(() {
       _denied = false;
       _failed = false;
       _hint = null;
     });
     final VoiceNoteStart result = await _recorder.start(widget.entryId);
+    _busy = false;
     if (!mounted) return;
     switch (result) {
       case VoiceNoteStart.started:
@@ -1817,7 +1862,10 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
   }
 
   Future<void> _stop() async {
+    if (_busy) return;
+    _busy = true;
     final VoiceNoteResult? result = await _recorder.stop();
+    _busy = false;
     if (!mounted) return;
     if (result == null) {
       // Sub-second tap, or the take did not capture (v1.10.3
@@ -1891,7 +1939,9 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
           if (_failed) ...[
             const SizedBox(height: 8),
             Text(
-              'Couldn’t start recording on this device.',
+              'Couldn’t start recording — the microphone may be '
+              'in use by another app (like a call). End it and '
+              'tap record again.',
               style: AppFonts.jakarta(
                 color: widget.inkSoft,
                 fontSize: 12.5,
