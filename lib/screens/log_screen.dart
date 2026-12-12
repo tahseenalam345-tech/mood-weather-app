@@ -15,6 +15,7 @@ import '../widgets/info_sheet.dart';
 import '../widgets/mood_orb.dart';
 import '../widgets/placeholder_card.dart';
 import '../widgets/weather_condition_icon.dart';
+import '../widgets/scroll_activity.dart';
 
 /// Mood Log page (v1.1) — the full rich log.
 ///
@@ -316,6 +317,7 @@ class LogScreenState extends State<LogScreen> {
                   ),
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                   child: SingleChildScrollView(
+                    physics: kLightScrollPhysics,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -808,6 +810,7 @@ class LogScreenState extends State<LogScreen> {
       return SafeArea(
         top: false,
         child: SingleChildScrollView(
+          physics: kLightScrollPhysics,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           child: Column(
             children: [
@@ -837,6 +840,7 @@ class LogScreenState extends State<LogScreen> {
       child: Stack(
         children: [
           SingleChildScrollView(
+            physics: kLightScrollPhysics,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1259,6 +1263,7 @@ class LogScreenState extends State<LogScreen> {
     return SizedBox(
       height: 76,
       child: ListView.builder(
+        physics: kLightScrollPhysics,
         scrollDirection: Axis.horizontal,
         itemCount: daysInMonth,
         itemBuilder: (context, i) {
@@ -1350,6 +1355,7 @@ class LogScreenState extends State<LogScreen> {
           (label: 'With Notes Only', mood: null, notesOnly: true),
         ];
     return SingleChildScrollView(
+      physics: kLightScrollPhysics,
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
@@ -1947,7 +1953,11 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
-    )..repeat();
+    );
+    // v1.13.0: wave animates only while recording and not
+    // scrolling (was repeating forever, even idle in the sheet).
+    _recorder.recording.addListener(_syncWave);
+    scrollActiveNotifier.addListener(_syncWave);
     widget.controller._stopIfRecording = stopIfRecording;
   }
 
@@ -1956,6 +1966,8 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
     // Detach every callback before teardown so nothing can call
     // back into this row (or the sheet) while it is deactivating.
     widget.controller._stopIfRecording = null;
+    _recorder.recording.removeListener(_syncWave);
+    scrollActiveNotifier.removeListener(_syncWave);
     _recorder.onAutoStop = null;
     _waveController.dispose();
     unawaited(_recorder.dispose());
@@ -1963,6 +1975,15 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
   }
 
   bool _busy = false;
+
+  void _syncWave() {
+    if (!mounted) return;
+    if (_recorder.recording.value && !scrollActiveNotifier.value) {
+      if (!_waveController.isAnimating) _waveController.repeat();
+    } else {
+      _waveController.stop();
+    }
+  }
 
   Future<void> _start() async {
     // v1.10.4 — ignore taps while a start/stop is in flight: a

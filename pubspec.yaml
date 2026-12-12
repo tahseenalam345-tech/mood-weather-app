@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 1.12.1+1
+version: 1.13.0+1
 
 environment:
   sdk: ^3.14.0
@@ -17,8 +17,7 @@ dependencies:
   http: ^1.2.0
   # Device location for the live weather city (Phase 3).
   geolocator: ^13.0.0
-  # Tilt / motion for the leaf and rain effects (Phase 4).
-  sensors_plus: ^6.0.0
+  # v1.13.0: sensors_plus removed with the tilt parallax.
   # Share the mood card (Phase 4).
   share_plus: ^10.0.0
   # Render the share card to an image (Phase 4).
@@ -35,7 +34,7 @@ dependencies:
   # Per-mood background music + Tilawat (v2). Plays a local asset
   # first, falls back to a remote URL when the asset is missing.
   just_audio: ^0.9.46
-  mesh_gradient: ^1.3.8
+  # v1.13.0: mesh_gradient removed — static gradient base.
   google_fonts: ^9.0.0
   # Crisp vector weather icons (v4.14.4 — official Meteocons
   # @meteocons/svg-static fill SVGs in assets/icons/).
@@ -86,8 +85,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  shaders:
-    - shaders/liquid_orb.frag
+  # v1.13.0: no shaders — liquid_orb.frag removed with the
+  # static hero orb (file may remain in the repo, unbundled).
   # v4.13 — khush_sunrise.frag + udaas_storm.frag are DELETED:
   # Khush + Udaas are generated artwork (assets/images/
   # bg_khush.webp + bg_udaas.webp) now, no shaders.

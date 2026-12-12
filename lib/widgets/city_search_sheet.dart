@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/weather_service.dart';
+import 'scroll_activity.dart';
 
 /// Bottom sheet to pick the live-weather city.
 ///
@@ -176,6 +177,7 @@ class _CitySearchSheetState extends State<CitySearchSheet> {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 280),
                 child: ListView.builder(
+                  physics: kLightScrollPhysics,
                   shrinkWrap: true,
                   itemCount: _results.length,
                   itemBuilder: (context, index) {

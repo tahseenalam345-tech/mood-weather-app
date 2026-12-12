@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-import 'dart:ui';
 
 import 'package:gal/gal.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,30 +57,27 @@ Future<void> showShareCardPreview({
           ),
           child: ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
-                  color: sheetFill,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
-                  ),
+            // v1.13.0 faux glass: sheetFill is near-opaque, so
+            // the old backdrop blur added cost, not readability.
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
                 ),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                child: _SharePreviewBody(
-                  card: card,
-                  cardSize: cardSize,
-                  fileName: fileName,
-                  shareText: shareText,
-                  subject: subject,
-                  accent: filledAccent,
-                  ink: ink,
-                  inkSoft: inkSoft,
-                  title: title,
-                ),
+                color: sheetFill,
+                border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              child: _SharePreviewBody(
+                card: card,
+                cardSize: cardSize,
+                fileName: fileName,
+                shareText: shareText,
+                subject: subject,
+                accent: filledAccent,
+                ink: ink,
+                inkSoft: inkSoft,
+                title: title,
               ),
             ),
           ),

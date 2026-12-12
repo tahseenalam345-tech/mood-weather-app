@@ -8,6 +8,7 @@ import '../services/audio_coordinator.dart';
 import '../services/audio_library.dart';
 import '../theme/mood_theme.dart';
 import 'glass_card.dart';
+import 'scroll_activity.dart';
 
 /// Audio Studio bottom sheet (v1.2.0) — three clean tabs:
 /// Mood Sounds | Tilawat | Calm Music.
@@ -159,6 +160,7 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
                     onTap = _coordinator.playAmbientTrack;
                 }
                 return ListView.builder(
+                  physics: kLightScrollPhysics,
                   itemCount: entries.length,
                   itemBuilder: (context, index) {
                     final LibraryTrack entry = entries[index];

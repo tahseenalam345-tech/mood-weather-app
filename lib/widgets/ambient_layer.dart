@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
@@ -19,8 +18,7 @@ final Map<int, Paint> _glowPaintCache = <int, Paint>{};
 
 Paint _glowPaint(Color color, double alpha, {bool threeStop = false}) {
   final int bucket = (alpha * 32).round().clamp(0, 32);
-  final int key =
-      (color.toARGB32() << 7) | (bucket << 1) | (threeStop ? 1 : 0);
+  final int key = (color.toARGB32() << 7) | (bucket << 1) | (threeStop ? 1 : 0);
   return _glowPaintCache.putIfAbsent(key, () {
     final double a = bucket / 32;
     return Paint()
@@ -33,13 +31,8 @@ Paint _glowPaint(Color color, double alpha, {bool threeStop = false}) {
                 color.withValues(alpha: a * 0.35),
                 color.withValues(alpha: 0.0),
               ]
-            : <Color>[
-                color.withValues(alpha: a),
-                color.withValues(alpha: 0.0),
-              ],
-        threeStop
-            ? const <double>[0.0, 0.55, 1.0]
-            : const <double>[0.0, 1.0],
+            : <Color>[color.withValues(alpha: a), color.withValues(alpha: 0.0)],
+        threeStop ? const <double>[0.0, 0.55, 1.0] : const <double>[0.0, 1.0],
       )
       ..blendMode = BlendMode.screen;
   });
@@ -60,43 +53,11 @@ void _drawGlow(
   canvas.translate(center.dx, center.dy);
   canvas.scale(radius);
   canvas.drawCircle(
-      Offset.zero, 1, _glowPaint(color, alpha, threeStop: threeStop));
+    Offset.zero,
+    1,
+    _glowPaint(color, alpha, threeStop: threeStop),
+  );
   canvas.restore();
-}
-
-/// v1.9.1 perf — ShaderMask whose fade shader is created once
-/// per bounds and cached, instead of a fresh createShader() on
-/// every repaint of the animated child underneath.
-class _CachedFadeMask extends StatefulWidget {
-  const _CachedFadeMask({required this.gradient, required this.child});
-
-  final LinearGradient gradient;
-  final Widget child;
-
-  @override
-  State<_CachedFadeMask> createState() => _CachedFadeMaskState();
-}
-
-class _CachedFadeMaskState extends State<_CachedFadeMask> {
-  Rect? _bounds;
-  Shader? _shader;
-
-  Shader _callback(Rect bounds) {
-    if (_bounds != bounds) {
-      _bounds = bounds;
-      _shader = widget.gradient.createShader(bounds);
-    }
-    return _shader!;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ShaderMask(
-      shaderCallback: _callback,
-      blendMode: BlendMode.dstIn,
-      child: widget.child,
-    );
-  }
 }
 
 /// Ambient mood layer (v4.4) — the living sky behind the glass.
@@ -267,12 +228,10 @@ class _AmbientLayerState extends State<AmbientLayer>
   }
 
   void _buildSpecs() {
-    final math.Random rand =
-        math.Random(widget.mood.index * 7919 + 13);
+    final math.Random rand = math.Random(widget.mood.index * 7919 + 13);
     switch (widget.mood) {
       case Mood.purSukoon:
-        _falls = List<_FallSpec>.generate(
-            10, (_) => _FallSpec.petal(rand));
+        _falls = List<_FallSpec>.generate(10, (_) => _FallSpec.petal(rand));
       default:
         _falls = const <_FallSpec>[];
     }
@@ -301,8 +260,7 @@ class _AmbientLayerState extends State<AmbientLayer>
       cacheWidth: cacheWidth,
       cacheHeight: cacheHeight,
       filterQuality: FilterQuality.medium,
-      errorBuilder: (context, error, stackTrace) =>
-          const SizedBox.shrink(),
+      errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
     );
     if (opacity >= 1.0) return image;
     return Opacity(opacity: opacity, child: image);
@@ -363,8 +321,8 @@ class _AmbientLayerState extends State<AmbientLayer>
           // AnimatedBuilder.
           final double flashBoost =
               widget.mood == Mood.udaas && widget.lightningFlash != null
-                  ? widget.lightningFlash!.value * 0.45
-                  : 0.0;
+              ? widget.lightningFlash!.value * 0.45
+              : 0.0;
           return Stack(
             children: <Widget>[
               // Soft radial glow behind the orb — the lens flare
@@ -423,7 +381,7 @@ class _AmbientLayerState extends State<AmbientLayer>
   // never a black screen.
   List<Widget> _khushLayers(double t, double w, double h) {
     return <Widget>[
-      _breathingBackground('assets/images/bg_khush.webp', 'khush_sunrise'),
+      _staticBackground('assets/images/bg_khush.webp', 'khush_sunrise'),
     ];
   }
 
@@ -443,81 +401,35 @@ class _AmbientLayerState extends State<AmbientLayer>
   // glow through [lightningFlash].
   List<Widget> _udaasLayers(double t, double w, double h) {
     return <Widget>[
-      _breathingBackground('assets/images/bg_udaas.webp', 'udaas_storm'),
+      _staticBackground('assets/images/bg_udaas.webp', 'udaas_storm'),
       _rainOverlay(t),
     ];
   }
 
-  /// Full-screen generated artwork with a slow breathing zoom
-  /// (v4.13) — scale 1.03 → 1.08 over 12 s, easeInOut,
-  /// infinite reverse. The image IS the whole scene now: no
-  /// shader, no code-drawn hills, no code-drawn birds. If the
-  /// PNG is missing (fresh pull before the delivered artwork
-  /// is placed) the errorBuilder renders nothing and the mesh
-  /// gradient underneath still shows — never a crash, never a
-  /// black screen. The scale never drops below 1.03, so the
-  /// cover-fit image always overhangs the screen edges and no
-  /// gap can appear while it breathes.
-  ///
-  /// Ghussa (v4.13.1) breathes harder: scale 1.03 → 1.09 with
-  /// a horizontal wind sway (moveX -8 → +8) over 8 s.
-  /// Thaka Hua (v4.13.5) breathes softer: scale 1.02 → 1.07
-  /// over 16 s, no sway.
-  Widget _breathingBackground(
-    String asset,
-    String key, {
-    double scaleBegin = 1.03,
-    double scaleEnd = 1.08,
-    int durationMs = 12000,
-    double moveX = 0.0,
-  }) {
-    // v1.8.0 perf: decode the full-screen artwork at screen
-    // width (x1.1 headroom for the breathing scale) instead of
-    // full resolution, and cache it in its own layer so the
-    // scale/sway transforms composite instead of repainting.
-    // Identical pixels on screen, far less memory + GPU work.
-    final int decodeWidth = (MediaQuery.sizeOf(context).width *
-            MediaQuery.devicePixelRatioOf(context) *
-            1.1)
-        .round();
-    // v1.9.1: explicit height bound at the artwork's exact
-    // 9:16 aspect, so the decode is identical to the v1.8.0
-    // width-only decode — bounded on both axes, no distortion.
-    final int decodeHeight = (decodeWidth * 16 / 9).round();
-    final Widget image = RepaintBoundary(
-      child: Image.asset(
-        asset,
-        fit: BoxFit.cover,
-        cacheWidth: decodeWidth,
-        cacheHeight: decodeHeight,
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (context, error, stackTrace) =>
-            const SizedBox.shrink(),
-      ),
-    );
-    // NOTE: no `Widget` type annotation here — the inferred
-    // type is `Animate`, and the flutter_animate effect
-    // extensions (scale/moveX) live on `AnimateManager`, so
-    // annotating as `Widget` would hide `.moveX()`.
-    final animated = image
-        .animate(onPlay: (controller) => controller.repeat(reverse: true))
-        .scale(
-          begin: Offset(scaleBegin, scaleBegin),
-          end: Offset(scaleEnd, scaleEnd),
-          duration: durationMs.ms,
-          curve: Curves.easeInOut,
-        );
-    final Widget swayed = moveX == 0.0
-        ? animated
-        : animated.moveX(
-            begin: -moveX,
-            end: moveX,
-            duration: durationMs.ms,
-            curve: Curves.easeInOut,
-          );
+  /// Full-screen generated artwork, STATIC (v1.13.0
+  /// lightweight rendering — the breathing zoom/sway loops are
+  /// gone, so the GPU never re-transforms a huge background
+  /// image 60 times a second). Decoded once at exact screen
+  /// width x devicePixelRatio, low filter quality, cached in
+  /// its own layer. If the artwork is missing (fresh pull) the
+  /// errorBuilder renders nothing and the gradient underneath
+  /// still shows — never a crash, never a black screen.
+  Widget _staticBackground(String asset, String key) {
+    final int decodeWidth =
+        (MediaQuery.sizeOf(context).width *
+                MediaQuery.devicePixelRatioOf(context))
+            .round();
     return Positioned.fill(
       key: ValueKey<String>(key),
-      child: swayed,
+      child: RepaintBoundary(
+        child: Image.asset(
+          asset,
+          fit: BoxFit.cover,
+          cacheWidth: decodeWidth,
+          filterQuality: FilterQuality.low,
+          errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+        ),
+      ),
     );
   }
 
@@ -533,9 +445,7 @@ class _AmbientLayerState extends State<AmbientLayer>
       right: 0,
       bottom: 0,
       child: ClipRect(
-        child: CustomPaint(
-          painter: _RainPainter(t: t),
-        ),
+        child: CustomPaint(painter: _RainPainter(t: t)),
       ),
     );
   }
@@ -578,42 +488,23 @@ class _AmbientLayerState extends State<AmbientLayer>
       // an intense zoom + wind sway. If the PNG is missing
       // the dark crimson mesh gradient underneath still shows
       // — never a crash, never a black screen.
-      _breathingBackground(
-        'assets/images/bg_ghussa.webp',
-        'ghussa_artwork',
-        scaleEnd: 1.09,
-        durationMs: 8000,
-        moveX: 8.0,
-      ),
+      _staticBackground('assets/images/bg_ghussa.webp', 'ghussa_artwork'),
       // 2. Soft lava heat pulse — a borderless warm
       // orange-amber radial glow (BlendMode.screen, opacity
       // 0.15 → 0.35 on the 55 s loop) over the crater + lava
       // rivers, so the molten lava visibly breathes and
       // radiates heat. Soft edges only: no bands, no lines.
       Positioned.fill(
-        child: CustomPaint(
-          painter: _LavaHeatPulsePainter(v: v),
-        ),
+        child: CustomPaint(painter: _LavaHeatPulsePainter(v: v)),
       ),
       // 3. Rising volcanic steam / smoke (Bhaap / Dhua) — 3
       // soft semi-transparent wisps drifting up from the hot
       // lava streams at the bottom, dissolving as they rise
       // (vertical ShaderMask fade).
+      // v1.13.0: no ShaderMask fade — the wisps are soft radial
+      // gradients that already dissolve on their own.
       Positioned.fill(
-        child: _CachedFadeMask(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              Color(0x00FFFFFF),
-              Color(0xFFFFFFFF),
-            ],
-            stops: <double>[0.0, 0.55],
-          ),
-          child: CustomPaint(
-            painter: _SmokeWispPainter(v: v),
-          ),
-        ),
+        child: CustomPaint(painter: _SmokeWispPainter(v: v)),
       ),
     ];
   }
@@ -648,30 +539,20 @@ class _AmbientLayerState extends State<AmbientLayer>
     return <Widget>[
       // 1. The generated artwork, full-screen, breathing with
       // a slow peaceful zoom.
-      _breathingBackground(
-        'assets/images/bg_thaka.webp',
-        'thaka_artwork',
-        scaleBegin: 1.02,
-        scaleEnd: 1.07,
-        durationMs: 16000,
-      ),
+      _staticBackground('assets/images/bg_thaka.webp', 'thaka_artwork'),
       // 2. Soft silver-indigo moonlit halo over the crescent
       // moon in the upper-left — a borderless radial glow
       // (BlendMode.screen, opacity 0.15 → 0.30) breathing
       // slowly on the 60 s drift clock.
       Positioned.fill(
-        child: CustomPaint(
-          painter: _ThakaMoonHaloPainter(t: t),
-        ),
+        child: CustomPaint(painter: _ThakaMoonHaloPainter(t: t)),
       ),
       // 3. Twinkling starlight sparkles + a shooting star
       // every ~6 s across the upper sky. Ultra-fine 1–2 px
       // soft radial glows only — no cartoon shapes, no thick
       // lines.
       Positioned.fill(
-        child: CustomPaint(
-          painter: _ThakaStarlightPainter(t: t),
-        ),
+        child: CustomPaint(painter: _ThakaStarlightPainter(t: t)),
       ),
     ];
   }
@@ -706,20 +587,12 @@ class _AmbientLayerState extends State<AmbientLayer>
       // a slow hypnotic zoom + gentle sway. If the PNG is
       // missing the dark violet mesh gradient underneath still
       // shows — never a crash, never a black screen.
-      _breathingBackground(
-        'assets/images/bg_pareshan.webp',
-        'pareshan_artwork',
-        scaleEnd: 1.08,
-        durationMs: 14000,
-        moveX: 6.0,
-      ),
+      _staticBackground('assets/images/bg_pareshan.webp', 'pareshan_artwork'),
       // 2. Dim diffused moonlight pulse from the upper sky —
       // a soft silver-lavender radial glow (BlendMode.screen)
       // breathing slowly on the 60 s drift clock.
       Positioned.fill(
-        child: CustomPaint(
-          painter: _PareshanLightPainter(t: t),
-        ),
+        child: CustomPaint(painter: _PareshanLightPainter(t: t)),
       ),
       // 3. Living drifting foreground mist (Dhundh) — two
       // FULL-SCREEN soft mist layers rolling in OPPOSING
@@ -744,55 +617,31 @@ class _AmbientLayerState extends State<AmbientLayer>
       // as a line) so no blob is ever clipped hard by the
       // screen edge. Soft radial-gradient mist blobs
       // (BlendMode.screen, opacity ~0.20).
+      // v1.13.0: no ShaderMask fade — every blob is a radial
+      // gradient fading to transparent, so the mist still has
+      // no edge or seam anywhere.
       Positioned.fill(
-        child: _CachedFadeMask(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              Color(0x00FFFFFF),
-              Color(0x8CFFFFFF),
-              Color(0xFFFFFFFF),
-              Color(0xFFFFFFFF),
-              Color(0x8CFFFFFF),
-              Color(0x00FFFFFF),
-            ],
-            stops: <double>[0.0, 0.05, 0.10, 0.90, 0.95, 1.0],
-          ),
-          child: CustomPaint(
-            painter: _FogDriftPainter(
-              t: t,
-              reverse: false,
-              seed: 4134,
-              yMin: 0.05,
-              yMax: 0.80,
-            ),
+        child: CustomPaint(
+          painter: _FogDriftPainter(
+            t: t,
+            reverse: false,
+            seed: 4134,
+            yMin: 0.05,
+            yMax: 0.80,
           ),
         ),
       ),
+      // v1.13.0: no ShaderMask fade — every blob is a radial
+      // gradient fading to transparent, so the mist still has
+      // no edge or seam anywhere.
       Positioned.fill(
-        child: _CachedFadeMask(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              Color(0x00FFFFFF),
-              Color(0x8CFFFFFF),
-              Color(0xFFFFFFFF),
-              Color(0xFFFFFFFF),
-              Color(0x8CFFFFFF),
-              Color(0x00FFFFFF),
-            ],
-            stops: <double>[0.0, 0.05, 0.10, 0.90, 0.95, 1.0],
-          ),
-          child: CustomPaint(
-            painter: _FogDriftPainter(
-              t: t,
-              reverse: true,
-              seed: 134,
-              yMin: 0.20,
-              yMax: 0.95,
-            ),
+        child: CustomPaint(
+          painter: _FogDriftPainter(
+            t: t,
+            reverse: true,
+            seed: 134,
+            yMin: 0.20,
+            yMax: 0.95,
           ),
         ),
       ),
@@ -800,9 +649,7 @@ class _AmbientLayerState extends State<AmbientLayer>
       // curved paths (sin/cos) — no straight lines, no hard
       // circles.
       Positioned.fill(
-        child: CustomPaint(
-          painter: _MistMotePainter(t: t),
-        ),
+        child: CustomPaint(painter: _MistMotePainter(t: t)),
       ),
     ];
   }
@@ -831,13 +678,7 @@ class _AmbientLayerState extends State<AmbientLayer>
     final List<Widget> layers = <Widget>[
       // 1. The generated artwork, full-screen at the very
       // bottom of the stack, breathing gently like a breeze.
-      _breathingBackground(
-        'assets/images/bg_sukoon.webp',
-        'sukoon_artwork',
-        scaleBegin: 1.02,
-        scaleEnd: 1.06,
-        durationMs: 16000,
-      ),
+      _staticBackground('assets/images/bg_sukoon.webp', 'sukoon_artwork'),
       // 2. The realistic 3D sakura branch extending from the
       // top-right corner, swaying gently in the breeze.
       // UNTOUCHED since before v4.13.7.
@@ -851,13 +692,11 @@ class _AmbientLayerState extends State<AmbientLayer>
           alignment: Alignment.topRight,
           child: _overlay(
             widget.theme.ambientOverlay,
-            cacheWidth: (branchSize *
-                    MediaQuery.devicePixelRatioOf(context))
+            cacheWidth: (branchSize * MediaQuery.devicePixelRatioOf(context))
                 .round(),
-            cacheHeight: (branchSize *
-                    0.67 *
-                    MediaQuery.devicePixelRatioOf(context))
-                .round(),
+            cacheHeight:
+                (branchSize * 0.67 * MediaQuery.devicePixelRatioOf(context))
+                    .round(),
           ),
         ),
       ),
@@ -867,7 +706,8 @@ class _AmbientLayerState extends State<AmbientLayer>
     for (final _FallSpec spec in _falls) {
       final double p = (t * spec.speed + spec.phase) % 1.0;
       final double top = p * (h + 120) - 60;
-      final double left = spec.x * w +
+      final double left =
+          spec.x * w +
           math.sin((t * 2.0 + spec.phase) * math.pi * 2) * spec.sway +
           top * 0.22;
       layers.add(
@@ -882,8 +722,11 @@ class _AmbientLayerState extends State<AmbientLayer>
               opacity: spec.opacity,
               // v1.8.0 perf: every petal shares ONE small
               // decode (96 px) instead of the full sprite.
-              child: _overlay(widget.theme.ambientSprite,
-                  cacheWidth: 96, cacheHeight: 87),
+              child: _overlay(
+                widget.theme.ambientSprite,
+                cacheWidth: 96,
+                cacheHeight: 87,
+              ),
             ),
           ),
         ),
@@ -997,8 +840,8 @@ class _RainPainter extends CustomPainter {
 
   static List<_RainStreak> _buildStreaks() {
     final math.Random rand = math.Random(413);
-    // v1.9.1 perf: capped at 32 streaks (was 36).
-    return List<_RainStreak>.generate(32, (int i) {
+    // v1.13.0 lightweight: capped at 18 streaks (was 32).
+    return List<_RainStreak>.generate(18, (int i) {
       final bool near = i % 3 != 0;
       return _RainStreak(
         x: rand.nextDouble(),
@@ -1043,18 +886,13 @@ class _RainPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RainPainter oldDelegate) =>
-      t != oldDelegate.t;
+  bool shouldRepaint(covariant _RainPainter oldDelegate) => t != oldDelegate.t;
 }
 
 /// One rising smoke/steam wisp (v4.13.2): a soft chain of
 /// mist blobs drifting up from the hot lava streams.
 class _SmokeWisp {
-  const _SmokeWisp({
-    required this.x,
-    required this.speed,
-    required this.phase,
-  });
+  const _SmokeWisp({required this.x, required this.speed, required this.phase});
 
   /// Horizontal center, 0..1 of the width.
   final double x;
@@ -1099,8 +937,7 @@ class _LavaHeatPulsePainter extends CustomPainter {
     // Mid-slope flow glow: the lava rivers running down
     // into the valley, slightly dimmer and a breath behind
     // the crater.
-    final double flowPulse =
-        0.5 + 0.5 * math.sin((v + 0.18) * math.pi * 2);
+    final double flowPulse = 0.5 + 0.5 * math.sin((v + 0.18) * math.pi * 2);
     _glow(
       canvas,
       Offset(size.width * 0.52, size.height * 0.62),
@@ -1113,7 +950,12 @@ class _LavaHeatPulsePainter extends CustomPainter {
   /// One borderless radial glow, fading to fully
   /// transparent at its edge.
   void _glow(
-      Canvas canvas, Offset center, double radius, Color color, double alpha) {
+    Canvas canvas,
+    Offset center,
+    double radius,
+    Color color,
+    double alpha,
+  ) {
     // v1.9.1: cached glow paint, zero per-frame allocation.
     _drawGlow(canvas, center, radius, color, alpha, threeStop: true);
   }
@@ -1155,15 +997,19 @@ class _SmokeWispPainter extends CustomPainter {
         if (life <= 0.02) continue;
         final double y = size.height * (0.98 - q * 0.72);
         final double wobble =
-            math.sin((q * 3.0 + w.phase) * math.pi * 2) *
-                size.width * 0.03;
+            math.sin((q * 3.0 + w.phase) * math.pi * 2) * size.width * 0.03;
         final double cx = w.x * size.width + wobble;
         final double r = 18.0 + q * 52.0;
         // Warm lava-lit smoke, additive (screen) so it reads
         // as glowing steam over the dark valley instead of
         // flat grey dust. Cached paint (v1.9.1).
-        _drawGlow(canvas, Offset(cx, y), r, const Color(0xFFE6D5C2),
-            0.28 * life);
+        _drawGlow(
+          canvas,
+          Offset(cx, y),
+          r,
+          const Color(0xFFE6D5C2),
+          0.28 * life,
+        );
       }
     }
   }
@@ -1241,11 +1087,9 @@ class _FogDriftPainter extends CustomPainter {
 
   final List<_FogBlob> _blobs;
 
-  static final Map<int, List<_FogBlob>> _cache =
-      <int, List<_FogBlob>>{};
+  static final Map<int, List<_FogBlob>> _cache = <int, List<_FogBlob>>{};
 
-  static List<_FogBlob> _blobsFor(
-      int seed, double yMin, double yMax) {
+  static List<_FogBlob> _blobsFor(int seed, double yMin, double yMax) {
     return _cache.putIfAbsent(seed, () {
       final math.Random rand = math.Random(seed);
       return List<_FogBlob>.generate(10, (int i) {
@@ -1272,8 +1116,13 @@ class _FogDriftPainter extends CustomPainter {
       final double dir = reverse ? 1.0 - q : q;
       final double cx = dir * span - 180.0;
       final double cy = b.y * size.height;
-      _drawGlow(canvas, Offset(cx, cy), b.radius,
-          const Color(0xFFD8CFF2), b.alpha);
+      _drawGlow(
+        canvas,
+        Offset(cx, cy),
+        b.radius,
+        const Color(0xFFD8CFF2),
+        b.alpha,
+      );
     }
   }
 
@@ -1354,8 +1203,13 @@ class _MistMotePainter extends CustomPainter {
       final double cy = m.y * size.height + math.cos(a * 0.7) * m.sway;
       // Gentle twinkle: the mote breathes in and out as it drifts.
       final double twinkle = 0.6 + 0.4 * math.sin(a * 2.0);
-      _drawGlow(canvas, Offset(cx, cy), m.radius,
-          const Color(0xFFE8E0F7), m.alpha * twinkle);
+      _drawGlow(
+        canvas,
+        Offset(cx, cy),
+        m.radius,
+        const Color(0xFFE8E0F7),
+        m.alpha * twinkle,
+      );
     }
   }
 
@@ -1389,8 +1243,7 @@ class _PareshanLightPainter extends CustomPainter {
       alpha,
     );
     // A fainter second pool, upper-right, a breath behind.
-    final double secondPulse =
-        0.5 + 0.5 * math.sin((t + 0.35) * math.pi * 2);
+    final double secondPulse = 0.5 + 0.5 * math.sin((t + 0.35) * math.pi * 2);
     _glow(
       canvas,
       Offset(size.width * 0.72, -size.height * 0.02),
@@ -1403,7 +1256,12 @@ class _PareshanLightPainter extends CustomPainter {
   /// One borderless radial glow, fading to fully transparent
   /// at its edge.
   void _glow(
-      Canvas canvas, Offset center, double radius, Color color, double alpha) {
+    Canvas canvas,
+    Offset center,
+    double radius,
+    Color color,
+    double alpha,
+  ) {
     // v1.9.1: cached glow paint, zero per-frame allocation.
     _drawGlow(canvas, center, radius, color, alpha, threeStop: true);
   }
@@ -1441,8 +1299,7 @@ class _ThakaMoonHaloPainter extends CustomPainter {
     // A fainter second pool lower in the sky, a breath
     // behind the moon, so the halo never looks like a
     // single hard disc.
-    final double secondPulse =
-        0.5 + 0.5 * math.sin((t + 0.4) * math.pi * 2);
+    final double secondPulse = 0.5 + 0.5 * math.sin((t + 0.4) * math.pi * 2);
     _glow(
       canvas,
       Offset(size.width * 0.38, size.height * 0.42),
@@ -1455,7 +1312,12 @@ class _ThakaMoonHaloPainter extends CustomPainter {
   /// One borderless radial glow, fading to fully transparent
   /// at its edge.
   void _glow(
-      Canvas canvas, Offset center, double radius, Color color, double alpha) {
+    Canvas canvas,
+    Offset center,
+    double radius,
+    Color color,
+    double alpha,
+  ) {
     // v1.9.1: cached glow paint, zero per-frame allocation.
     _drawGlow(canvas, center, radius, color, alpha, threeStop: true);
   }
@@ -1518,8 +1380,8 @@ class _ThakaStarlightPainter extends CustomPainter {
 
   static List<_ThakaSparkle> _buildSparkles() {
     final math.Random rand = math.Random(4135);
-    // v1.9.1 perf: capped at 32 sparkles (was 36).
-    return List<_ThakaSparkle>.generate(32, (int i) {
+    // v1.13.0 lightweight: capped at 18 sparkles (was 32).
+    return List<_ThakaSparkle>.generate(18, (int i) {
       return _ThakaSparkle(
         x: rand.nextDouble(),
         // Upper two-thirds of the sky, where the stars are.
@@ -1540,8 +1402,13 @@ class _ThakaStarlightPainter extends CustomPainter {
       final double a = (t * s.speed + s.phase) * math.pi * 2;
       final double twinkle = 0.55 + 0.45 * math.sin(a);
       final Offset c = Offset(s.x * size.width, s.y * size.height);
-      _drawGlow(canvas, c, s.radius, const Color(0xFFE8ECFF),
-          s.alpha * twinkle);
+      _drawGlow(
+        canvas,
+        c,
+        s.radius,
+        const Color(0xFFE8ECFF),
+        s.alpha * twinkle,
+      );
     }
 
     // 2. Shooting star — one per ~6 s window. The window
@@ -1556,8 +1423,7 @@ class _ThakaStarlightPainter extends CustomPainter {
     if (p > 0.22) return;
     final double envelope = math.sin((p / 0.22) * math.pi);
     if (envelope <= 0.02) return;
-    final double jitter =
-        (math.sin(k * 12.9898) * 43758.5453) % 1.0 * 0.10;
+    final double jitter = (math.sin(k * 12.9898) * 43758.5453) % 1.0 * 0.10;
     final double startX = size.width * (0.72 + jitter);
     final double startY = size.height * (0.06 + jitter * 0.5);
     // The head travels diagonally down-left across the upper
@@ -1578,12 +1444,16 @@ class _ThakaStarlightPainter extends CustomPainter {
     canvas.save();
     canvas.translate(tailX, tailY);
     canvas.rotate(math.atan2(dy, dx));
-    canvas.drawLine(
-        Offset.zero, Offset(len, 0), _streakPaint(len, envelope));
+    canvas.drawLine(Offset.zero, Offset(len, 0), _streakPaint(len, envelope));
     canvas.restore();
     // Glowing head — a soft radial glow, not a hard dot.
-    _drawGlow(canvas, Offset(headX, headY), 3.0,
-        const Color(0xFFFFFFFF), 0.9 * envelope);
+    _drawGlow(
+      canvas,
+      Offset(headX, headY),
+      3.0,
+      const Color(0xFFFFFFFF),
+      0.9 * envelope,
+    );
   }
 
   /// Cached streak paints keyed by streak length + envelope

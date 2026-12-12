@@ -1,9 +1,8 @@
-import 'dart:ui';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
+import 'scroll_activity.dart';
 
 /// One section of an info sheet: an icon, a heading and the body
 /// text that explains one real behaviour of the screen.
@@ -102,93 +101,91 @@ Future<void> showInfoSheet({
           ),
           child: ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(28),
-                  ),
-                  color: sheetColor,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
-                  ),
+            // v1.13.0 faux glass: sheetFill is near-opaque, so
+            // the old backdrop blur added cost, not readability.
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
                 ),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: inkSoft.withValues(alpha: 0.35),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                color: sheetColor,
+                border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: inkSoft.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        const SizedBox(width: 40),
-                        Expanded(
-                          child: Text(
-                            title,
-                            textAlign: TextAlign.center,
-                            style: AppFonts.jakarta(
-                              color: ink,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      const SizedBox(width: 40),
+                      Expanded(
+                        child: Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        tooltip: 'Close',
+                        iconSize: 22,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 40,
+                          height: 40,
+                        ),
+                        icon: Icon(Icons.close, color: ink),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    style: AppFonts.jakarta(
+                      color: inkSoft,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      physics: kLightScrollPhysics,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (int i = 0; i < sections.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 20),
+                            _InfoSectionRow(
+                              section: sections[i],
+                              ink: ink,
+                              inkSoft: inkSoft,
+                              accent: iconAccent,
                             ),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => Navigator.of(sheetContext).pop(),
-                          tooltip: 'Close',
-                          iconSize: 22,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 40,
-                            height: 40,
-                          ),
-                          icon: Icon(Icons.close, color: ink),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      textAlign: TextAlign.center,
-                      style: AppFonts.jakarta(
-                        color: inkSoft,
-                        fontSize: 13,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (int i = 0; i < sections.length; i++) ...[
-                              if (i > 0) const SizedBox(height: 20),
-                              _InfoSectionRow(
-                                section: sections[i],
-                                ink: ink,
-                                inkSoft: inkSoft,
-                                accent: iconAccent,
-                              ),
-                            ],
-                            const SizedBox(height: 8),
                           ],
-                        ),
+                          const SizedBox(height: 8),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

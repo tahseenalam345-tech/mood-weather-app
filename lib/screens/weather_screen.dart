@@ -13,6 +13,7 @@ import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/weather_condition_icon.dart';
+import '../widgets/scroll_activity.dart';
 
 /// Maps a city's live weather to one of the app's six
 /// atmospheric backgrounds (v4.14).
@@ -324,7 +325,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
         color: Colors.white,
         backgroundColor: const Color(0xFF1B1F32),
         child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
+          physics: kLightScrollPhysics,
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -500,6 +501,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 240),
         child: ListView.builder(
+          physics: kLightScrollPhysics,
           shrinkWrap: true,
           itemCount: _suggestions.length,
           itemBuilder: (context, index) {
@@ -544,6 +546,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
     return SizedBox(
       height: 38,
       child: ListView(
+        physics: kLightScrollPhysics,
         scrollDirection: Axis.horizontal,
         children: [
           _chip(
@@ -754,6 +757,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
           SizedBox(
             height: 116,
             child: ListView(
+              physics: kLightScrollPhysics,
               scrollDirection: Axis.horizontal,
               // v4.14.3 — hourly cards plus a Sunrise / Sunset card
               // inserted at its matching hour slot (see

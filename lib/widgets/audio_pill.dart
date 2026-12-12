@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/audio_coordinator.dart';
 import '../theme/mood_theme.dart';
+import 'scroll_activity.dart';
 
 /// Header audio pill (v1.2.0; v1.2.1 pill-overflow fix) — the single
 /// audio control in the top bar, replacing the old standalone music
@@ -63,20 +64,24 @@ class _AudioPillState extends State<AudioPill>
       duration: const Duration(milliseconds: 900),
     );
     widget.coordinator.state.addListener(_syncEq);
+    // v1.13.0: EQ wave pauses while scrolling.
+    scrollActiveNotifier.addListener(_syncEq);
     _syncEq();
   }
 
   @override
   void dispose() {
     widget.coordinator.state.removeListener(_syncEq);
+    scrollActiveNotifier.removeListener(_syncEq);
     _eqController.dispose();
     super.dispose();
   }
 
-  /// The wave runs only while something is actually playing.
+  /// The wave runs only while something is actually playing
+  /// and the user is not scrolling (v1.13.0).
   void _syncEq() {
     if (!mounted) return;
-    if (widget.coordinator.state.value.playing) {
+    if (widget.coordinator.state.value.playing && !scrollActiveNotifier.value) {
       if (!_eqController.isAnimating) _eqController.repeat();
     } else {
       _eqController.stop();
@@ -100,7 +105,7 @@ class _AudioPillState extends State<AudioPill>
     // v1.12.1 — textPrimary, not headerTextColor: the Khush
     // header colour is ivory, invisible on this light glass pill.
     final Color textColor = widget.theme.textPrimary;
-    // v1.9.1 perf: flat translucent pill (no BackdropFilter on
+    // Flat translucent faux-glass pill (no backdrop blur on
     // this small always-visible bar); fill alpha boosted so it
     // reads exactly as frosted over the live scene.
     final Color pillFill = widget.theme.cardFill.withValues(

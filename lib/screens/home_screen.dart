@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -18,6 +17,7 @@ import '../widgets/glass_card.dart';
 import '../widgets/liquid_orb_hero.dart';
 import '../widgets/mood_orb.dart';
 import '../widgets/placeholder_card.dart';
+import '../widgets/scroll_activity.dart';
 import '../widgets/weather_chip.dart';
 import '../widgets/weekly_report_card.dart';
 
@@ -117,7 +117,7 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onDismissRescue;
 
   /// v1.9.0 — hold-to-admire: true while the user press-and-
-  /// holds empty Home space. Every foreground element except
+  /// holds the eye button. Every foreground element except
   /// the centre orb (and the scene behind everything) fades
   /// out over 250 ms and stops taking touches; releasing the
   /// finger fades it all back. State lives in the shell, which
@@ -145,7 +145,7 @@ class HomeScreen extends StatelessWidget {
       : null;
 
   /// v1.9.0 — hold-to-admire fade: foreground UI fades out over
-  /// 250 ms while the user holds empty space, and ignores
+  /// 250 ms while the user holds the eye button, and ignores
   /// touches while hidden so invisible buttons can never be
   /// tapped. At rest (opacity 1) this costs nothing — the
   /// layout, sizes and animations are exactly as before.
@@ -162,270 +162,296 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // v1.9.0 — press-and-hold empty space to admire the
-    // atmosphere. Translucent, so every existing gesture keeps
-    // working exactly as before: mood-orb taps, the centre
-    // orb's long-press breathing (the inner recognizer wins
-    // the arena), quote taps, scrolling (a drag beats the
-    // long-press deadline) and the tap ripple on the scene.
-    // Interactive elements absorb their own long-press (orb
-    // cells, quote card, Breathe pill) so holding THEM never
-    // triggers admire — only empty space does.
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onLongPressStart: (_) => onAdmireStart?.call(),
-      onLongPressEnd: (_) => onAdmireEnd?.call(),
-      onLongPressCancel: () => onAdmireEnd?.call(),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Personalised greeting. Uses the header colour —
-              // crisp white on Udaas, where the storm clouds cover
-              // the top of the screen. v4.9 — a subtle drop shadow
-              // keeps it crisp over the richer Khush dawn sky.
-              _fade(
-                Text(
-                  greeting,
-                  textAlign: TextAlign.center,
-                  style: AppFonts.jakarta(
-                    color: theme.headerTextColor.withValues(alpha: 0.92),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    // v1.12.1 — the Khush/Pur-Sukoon header colour
-                    // is ivory over a bright sky, so light scenes
-                    // get a strong shadow (black 0.45, blur 12);
-                    // dark scenes keep the subtle one.
-                    shadows: theme.isDarkScene
-                        ? const <Shadow>[
-                            Shadow(
-                              color: Color(0x40000000),
-                              blurRadius: 6,
-                              offset: Offset(0, 1),
-                            ),
-                          ]
-                        : const <Shadow>[
-                            Shadow(
-                              color: Color(0x73000000),
-                              blurRadius: 12,
-                              offset: Offset(0, 1),
-                            ),
-                          ],
-                  ),
-                ).animate().fadeIn(duration: 500.ms),
-              ),
-              // v4.5 — tightened: 4 px (was 6 px).
-              const SizedBox(height: 4),
-              // Big 3D liquid orb hero, live-weather chip overlapping
-              // its bottom-right corner. v4.5 — the hero is 24% of
-              // the screen height (~203 px on a 390x844 phone).
-              // v1.5.0 — long-press the orb to start guided 4-7-8
-              // breathing; the small pill below it does the same.
-              Center(
-                child: GestureDetector(
-                  key: heroKey,
-                  onLongPress: () {
-                    unawaited(HapticFeedback.mediumImpact());
-                    onLongPressOrb();
-                  },
-                  child: LiquidOrbHero(
-                    mood: selected,
-                    theme: theme,
-                    // v1.9.0 — the orb itself stays in admire
-                    // mode; its weather chip is UI, so it fades.
-                    chip: _fade(_weatherChip()),
-                    breathing: breathingMode,
-                  ),
+    // v1.13.0 — hold-to-admire lives ONLY on the small eye
+    // button (top-right, outside the scrollable area). The old
+    // full-screen long-press GestureDetector competed with
+    // vertical drag scrolling and made Home feel stuck.
+    return Stack(
+      children: [
+        SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            physics: kLightScrollPhysics,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Personalised greeting. Uses the header colour —
+                // crisp white on Udaas, where the storm clouds cover
+                // the top of the screen. v4.9 — a subtle drop shadow
+                // keeps it crisp over the richer Khush dawn sky.
+                _fade(
+                  Text(
+                    greeting,
+                    textAlign: TextAlign.center,
+                    style: AppFonts.jakarta(
+                      color: theme.headerTextColor.withValues(alpha: 0.92),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      // v1.12.1 — the Khush/Pur-Sukoon header colour
+                      // is ivory over a bright sky, so light scenes
+                      // get a strong shadow (black 0.45, blur 12);
+                      // dark scenes keep the subtle one.
+                      shadows: theme.isDarkScene
+                          ? const <Shadow>[
+                              Shadow(
+                                color: Color(0x40000000),
+                                blurRadius: 6,
+                                offset: Offset(0, 1),
+                              ),
+                            ]
+                          : const <Shadow>[
+                              Shadow(
+                                color: Color(0x73000000),
+                                blurRadius: 12,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
+                    ),
+                  ).animate().fadeIn(duration: 500.ms),
                 ),
-              ),
-              // v1.5.0 — compact Breathe / Exit pill under the orb
-              // (28 px, so the orb grid below still fits above the
-              // bottom nav with zero scrolling — v4.5 constraint).
-              _fade(
+                // v4.5 — tightened: 4 px (was 6 px).
+                const SizedBox(height: 4),
+                // Big 3D liquid orb hero, live-weather chip overlapping
+                // its bottom-right corner. v4.5 — the hero is 24% of
+                // the screen height (~203 px on a 390x844 phone).
+                // v1.5.0 — long-press the orb to start guided 4-7-8
+                // breathing; the small pill below it does the same.
                 Center(
-                  child: _BreathePill(
-                    breathing: breathingMode,
-                    theme: theme,
-                    onTap: onToggleBreathing,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              // Humidity + wind, only when the numbers are live, with
-              // refresh + city search beside them.
-              _fade(
-                Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (snapshot != null && snapshot!.isLive)
-                        Flexible(
-                          child: Text(
-                            snapshot!.details,
-                            textAlign: TextAlign.center,
-                            style: AppFonts.jakarta(
-                              // v1.12.1 — direct on artwork: secondary,
-                              // not faint.
-                              color: theme.textSecondary,
-                              fontSize: 12,
-                              shadows: _textShadow,
-                            ),
-                          ),
-                        ),
-                      _iconButton(
-                        icon: Icons.refresh,
-                        tooltip: 'Refresh live weather',
-                        onPressed: loadingWeather ? null : onReloadWeather,
+                  child: PauseOnScroll(
+                    child: GestureDetector(
+                      key: heroKey,
+                      onLongPress: () {
+                        unawaited(HapticFeedback.mediumImpact());
+                        onLongPressOrb();
+                      },
+                      child: LiquidOrbHero(
+                        mood: selected,
+                        theme: theme,
+                        // v1.9.0 — the orb itself stays in admire
+                        // mode; its weather chip is UI, so it fades.
+                        chip: _fade(_weatherChip()),
+                        breathing: breathingMode,
                       ),
-                      _iconButton(
-                        icon: Icons.search,
-                        tooltip: 'Change city',
-                        onPressed: onOpenCitySearch,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // v4.5 — tightened: 6 px (was 10 px).
-              const SizedBox(height: 6),
-              // Quote — tap for the next one (v1.3.0: frosted-glass
-              // quote card, adaptive per scene — see [_QuoteCard]).
-              // v1.9.0 — the card absorbs its own long-press so
-              // holding it never triggers admire mode.
-              _fade(
-                GestureDetector(
-                  onTap: onNextQuote,
-                  onLongPress: () {},
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 400),
-                    transitionBuilder: (child, animation) =>
-                        FadeTransition(opacity: animation, child: child),
-                    child: _QuoteCard(
-                      key: ValueKey<String>(quote.text),
-                      quote: quote,
-                      theme: theme,
                     ),
                   ),
                 ),
-              ),
-              // v4.5 — tightened: 2 px (was 4 px).
-              const SizedBox(height: 2),
-              _fade(
-                Text(
-                  'Tap the quote for another one',
-                  textAlign: TextAlign.center,
-                  style: AppFonts.jakarta(
-                    // v1.12.1 — direct on artwork: secondary.
-                    color: theme.textSecondary,
-                    fontSize: 12,
-                    shadows: _textShadow,
-                  ),
-                ),
-              ),
-              // v4.5 — tightened: 12 px (was 20 px).
-              const SizedBox(height: 12),
-              _fade(
-                Text(
-                  'HOW ARE YOU FEELING TODAY?',
-                  textAlign: TextAlign.center,
-                  style: AppFonts.jakarta(
-                    color: theme.textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1.5,
-                    shadows: _textShadow,
-                  ),
-                ),
-              ),
-              // v4.5 — tightened: 10 px (was 16 px).
-              const SizedBox(height: 10),
-              // Mood selector — 6 real 3D orb PNGs, 3 x 2. v4.5 —
-              // childAspectRatio 0.92 (was 0.82) with 70 px orbs,
-              // so both rows + labels fit above the bottom nav.
-              _fade(
-                // v1.9.1 perf: the orb grid (float animations +
-                // labels) repaints isolated from the rest of
-                // the foreground; each orb already has its own
-                // boundary inside MoodOrb.
-                RepaintBoundary(
-                  child:
-                      GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 3,
-                                  mainAxisSpacing: 10,
-                                  crossAxisSpacing: 8,
-                                  childAspectRatio: 0.92,
-                                ),
-                            itemCount: Mood.values.length,
-                            itemBuilder: (context, index) {
-                              final mood = Mood.values[index];
-                              // v1.9.0 — each orb cell absorbs its own
-                              // long-press, so holding an orb never triggers
-                              // admire mode; only empty space does. Taps are
-                              // untouched.
-                              return GestureDetector(
-                                behavior: HitTestBehavior.translucent,
-                                onLongPress: () {},
-                                child: MoodOrb(
-                                  mood: mood,
-                                  screenTheme: theme,
-                                  selected: mood == selected,
-                                  onTap: () => onSelectMood(mood),
-                                  floatDelay: Duration(
-                                    milliseconds: index * 200,
-                                  ),
-                                ),
-                              );
-                            },
-                          )
-                          .animate()
-                          .fadeIn(delay: 200.ms)
-                          .slideY(begin: 0.05, end: 0, duration: 500.ms),
-                ),
-              ),
-              const SizedBox(height: 20),
-              // Feeling card + 7-day forecast strip (mockup).
-              _fade(_feelingCard()),
-              // v1.5.0 — Mood Rescue card: only for Udaas, Ghussa
-              // and Pareshan, below the feeling card (never between
-              // the hero and the orb grid — v4.5 layout rule).
-              if (showRescueCard) ...[
-                const SizedBox(height: 16),
+                // v1.5.0 — compact Breathe / Exit pill under the orb
+                // (28 px, so the orb grid below still fits above the
+                // bottom nav with zero scrolling — v4.5 constraint).
                 _fade(
-                  _MoodRescueCard(
-                    mood: selected,
-                    tilawatTitle: rescueTilawatTitle,
-                    theme: theme,
-                    onBreathe: onRescueBreathe,
-                    onPlayTilawat: onRescueTilawat,
-                    onDismiss: onDismissRescue,
+                  Center(
+                    child: _BreathePill(
+                      breathing: breathingMode,
+                      theme: theme,
+                      onTap: onToggleBreathing,
+                    ),
                   ),
                 ),
-              ],
-              const SizedBox(height: 16),
-              // Weekly report — real shares of logged days (Phase 5).
-              _fade(_weeklyReportSection()),
-              const SizedBox(height: 16),
-              // Share button (Phase 4): renders the mood card to PNG
-              // and opens the platform share sheet.
-              _fade(
-                _ShareButton(
-                  onTap: onShare,
-                  accent: theme.accent,
-                  theme: theme,
+                const SizedBox(height: 4),
+                // Humidity + wind, only when the numbers are live, with
+                // refresh + city search beside them.
+                _fade(
+                  Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (snapshot != null && snapshot!.isLive)
+                          Flexible(
+                            child: Text(
+                              snapshot!.details,
+                              textAlign: TextAlign.center,
+                              style: AppFonts.jakarta(
+                                // v1.12.1 — direct on artwork: secondary,
+                                // not faint.
+                                color: theme.textSecondary,
+                                fontSize: 12,
+                                shadows: _textShadow,
+                              ),
+                            ),
+                          ),
+                        _iconButton(
+                          icon: Icons.refresh,
+                          tooltip: 'Refresh live weather',
+                          onPressed: loadingWeather ? null : onReloadWeather,
+                        ),
+                        _iconButton(
+                          icon: Icons.search,
+                          tooltip: 'Change city',
+                          onPressed: onOpenCitySearch,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 24),
-            ],
+                // v4.5 — tightened: 6 px (was 10 px).
+                const SizedBox(height: 6),
+                // Quote — tap for the next one (v1.3.0: frosted-glass
+                // quote card, adaptive per scene — see [_QuoteCard]).
+                // v1.9.0 — the card absorbs its own long-press so
+                // holding it never triggers admire mode.
+                _fade(
+                  GestureDetector(
+                    onTap: onNextQuote,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 400),
+                      transitionBuilder: (child, animation) =>
+                          FadeTransition(opacity: animation, child: child),
+                      child: _QuoteCard(
+                        key: ValueKey<String>(quote.text),
+                        quote: quote,
+                        theme: theme,
+                      ),
+                    ),
+                  ),
+                ),
+                // v4.5 — tightened: 2 px (was 4 px).
+                const SizedBox(height: 2),
+                _fade(
+                  Text(
+                    'Tap the quote for another one',
+                    textAlign: TextAlign.center,
+                    style: AppFonts.jakarta(
+                      // v1.12.1 — direct on artwork: secondary.
+                      color: theme.textSecondary,
+                      fontSize: 12,
+                      shadows: _textShadow,
+                    ),
+                  ),
+                ),
+                // v4.5 — tightened: 12 px (was 20 px).
+                const SizedBox(height: 12),
+                _fade(
+                  Text(
+                    'HOW ARE YOU FEELING TODAY?',
+                    textAlign: TextAlign.center,
+                    style: AppFonts.jakarta(
+                      color: theme.textSecondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1.5,
+                      shadows: _textShadow,
+                    ),
+                  ),
+                ),
+                // v4.5 — tightened: 10 px (was 16 px).
+                const SizedBox(height: 10),
+                // Mood selector — 6 real 3D orb PNGs, 3 x 2. v4.5 —
+                // childAspectRatio 0.92 (was 0.82) with 70 px orbs,
+                // so both rows + labels fit above the bottom nav.
+                _fade(
+                  // v1.9.1 perf: the orb grid (float animations +
+                  // labels) repaints isolated from the rest of
+                  // the foreground; each orb already has its own
+                  // boundary inside MoodOrb.
+                  PauseOnScroll(
+                    child: RepaintBoundary(
+                      child:
+                          GridView.builder(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 3,
+                                      mainAxisSpacing: 10,
+                                      crossAxisSpacing: 8,
+                                      childAspectRatio: 0.92,
+                                    ),
+                                itemCount: Mood.values.length,
+                                itemBuilder: (context, index) {
+                                  final mood = Mood.values[index];
+                                  return MoodOrb(
+                                    mood: mood,
+                                    screenTheme: theme,
+                                    selected: mood == selected,
+                                    onTap: () => onSelectMood(mood),
+                                    floatDelay: Duration(
+                                      milliseconds: index * 200,
+                                    ),
+                                  );
+                                },
+                              )
+                              .animate()
+                              .fadeIn(delay: 200.ms)
+                              .slideY(begin: 0.05, end: 0, duration: 500.ms),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                // Feeling card + 7-day forecast strip (mockup).
+                _fade(_feelingCard()),
+                // v1.5.0 — Mood Rescue card: only for Udaas, Ghussa
+                // and Pareshan, below the feeling card (never between
+                // the hero and the orb grid — v4.5 layout rule).
+                if (showRescueCard) ...[
+                  const SizedBox(height: 16),
+                  _fade(
+                    _MoodRescueCard(
+                      mood: selected,
+                      tilawatTitle: rescueTilawatTitle,
+                      theme: theme,
+                      onBreathe: onRescueBreathe,
+                      onPlayTilawat: onRescueTilawat,
+                      onDismiss: onDismissRescue,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                // Weekly report — real shares of logged days (Phase 5).
+                _fade(_weeklyReportSection()),
+                const SizedBox(height: 16),
+                // Share button (Phase 4): renders the mood card to PNG
+                // and opens the platform share sheet.
+                _fade(
+                  _ShareButton(
+                    onTap: onShare,
+                    accent: theme.accent,
+                    theme: theme,
+                  ),
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
-      ),
+        // Dedicated admire button — press & hold to fade the UI
+        // and view the full atmosphere; release to bring it back.
+        Positioned(
+          top: 4,
+          right: 12,
+          child: Tooltip(
+            message: 'Hold to view full atmosphere',
+            child: GestureDetector(
+              onLongPressStart: (_) => onAdmireStart?.call(),
+              onLongPressEnd: (_) => onAdmireEnd?.call(),
+              onLongPressCancel: () => onAdmireEnd?.call(),
+              child: AnimatedOpacity(
+                opacity: admireMode ? 0.35 : 1.0,
+                duration: const Duration(milliseconds: 250),
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: theme.chipFill.withValues(
+                      alpha: (theme.chipFill.a + 0.25).clamp(0.0, 0.88),
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.25),
+                      width: 1,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.visibility_outlined,
+                    color: theme.textPrimary,
+                    size: 19,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -551,9 +577,6 @@ class _BreathePill extends StatelessWidget {
         unawaited(HapticFeedback.lightImpact());
         onTap();
       },
-      // v1.9.0 — absorb long-press so holding the pill never
-      // triggers hold-to-admire; only empty space does.
-      onLongPress: () {},
       child: Container(
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -756,9 +779,6 @@ class _RescueAction extends StatelessWidget {
         unawaited(HapticFeedback.lightImpact());
         onTap();
       },
-      // v1.9.0 — absorb long-press (hold-to-admire is for
-      // empty space only, never buttons).
-      onLongPress: () {},
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
         decoration: BoxDecoration(
@@ -869,8 +889,8 @@ class _ShareButton extends StatelessWidget {
 /// Frosted-glass quote card (v1.3.0; fixed-place one-language
 /// layout v1.8.0).
 ///
-/// `ClipRRect` borderRadius 18 + `BackdropFilter` blur (sigma 10
-/// since v1.9.1, was 16).
+/// `ClipRRect` borderRadius 18 + faux-glass gradient fill
+/// (v1.13.0 — no real-time backdrop blur).
 /// Bright scenes (Khush, Pur-Sukoon) get warm white glass
 /// (white 0.45) with dark charcoal text (#1E1926); dark scenes
 /// (Udaas, Ghussa, Thaka Hua, Pareshan) get dark glass
@@ -913,71 +933,81 @@ class _QuoteCard extends StatelessWidget {
     final Color textColor = bright
         ? const Color(0xFF1E1926)
         : const Color(0xFFF8F6FC);
-    final Color fill = bright
-        ? Colors.white.withValues(alpha: 0.45)
-        : Colors.black.withValues(alpha: 0.48); // v1.12.1: was 0.38
+    // v1.13.0 faux glass: gradient fill slightly stronger than
+    // the old blurred fill (white 0.45 / black 0.48) so quote
+    // contrast is unchanged without the blur.
+    final List<Color> fillColors = bright
+        ? <Color>[
+            Colors.white.withValues(alpha: 0.58),
+            Colors.white.withValues(alpha: 0.48),
+          ]
+        : <Color>[
+            Colors.black.withValues(alpha: 0.58),
+            Colors.black.withValues(alpha: 0.50),
+          ];
     final Color border = bright
         ? Colors.white.withValues(alpha: 0.55)
         : Colors.white.withValues(alpha: 0.25);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          height: fixedHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: border, width: 1),
+      child: Container(
+        height: fixedHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: fillColors,
           ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (quote.hasUrdu)
-                  Text(
-                    quote.urduText!,
-                    textAlign: TextAlign.center,
-                    textDirection: TextDirection.rtl,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    // v1.5.0 — Noto Nastaliq Urdu (line height 1.8
-                    // for the tall sloping script).
-                    style: AppFonts.notoNastaliqUrdu(
-                      color: textColor,
-                      fontSize: 17,
-                      height: 1.8,
-                    ),
-                  )
-                else
-                  Text(
-                    '"${quote.text}"',
-                    textAlign: TextAlign.center,
-                    maxLines: 5,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppFonts.playfairItalic(
-                      color: textColor,
-                      fontSize: _englishFontSize,
-                      height: 1.4,
-                    ),
-                  ),
-                const SizedBox(height: 8),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: border, width: 1),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (quote.hasUrdu)
                 Text(
-                  '— ${quote.author}',
+                  quote.urduText!,
                   textAlign: TextAlign.center,
-                  maxLines: 1,
+                  textDirection: TextDirection.rtl,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppFonts.jakarta(
-                    color: textColor.withValues(alpha: 0.85),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.5,
+                  // v1.5.0 — Noto Nastaliq Urdu (line height 1.8
+                  // for the tall sloping script).
+                  style: AppFonts.notoNastaliqUrdu(
+                    color: textColor,
+                    fontSize: 17,
+                    height: 1.8,
+                  ),
+                )
+              else
+                Text(
+                  '"${quote.text}"',
+                  textAlign: TextAlign.center,
+                  maxLines: 5,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.playfairItalic(
+                    color: textColor,
+                    fontSize: _englishFontSize,
+                    height: 1.4,
                   ),
                 ),
-              ],
-            ),
+              const SizedBox(height: 8),
+              Text(
+                '— ${quote.author}',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.jakarta(
+                  color: textColor.withValues(alpha: 0.85),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ],
           ),
         ),
       ),

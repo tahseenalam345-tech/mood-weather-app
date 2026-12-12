@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +28,7 @@ import '../widgets/city_search_sheet.dart';
 import '../widgets/first_run_setup_sheet.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/live_atmosphere_background.dart';
+import '../widgets/scroll_activity.dart';
 import '../widgets/share_card.dart';
 import '../widgets/share_preview_sheet.dart';
 import 'auth_screen.dart';
@@ -217,7 +217,7 @@ class _AppShellState extends State<AppShell>
   final Set<Mood> _rescueDismissed = <Mood>{};
 
   /// v1.9.0 — hold-to-admire: true while the user press-and-
-  /// holds empty Home space. The AppBar (with the audio pill),
+  /// holds the eye button. The AppBar (with the audio pill),
   /// the bottom nav and Home's foreground (except the centre
   /// orb) fade out over 250 ms; releasing restores everything.
   bool _admire = false;
@@ -721,7 +721,7 @@ class _AppShellState extends State<AppShell>
   // v1.9.0 — hold-to-admire, quick feature tour, hint pill.
   // ---------------------------------------------------------------
 
-  /// Press-and-hold on empty Home space started: fade every
+  /// Press-and-hold on the eye button started: fade every
   /// foreground element out (AppBar + audio pill + bottom nav
   /// here, Home's own UI in HomeScreen) leaving the scene and
   /// the centre orb. A successful hold also retires the hint
@@ -1626,61 +1626,65 @@ class _AppShellState extends State<AppShell>
       ),
     );
 
-    return Stack(
-      children: [
-        // v1.8.0 — no Venom overlay and no capture boundary: the
-        // scene crossfades inside LiveAtmosphereBackground
-        // (600 ms easeInOut) when the mood changes.
-        settingsTab
-            ? Container(color: const Color(0xFF11131F), child: scaffold)
-            : LiveAtmosphereBackground(
-                mood: _tab == 1 ? _weatherMood : _selected,
-                theme: chromeTheme,
-                // v4.12 — the thunder clap fires at the exact
-                // moment an Udaas lightning flash starts, so
-                // the thunder lands in perfect sync with the
-                // bolt.
-                onLightningStrike: () =>
-                    unawaited(_ambientService.playThunder()),
-                child: scaffold,
-              ),
-        // v1.9.0 — hold-to-admire hint pill: fades in after
-        // 10 s on Home (once per session, never during the
-        // tour, never again once the hold has been used),
-        // fades out after 4 s or when the hold starts. Purely
-        // decorative — it never takes touches.
-        if (_tab == 0)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: MediaQuery.paddingOf(context).bottom + 84,
-            child: IgnorePointer(
-              child: AnimatedOpacity(
-                opacity: _hintVisible && !_admire ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 400),
-                child: Center(
-                  // v1.11.1 — transparent Material: sibling of the
-                  // Scaffold in this Stack, so the pill Text needs
-                  // a Material ancestor or debug builds underline
-                  // it yellow (same fix as the tour tooltip).
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: GlassCard(
-                      frosted: false,
-                      accent: theme.accent,
-                      theme: theme,
-                      borderRadius: 999,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 9,
-                      ),
-                      child: Text(
-                        '✨ Press & hold empty space to view full '
-                        'atmosphere',
-                        style: AppFonts.jakarta(
-                          color: theme.textPrimary,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
+    // v1.13.0: publish scroll activity so ambient/orb/EQ
+    // animations pause the instant scrolling starts.
+    return ScrollActivityListener(
+      child: Stack(
+        children: [
+          // v1.8.0 — no Venom overlay and no capture boundary: the
+          // scene crossfades inside LiveAtmosphereBackground
+          // (600 ms easeInOut) when the mood changes.
+          settingsTab
+              ? Container(color: const Color(0xFF11131F), child: scaffold)
+              : LiveAtmosphereBackground(
+                  mood: _tab == 1 ? _weatherMood : _selected,
+                  theme: chromeTheme,
+                  // v4.12 — the thunder clap fires at the exact
+                  // moment an Udaas lightning flash starts, so
+                  // the thunder lands in perfect sync with the
+                  // bolt.
+                  onLightningStrike: () =>
+                      unawaited(_ambientService.playThunder()),
+                  child: scaffold,
+                ),
+          // v1.9.0 — hold-to-admire hint pill: fades in after
+          // 10 s on Home (once per session, never during the
+          // tour, never again once the hold has been used),
+          // fades out after 4 s or when the hold starts. Purely
+          // decorative — it never takes touches.
+          if (_tab == 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: MediaQuery.paddingOf(context).bottom + 84,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _hintVisible && !_admire ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 400),
+                  child: Center(
+                    // v1.11.1 — transparent Material: sibling of the
+                    // Scaffold in this Stack, so the pill Text needs
+                    // a Material ancestor or debug builds underline
+                    // it yellow (same fix as the tour tooltip).
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: GlassCard(
+                        frosted: false,
+                        accent: theme.accent,
+                        theme: theme,
+                        borderRadius: 999,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 9,
+                        ),
+                        child: Text(
+                          '✨ Press & hold the eye icon to view full '
+                          'atmosphere',
+                          style: AppFonts.jakarta(
+                            color: theme.textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -1688,40 +1692,40 @@ class _AppShellState extends State<AppShell>
                 ),
               ),
             ),
-          ),
-        // v1.9.0 — quick feature tour spotlight overlay. Above
-        // the scaffold (pill, orb and nav targets all live
-        // there), below the auth overlay.
-        if (_tourStep != null)
-          Positioned.fill(
-            child: AppTourOverlay(
-              step: _tourStep!,
-              total: _tourTexts.length,
-              targetRect: _tourRects[_tourStep!],
-              text: _tourTexts[_tourStep!],
-              accent: theme.accent,
-              theme: theme,
-              onNext: _nextTourStep,
-              onSkip: _endTour,
+          // v1.9.0 — quick feature tour spotlight overlay. Above
+          // the scaffold (pill, orb and nav targets all live
+          // there), below the auth overlay.
+          if (_tourStep != null)
+            Positioned.fill(
+              child: AppTourOverlay(
+                step: _tourStep!,
+                total: _tourTexts.length,
+                targetRect: _tourRects[_tourStep!],
+                text: _tourTexts[_tourStep!],
+                accent: theme.accent,
+                theme: theme,
+                onNext: _nextTourStep,
+                onSkip: _endTour,
+              ),
             ),
-          ),
-        // Auth overlay (v4.6): sign in / sign up / forgot password,
-        // or "set a new password" after a reset link is opened.
-        // Covers the whole screen, including the app bar and nav.
-        if (_authOverlayMode != null && widget.authService != null)
-          Positioned.fill(
-            child: AuthScreen(
-              authService: widget.authService!,
-              initialMode: _authOverlayMode!,
-              onClose: () {
-                setState(() => _authOverlayMode = null);
-                _scheduleFirstRunSetup(
-                  delay: const Duration(milliseconds: 350),
-                );
-              },
+          // Auth overlay (v4.6): sign in / sign up / forgot password,
+          // or "set a new password" after a reset link is opened.
+          // Covers the whole screen, including the app bar and nav.
+          if (_authOverlayMode != null && widget.authService != null)
+            Positioned.fill(
+              child: AuthScreen(
+                authService: widget.authService!,
+                initialMode: _authOverlayMode!,
+                onClose: () {
+                  setState(() => _authOverlayMode = null);
+                  _scheduleFirstRunSetup(
+                    delay: const Duration(milliseconds: 350),
+                  );
+                },
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1775,11 +1779,11 @@ class _AmbientMuteButton extends StatelessWidget {
 /// (Log, Report, Settings) are never cut off by the system
 /// gesture area at the bottom of the screen.
 ///
-/// v4.3: the bar is SOLID frosted glass — a BackdropFilter blur
-/// (sigma 10 since v1.9.1, was 20)
-/// plus the theme's 0.60-opaque nav fill — so the Ghussa flames
-/// and rising embers read as a warm glow *behind* the bar, never
-/// a wash over the icons and labels.
+/// v4.3: the bar is SOLID frosted glass — the theme's
+/// 0.60-opaque nav fill (v1.13.0: faux-glass gradient, no
+/// real-time backdrop blur) — so the Ghussa flames and rising
+/// embers read as a warm glow *behind* the bar, never a wash
+/// over the icons and labels.
 ///
 /// v4.14: five items, so the labels are compact (10.5 pt) and the
 /// font sizes are pinned — no selected-item growth, no clipping
@@ -1806,71 +1810,76 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          decoration: BoxDecoration(
-            color: theme.navFill,
-            border: Border(
-              top: BorderSide(
-                // v4.4 — the nav's own border: Thaka Hua gets the
-                // 1px crisp white 0.22 specular border over the
-                // obsidian sky; the light scenes match the card
-                // border (white 0.75), so nothing changes there.
-                color: theme.navBorder,
-                width: 1,
-              ),
-            ),
+    // v1.13.0 faux glass: boosted translucent gradient instead
+    // of a live backdrop blur over the animated scene.
+    final Color navBase = theme.navFill;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            navBase.withValues(alpha: (navBase.a + 0.16).clamp(0.0, 0.94)),
+            navBase.withValues(alpha: (navBase.a + 0.08).clamp(0.0, 0.94)),
+          ],
+        ),
+        border: Border(
+          top: BorderSide(
+            // v4.4 — the nav's own border: Thaka Hua gets the
+            // 1px crisp white 0.22 specular border over the
+            // obsidian sky; the light scenes match the card
+            // border (white 0.75), so nothing changes there.
+            color: theme.navBorder,
+            width: 1,
           ),
-          child: SafeArea(
-            top: false,
-            bottom: true,
-            minimum: const EdgeInsets.only(bottom: 4),
-            child: BottomNavigationBar(
-              currentIndex: currentIndex,
-              onTap: onTap,
-              type: BottomNavigationBarType.fixed,
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              selectedItemColor: accent,
-              unselectedItemColor: theme.textPrimary.withValues(alpha: 0.78),
-              selectedFontSize: 10.5,
-              unselectedFontSize: 10.5,
-              selectedLabelStyle: AppFonts.jakarta(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-              ),
-              unselectedLabelStyle: AppFonts.jakarta(fontSize: 10.5),
-              items: [
-                BottomNavigationBarItem(
-                  icon: const Icon(Icons.home_outlined),
-                  activeIcon: Icon(Icons.home, color: accent),
-                  label: 'Home',
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(Icons.cloud_outlined),
-                  activeIcon: Icon(Icons.cloud, color: accent),
-                  label: 'Weather',
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  activeIcon: Icon(Icons.calendar_month, color: accent),
-                  label: 'Log',
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(Icons.bar_chart_outlined),
-                  activeIcon: Icon(Icons.bar_chart, color: accent),
-                  label: 'Report',
-                ),
-                BottomNavigationBarItem(
-                  icon: const Icon(Icons.settings_outlined),
-                  activeIcon: Icon(Icons.settings, color: accent),
-                  label: 'Settings',
-                ),
-              ],
-            ),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        bottom: true,
+        minimum: const EdgeInsets.only(bottom: 4),
+        child: BottomNavigationBar(
+          currentIndex: currentIndex,
+          onTap: onTap,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          selectedItemColor: accent,
+          unselectedItemColor: theme.textPrimary.withValues(alpha: 0.78),
+          selectedFontSize: 10.5,
+          unselectedFontSize: 10.5,
+          selectedLabelStyle: AppFonts.jakarta(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
           ),
+          unselectedLabelStyle: AppFonts.jakarta(fontSize: 10.5),
+          items: [
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.home_outlined),
+              activeIcon: Icon(Icons.home, color: accent),
+              label: 'Home',
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.cloud_outlined),
+              activeIcon: Icon(Icons.cloud, color: accent),
+              label: 'Weather',
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.calendar_month_outlined),
+              activeIcon: Icon(Icons.calendar_month, color: accent),
+              label: 'Log',
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.bar_chart_outlined),
+              activeIcon: Icon(Icons.bar_chart, color: accent),
+              label: 'Report',
+            ),
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.settings_outlined),
+              activeIcon: Icon(Icons.settings, color: accent),
+              label: 'Settings',
+            ),
+          ],
         ),
       ),
     );

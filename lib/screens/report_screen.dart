@@ -16,6 +16,7 @@ import '../widgets/placeholder_card.dart';
 import '../widgets/report_summary_card.dart';
 import '../widgets/share_card.dart';
 import '../widgets/share_preview_sheet.dart';
+import '../widgets/scroll_activity.dart';
 
 /// Report page (v1.1 analytics) — deep mood analytics, charts and
 /// mood–weather insights, all computed from the user's REAL logged
@@ -692,6 +693,7 @@ class _ReportScreenState extends State<ReportScreen>
       return SafeArea(
         top: false,
         child: SingleChildScrollView(
+          physics: kLightScrollPhysics,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -719,6 +721,7 @@ class _ReportScreenState extends State<ReportScreen>
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
+        physics: kLightScrollPhysics,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

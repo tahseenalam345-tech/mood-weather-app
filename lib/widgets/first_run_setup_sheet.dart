@@ -11,6 +11,7 @@ import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import 'city_search_sheet.dart';
 import 'glass_card.dart';
+import 'scroll_activity.dart';
 
 /// One-time first-run setup sheet (v1.12.0).
 ///
@@ -379,6 +380,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
               borderRadius: 28,
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
               child: SingleChildScrollView(
+                physics: kLightScrollPhysics,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
