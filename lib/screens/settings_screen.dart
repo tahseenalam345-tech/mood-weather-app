@@ -12,6 +12,7 @@ import '../services/mood_log_service.dart';
 import '../services/reminder_service.dart';
 import '../services/supabase_service.dart';
 import '../services/user_profile_service.dart';
+import '../services/wallpaper_service.dart';
 import '../services/weather_service.dart';
 import '../services/weekly_report.dart';
 import '../theme/app_fonts.dart';
@@ -58,6 +59,7 @@ class SettingsScreen extends StatefulWidget {
     this.onTempUnitChanged,
     this.moodLogService,
     this.onReplayTour,
+    this.currentMood = Mood.khush,
   });
 
   final UserProfileService? profileService;
@@ -110,6 +112,11 @@ class SettingsScreen extends StatefulWidget {
   /// older tests — the row then does nothing.
   final VoidCallback? onReplayTour;
 
+  /// Currently selected Home mood (v1.10.0): the manual
+  /// "Set current mood as wallpaper" button acts on this mood,
+  /// whether Wallpaper Sync is on or off.
+  final Mood currentMood;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -141,6 +148,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// [_setAppLockEnabled]).
   late bool _appLockEnabled;
 
+  /// Wallpaper Sync state (v1.10.0), persisted in Hive. Off by
+  /// default; [_wallpaperTarget] picks Home / Lock / Both.
+  late bool _wallpaperSyncEnabled;
+  late WallpaperTarget _wallpaperTarget;
+
+  /// True while the manual wallpaper button is applying, so a
+  /// double-tap cannot stack two sets.
+  bool _settingWallpaper = false;
+
   @override
   void initState() {
     super.initState();
@@ -158,6 +174,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final (int, int) reminderTime = profile?.reminderTime ?? (20, 30);
     _reminderTime = TimeOfDay(hour: reminderTime.$1, minute: reminderTime.$2);
     _appLockEnabled = profile?.appLockEnabled ?? false;
+    _wallpaperSyncEnabled = profile?.wallpaperSyncEnabled ?? false;
+    _wallpaperTarget = profile?.wallpaperTarget ?? WallpaperTarget.both;
     _loadVersion();
   }
 
@@ -190,7 +208,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _snack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  // ------------------------------------------------------------------
+  // Wallpaper Sync (v1.10.0)
+  // ------------------------------------------------------------------
+
+  Future<void> _setWallpaperSyncEnabled(bool enabled) async {
+    setState(() => _wallpaperSyncEnabled = enabled);
+    await widget.profileService?.setWallpaperSyncEnabled(enabled);
+    if (enabled) {
+      _snack(
+        'Wallpaper sync on — changing mood will update '
+        'your wallpaper.',
+      );
+    }
+  }
+
+  Future<void> _setWallpaperTarget(WallpaperTarget target) async {
+    setState(() => _wallpaperTarget = target);
+    await widget.profileService?.setWallpaperTarget(target);
+  }
+
+  /// Manual one-shot: sets the currently selected mood as the
+  /// wallpaper right now, whether sync is on or off.
+  Future<void> _setCurrentMoodAsWallpaper() async {
+    if (_settingWallpaper) return;
+    setState(() => _settingWallpaper = true);
+    final WallpaperResult result = await const WallpaperService().setWallpaper(
+      widget.currentMood,
+      _wallpaperTarget,
+    );
+    if (!mounted) return;
+    setState(() => _settingWallpaper = false);
+    _snack(result.message);
   }
 
   // ------------------------------------------------------------------
@@ -1296,6 +1349,94 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         onTap: _openCitySearch,
                       ),
+                      const SizedBox(height: 8),
+                      // ---- Wallpaper Sync (v1.10.0) ----
+                      // Android only: iOS/web have no wallpaper
+                      // API, so the row explains instead of
+                      // offering a switch that cannot work.
+                      if (!WallpaperService.isSupported)
+                        const _Row(
+                          icon: Icons.wallpaper_outlined,
+                          iconTint: Color(0xFFC9B7F5),
+                          title: 'Sync Wallpaper with Mood',
+                          subtitle:
+                              'Only available on Android — this '
+                              'device does not let apps set the '
+                              'wallpaper',
+                        )
+                      else ...[
+                        _Row(
+                          icon: Icons.wallpaper_outlined,
+                          iconTint: const Color(0xFFC9B7F5),
+                          title: 'Sync Wallpaper with Mood',
+                          subtitle: _wallpaperSyncEnabled
+                              ? 'Changing mood updates your '
+                                    'phone wallpaper'
+                              : 'Off — your wallpaper stays as '
+                                    'you set it',
+                          trailing: Switch(
+                            value: _wallpaperSyncEnabled,
+                            onChanged: (bool v) => _setWallpaperSyncEnabled(v),
+                            activeThumbColor: const Color(0xFFB7C3F5),
+                            activeTrackColor: const Color(0xFF4A5578),
+                            inactiveThumbColor: const Color(0xFF9AA3B8),
+                            inactiveTrackColor: Colors.white.withValues(
+                              alpha: 0.12,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const SizedBox(width: 44),
+                            Text(
+                              'Apply to',
+                              style: AppFonts.jakarta(
+                                color: _kTitle,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                            _SegmentedControl<WallpaperTarget>(
+                              options: const <WallpaperTarget>[
+                                WallpaperTarget.home,
+                                WallpaperTarget.lock,
+                                WallpaperTarget.both,
+                              ],
+                              labels: const <String>['Home', 'Lock', 'Both'],
+                              selected: _wallpaperTarget,
+                              onSelected: _setWallpaperTarget,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 44),
+                          child: _CardButton(
+                            label: _settingWallpaper
+                                ? 'Setting wallpaper…'
+                                : 'Set Current Mood as Wallpaper',
+                            icon: Icons.image_outlined,
+                            onTap: _setCurrentMoodAsWallpaper,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 44),
+                          child: Text(
+                            'Current mood: '
+                            '${widget.currentMood.labelRoman}. '
+                            'Some phones apply the lock screen '
+                            'wallpaper with a delay.',
+                            style: AppFonts.jakarta(
+                              color: _kSubtitle,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

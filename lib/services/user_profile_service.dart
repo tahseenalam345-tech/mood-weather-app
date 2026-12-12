@@ -52,6 +52,34 @@ enum TemperatureUnit {
   String get label => this == TemperatureUnit.fahrenheit ? '°F' : '°C';
 }
 
+/// Which phone screen(s) Wallpaper Sync writes to (v1.10.0).
+/// Maps to Android WallpaperManager FLAG_SYSTEM (home),
+/// FLAG_LOCK (lock), or both flags together.
+enum WallpaperTarget {
+  home,
+  lock,
+  both;
+
+  String get id => name;
+
+  static WallpaperTarget fromId(String? id) {
+    if (id == 'home') return WallpaperTarget.home;
+    if (id == 'lock') return WallpaperTarget.lock;
+    return WallpaperTarget.both;
+  }
+
+  String get label {
+    switch (this) {
+      case WallpaperTarget.home:
+        return 'Home';
+      case WallpaperTarget.lock:
+        return 'Lock';
+      case WallpaperTarget.both:
+        return 'Both';
+    }
+  }
+}
+
 /// The user's profile, collected once in onboarding (v2) and stored
 /// locally with Hive. Everything is a plain String in one box, so no
 /// TypeAdapter is needed. Onboarding answers are kept so Settings can
@@ -155,6 +183,15 @@ class UserProfileService {
   /// UI. After that the 10-second hint pill never shows again,
   /// in any session — they have found the feature.
   static const String _kHoldHintDone = 'holdHintDone';
+
+  /// Wallpaper Sync (v1.10.0): 'true' when changing mood also
+  /// sets that mood's background artwork as the phone wallpaper.
+  /// Off by default.
+  static const String _kWallpaperSyncEnabled = 'wallpaperSyncEnabled';
+
+  /// Wallpaper Sync target (v1.10.0): 'home', 'lock' or 'both'
+  /// (default). See [WallpaperTarget].
+  static const String _kWallpaperTarget = 'wallpaperTarget';
 
   static Future<UserProfileService> open() async {
     return UserProfileService(await Hive.openBox<String>(boxName));
@@ -441,6 +478,23 @@ class UserProfileService {
 
   Future<void> setHoldHintDone() async {
     await _box.put(_kHoldHintDone, 'true');
+  }
+
+  /// Wallpaper Sync enabled (v1.10.0). Off by default; read
+  /// fresh on every mood change, so flipping the Settings
+  /// toggle takes effect on the very next mood tap.
+  bool get wallpaperSyncEnabled => _box.get(_kWallpaperSyncEnabled) == 'true';
+
+  Future<void> setWallpaperSyncEnabled(bool enabled) async {
+    await _box.put(_kWallpaperSyncEnabled, enabled ? 'true' : 'false');
+  }
+
+  /// Wallpaper Sync target (v1.10.0). Defaults to both screens.
+  WallpaperTarget get wallpaperTarget =>
+      WallpaperTarget.fromId(_box.get(_kWallpaperTarget));
+
+  Future<void> setWallpaperTarget(WallpaperTarget target) async {
+    await _box.put(_kWallpaperTarget, target.id);
   }
 
   /// Time-based greeting for the home screen. [now] is injectable

@@ -62,6 +62,11 @@
     <!-- Voice notes in the Log (v1.6.0): the mic permission the
          entry sheet requests at runtime before recording. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Wallpaper Sync (v1.10.0): lets the app set the mood
+         artwork as the home / lock screen wallpaper via
+         WallpaperManager. Normal (install-time) permission —
+         no runtime prompt. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Save the share card to the gallery (v1.4.0, gal): only
          needed on Android 9 and below; Android 10+ saves through
          the MediaStore API without this permission. -->

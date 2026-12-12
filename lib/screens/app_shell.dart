@@ -16,6 +16,7 @@ import '../services/cloud_mood_log_service.dart';
 import '../services/mood_log_service.dart';
 import '../services/reminder_service.dart';
 import '../services/user_profile_service.dart';
+import '../services/wallpaper_service.dart';
 import '../services/weather_api_service.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
@@ -177,6 +178,13 @@ class _AppShellState extends State<AppShell>
   /// this; nobody drives the two players directly anymore.
   late final AudioCoordinator _coordinator;
 
+  /// Wallpaper Sync (v1.10.0): debounces rapid mood taps so
+  /// only the latest mood becomes the phone wallpaper. The
+  /// toggle + target are read fresh from the profile on every
+  /// mood change, so Settings changes apply on the next tap.
+  /// Works the same for guest and signed-in users.
+  final WallpaperSyncDebouncer _wallpaperSync = WallpaperSyncDebouncer();
+
   /// v1.5.0 — guided 4-7-8 breathing mode: the centre orb runs
   /// the breathing scale cycle (see [LiquidOrbHero]). Lives here
   /// because HomeScreen is stateless. Never auto-starts
@@ -333,6 +341,7 @@ class _AppShellState extends State<AppShell>
     _hintHideTimer?.cancel();
     _weatherCityOverride.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    _wallpaperSync.dispose();
     _coordinator.dispose();
     _audioService.dispose();
     _ambientService.dispose();
@@ -437,6 +446,28 @@ class _AppShellState extends State<AppShell>
       // same first quote twice in a row across taps).
       _quoteIndex = _random.nextInt(moodQuotes[mood]!.length);
     });
+
+    // Wallpaper Sync (v1.10.0): when the Settings toggle is on,
+    // the new mood's artwork becomes the phone wallpaper.
+    // Scheduled, never awaited — the debounce + native decode
+    // run off the tap's hot path, so animation, audio and
+    // haptics are untouched. Rapid taps collapse to the latest
+    // mood only, with one friendly snackbar for the result.
+    final UserProfileService? profile = widget.profileService;
+    if (profile != null &&
+        profile.wallpaperSyncEnabled &&
+        WallpaperService.isSupported) {
+      _wallpaperSync.schedule(
+        mood,
+        profile.wallpaperTarget,
+        onResult: (WallpaperResult result) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(result.message)));
+        },
+      );
+    }
 
     // Follow the mood with audio (v1.2.0 — via the coordinator):
     // the ambient bed cross-fades to the new loop (a no-op when
@@ -1228,6 +1259,9 @@ class _AppShellState extends State<AppShell>
                 moodLogService: _logService,
                 // v1.9.0 — Settings → Replay App Guide.
                 onReplayTour: _replayTour,
+                // v1.10.0 — manual "Set current mood as
+                // wallpaper" in Settings acts on this mood.
+                currentMood: _selected,
               ),
             ].asMap().entries.map((entry) {
               return TickerMode(enabled: _tab == entry.key, child: entry.value);

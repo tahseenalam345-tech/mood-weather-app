@@ -106,6 +106,29 @@ enum Mood {
     }
   }
 
+  /// Asset path for this mood's full-screen background artwork
+  /// (the generated 9:16 painting behind the scene). Also the
+  /// image Wallpaper Sync (v1.10.0) sets as the phone wallpaper.
+  /// The WebP files are delivered by ZIP, not pushed to GitHub,
+  /// so on a fresh pull this file may be missing — callers must
+  /// fail gracefully (the scene's errorBuilder already does).
+  String get backgroundAsset {
+    switch (this) {
+      case Mood.khush:
+        return 'assets/images/bg_khush.webp';
+      case Mood.udaas:
+        return 'assets/images/bg_udaas.webp';
+      case Mood.ghussa:
+        return 'assets/images/bg_ghussa.webp';
+      case Mood.thakaHua:
+        return 'assets/images/bg_thaka.webp';
+      case Mood.pareshan:
+        return 'assets/images/bg_pareshan.webp';
+      case Mood.purSukoon:
+        return 'assets/images/bg_sukoon.webp';
+    }
+  }
+
   /// Icon drawn inside the liquid orb.
   IconData get icon {
     switch (this) {
