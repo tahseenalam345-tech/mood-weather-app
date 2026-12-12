@@ -100,7 +100,9 @@ class _LogScreenState extends State<LogScreen> {
     final String q = _searchQuery.trim().toLowerCase();
     return _allEntries.where((e) {
       if (_moodFilter != null && e.mood != _moodFilter) return false;
-      if (_notesOnly && e.note.trim().isEmpty) return false;
+      if (_notesOnly && e.note.trim().isEmpty && !e.hasVoiceNote) {
+        return false;
+      }
       if (_selectedDay != null &&
           MoodLogService.dateKey(e.timestamp) !=
               MoodLogService.dateKey(_selectedDay!)) {
@@ -178,25 +180,37 @@ class _LogScreenState extends State<LogScreen> {
     final bool isEdit = entry != null;
     final WeatherSnapshot? live = widget.snapshot;
     final bool liveAvailable = live != null && live.isLive;
+    // v1.10.2 — draft state MUST live outside the modal route's
+    // builder. That builder is re-invoked on every MediaQuery
+    // change (keyboard open/close changes viewInsets), so state
+    // declared inside it silently reset to the original entry:
+    // the user edited mood/tags/note, the keyboard reset the
+    // draft, and Save faithfully wrote the un-edited values.
+    // Hoisted here, every rebuilt sheet captures the same draft.
+    Mood selectedMood = entry?.mood ?? Mood.khush;
+    double intensity =
+        (entry?.intensity ?? 5).toDouble().clamp(1, 10);
+    final Set<String> tags =
+        Set<String>.from(entry?.tags ?? <String>[]);
+    final TextEditingController noteController =
+        TextEditingController(text: entry?.note ?? '');
+    // v1.6.0 — the entry id is fixed up front so a voice note
+    // recorded in this sheet already has its file name, and
+    // the note survives a re-record (same id → same file).
+    final String draftId = entry?.id ??
+        'entry-${DateTime.now().microsecondsSinceEpoch}';
+    String? voiceNotePath = entry?.voiceNotePath;
+    int voiceNoteDurationSec = entry?.voiceNoteDurationSec ?? 0;
+    // v1.10.2 — lets Save collect a still-running recording
+    // instead of silently saving the entry without its voice
+    // note (the recorder only reports the path on stop).
+    final GlobalKey<_VoiceNoteRecorderRowState> recorderKey =
+        GlobalKey<_VoiceNoteRecorderRowState>();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
-        Mood selectedMood = entry?.mood ?? Mood.khush;
-        double intensity =
-            (entry?.intensity ?? 5).toDouble().clamp(1, 10);
-        final Set<String> tags =
-            Set<String>.from(entry?.tags ?? <String>[]);
-        final TextEditingController noteController =
-            TextEditingController(text: entry?.note ?? '');
-        // v1.6.0 — the entry id is fixed up front so a voice note
-        // recorded in this sheet already has its file name, and
-        // the note survives a re-record (same id → same file).
-        final String draftId = entry?.id ??
-            'entry-${DateTime.now().microsecondsSinceEpoch}';
-        String? voiceNotePath = entry?.voiceNotePath;
-        int voiceNoteDurationSec = entry?.voiceNoteDurationSec ?? 0;
         return StatefulBuilder(
           builder: (context, setSheetState) {
             final Color ink =
@@ -508,6 +522,7 @@ class _LogScreenState extends State<LogScreen> {
                       ),
                       const SizedBox(height: 10),
                       _VoiceNoteRecorderRow(
+                        key: recorderKey,
                         entryId: draftId,
                         initialPath: voiceNotePath,
                         initialSeconds: voiceNoteDurationSec,
@@ -526,13 +541,19 @@ class _LogScreenState extends State<LogScreen> {
                         width: double.infinity,
                         child: ElevatedButton(
                           onPressed: () async {
-                            final String note =
-                                noteController.text.trim();
                             final NavigatorState sheetNavigator =
                                 Navigator.of(sheetContext);
+                            // v1.10.2 — if a take is still
+                            // recording, stop and collect it
+                            // first so the saved entry actually
+                            // carries its voice note.
+                            await recorderKey.currentState
+                                ?.stopIfRecording();
+                            final String note =
+                                noteController.text.trim();
+                            final MoodLogEntry savedEntry;
                             if (isEdit) {
-                              final MoodLogEntry updated =
-                                  entry.copyWith(
+                              savedEntry = entry.copyWith(
                                 mood: selectedMood,
                                 intensity: intensity.round(),
                                 tags: tags.toList(),
@@ -542,29 +563,68 @@ class _LogScreenState extends State<LogScreen> {
                                 voiceNoteDurationSec:
                                     voiceNoteDurationSec,
                               );
-                              await widget.logService
-                                  ?.updateEntry(updated);
                             } else {
                               final WeatherSnapshot? snap =
                                   liveAvailable ? live : null;
-                              await widget.logService?.addEntry(
-                                MoodLogEntry.fromSnapshot(
-                                  id: draftId,
-                                  mood: selectedMood,
-                                  timestamp: DateTime.now(),
-                                  snapshot: snap,
-                                ).copyWith(
-                                  intensity: intensity.round(),
-                                  tags: tags.toList(),
-                                  note: note,
-                                  voiceNotePath: voiceNotePath,
-                                  voiceNoteDurationSec:
-                                      voiceNoteDurationSec,
-                                ),
+                              savedEntry =
+                                  MoodLogEntry.fromSnapshot(
+                                id: draftId,
+                                mood: selectedMood,
+                                timestamp: DateTime.now(),
+                                snapshot: snap,
+                              ).copyWith(
+                                intensity: intensity.round(),
+                                tags: tags.toList(),
+                                note: note,
+                                voiceNotePath: voiceNotePath,
+                                voiceNoteDurationSec:
+                                    voiceNoteDurationSec,
                               );
                             }
+                            try {
+                              if (isEdit) {
+                                await widget.logService
+                                    ?.updateEntry(savedEntry);
+                              } else {
+                                await widget.logService
+                                    ?.addEntry(savedEntry);
+                              }
+                            } catch (_) {
+                              // Never close on a failed save and
+                              // pretend it worked — keep the sheet
+                              // (and the draft) open and say so.
+                              if (sheetContext.mounted) {
+                                ScaffoldMessenger.of(sheetContext)
+                                    .showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Could not save the entry. '
+                                      'Please try again.',
+                                    ),
+                                  ),
+                                );
+                              }
+                              return;
+                            }
                             if (!mounted) return;
-                            setState(() {});
+                            setState(() {
+                              // v1.10.2 — a just-saved entry must
+                              // be visible: if an active mood /
+                              // notes / day / search filter would
+                              // hide it (e.g. its mood was edited
+                              // away from the filtered mood),
+                              // clear the filters instead of
+                              // letting it silently vanish.
+                              final bool visible = _filteredEntries
+                                  .any((e) => e.id == savedEntry.id);
+                              if (!visible) {
+                                _moodFilter = null;
+                                _notesOnly = false;
+                                _selectedDay = null;
+                                _searchQuery = '';
+                                _searchController.clear();
+                              }
+                            });
                             _notifyChanged();
                             sheetNavigator.pop();
                           },
@@ -618,7 +678,7 @@ class _LogScreenState extends State<LogScreen> {
           },
         );
       },
-    );
+    ).whenComplete(noteController.dispose);
   }
 
   Widget _sheetWeatherRow(MoodLogEntry? entry, bool liveAvailable) {
@@ -1678,6 +1738,7 @@ class _EntryCard extends StatelessWidget {
 /// file, and a confirmed entry delete removes it).
 class _VoiceNoteRecorderRow extends StatefulWidget {
   const _VoiceNoteRecorderRow({
+    super.key,
     required this.entryId,
     required this.initialPath,
     required this.initialSeconds,
@@ -1772,6 +1833,14 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
       _hint = null;
     });
     widget.onChanged(_path, _seconds);
+  }
+
+  /// v1.10.2 — Save calls this first: a take still recording is
+  /// stopped and collected (path reported via onChanged) so the
+  /// entry is saved WITH its voice note instead of silently
+  /// without it.
+  Future<void> stopIfRecording() async {
+    if (_recorder.recording.value) await _stop();
   }
 
   void _clear() {
