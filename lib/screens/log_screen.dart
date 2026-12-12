@@ -55,8 +55,10 @@ class LogScreen extends StatefulWidget {
   final WeatherSnapshot? snapshot;
 
   /// Called after any add / edit / delete so the shell refreshes
-  /// the Home week card and the Report page.
-  final VoidCallback? onLogChanged;
+  /// the Home week card and the Report page. [loggedMood] is the
+  /// saved entry's mood (v1.11.0 — the home-screen widget syncs
+  /// to it), or null for deletes / sample removal.
+  final void Function(Mood? loggedMood)? onLogChanged;
 
   /// v1.10.3 — reports voice-note playback start/stop so the
   /// shell can duck the ambient bed under the note (and restore
@@ -64,10 +66,13 @@ class LogScreen extends StatefulWidget {
   final ValueChanged<bool>? onVoicePlaybackChanged;
 
   @override
-  State<LogScreen> createState() => _LogScreenState();
+  State<LogScreen> createState() => LogScreenState();
 }
 
-class _LogScreenState extends State<LogScreen> {
+/// Public state (v1.11.0) so the shell can open the entry sheet
+/// from outside — the daily reminder notification tap lands
+/// straight in a new entry.
+class LogScreenState extends State<LogScreen> {
   static const List<String> _months = <String>[
     'Jan',
     'Feb',
@@ -156,7 +161,16 @@ class _LogScreenState extends State<LogScreen> {
     }).toList();
   }
 
-  void _notifyChanged() => widget.onLogChanged?.call();
+  void _notifyChanged([Mood? loggedMood]) =>
+      widget.onLogChanged?.call(loggedMood);
+
+  /// Opens a fresh entry sheet (v1.11.0 — reminder notification
+  /// tap). No-op when storage is unavailable, so the tap never
+  /// opens a sheet that cannot save.
+  void openNewEntrySheet() {
+    if (!mounted || widget.logService == null) return;
+    _openEntrySheet();
+  }
 
   Future<void> _deleteWithUndo(MoodLogEntry entry) async {
     final MoodLogEntry? deleted = await widget.logService?.deleteEntry(
@@ -667,7 +681,7 @@ class _LogScreenState extends State<LogScreen> {
                                   _searchController.clear();
                                 }
                               });
-                              _notifyChanged();
+                              _notifyChanged(savedEntry.mood);
                               sheetNavigator.pop();
                             },
                             style: ElevatedButton.styleFrom(
