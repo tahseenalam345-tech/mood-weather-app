@@ -117,89 +117,98 @@ class AppTourOverlay extends StatelessWidget {
                 bottom: bottom == null
                     ? null
                     : math.max(bottom, safe.bottom + 12),
-                child: GlassCard(
-                  accent: accent,
-                  theme: theme,
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 250),
-                        transitionBuilder: (child, animation) =>
-                            FadeTransition(opacity: animation, child: child),
-                        child: Text(
-                          text,
-                          key: ValueKey<int>(step),
-                          style: AppFonts.jakarta(
-                            color: theme.textPrimary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            height: 1.35,
+                // v1.11.1 — transparent Material: this overlay sits
+                // in a Stack OUTSIDE the Scaffold, so without a
+                // Material ancestor the tooltip Text inherits the
+                // debug error style (yellow double underlines).
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: GlassCard(
+                    accent: accent,
+                    theme: theme,
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 250),
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(opacity: animation, child: child),
+                          child: Text(
+                            text,
+                            key: ValueKey<int>(step),
+                            style: AppFonts.jakarta(
+                              color: theme.textPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              height: 1.35,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          // Step dots.
-                          for (int i = 0; i < total; i++) ...[
-                            Container(
-                              width: i == step ? 18 : 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                color: i == step
-                                    ? accent
-                                    : theme.textPrimary.withValues(alpha: 0.30),
-                                borderRadius: BorderRadius.circular(4),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            // Step dots.
+                            for (int i = 0; i < total; i++) ...[
+                              Container(
+                                width: i == step ? 18 : 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: i == step
+                                      ? accent
+                                      : theme.textPrimary.withValues(
+                                          alpha: 0.30,
+                                        ),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                              if (i < total - 1) const SizedBox(width: 6),
+                            ],
+                            const Spacer(),
+                            TextButton(
+                              onPressed: onSkip,
+                              style: TextButton.styleFrom(
+                                foregroundColor: theme.textSecondary,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                              ),
+                              child: Text(
+                                'Skip',
+                                style: AppFonts.jakarta(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                            if (i < total - 1) const SizedBox(width: 6),
+                            const SizedBox(width: 6),
+                            FilledButton(
+                              onPressed: onNext,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: accent,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                  vertical: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              child: Text(
+                                'Next',
+                                style: AppFonts.jakarta(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           ],
-                          const Spacer(),
-                          TextButton(
-                            onPressed: onSkip,
-                            style: TextButton.styleFrom(
-                              foregroundColor: theme.textSecondary,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                            ),
-                            child: Text(
-                              'Skip',
-                              style: AppFonts.jakarta(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          FilledButton(
-                            onPressed: onNext,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: accent,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 22,
-                                vertical: 10,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                            child: Text(
-                              'Next',
-                              style: AppFonts.jakarta(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -221,8 +230,7 @@ class _SpotlightPainter extends CustomPainter {
 
   /// Pre-allocated (v1.9.1): the spotlight glides between steps,
   /// repainting every frame — no Paint/Path allocation per frame.
-  final Paint _dimPaint = Paint()
-    ..color = Colors.black.withValues(alpha: 0.55);
+  final Paint _dimPaint = Paint()..color = Colors.black.withValues(alpha: 0.55);
   final Paint _ringPaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2;

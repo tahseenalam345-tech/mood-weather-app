@@ -1435,22 +1435,29 @@ class _AppShellState extends State<AppShell>
                 opacity: _hintVisible && !_admire ? 1.0 : 0.0,
                 duration: const Duration(milliseconds: 400),
                 child: Center(
-                  child: GlassCard(
-                    frosted: false,
-                    accent: theme.accent,
-                    theme: theme,
-                    borderRadius: 999,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 9,
-                    ),
-                    child: Text(
-                      '✨ Press & hold empty space to view full '
-                      'atmosphere',
-                      style: AppFonts.jakarta(
-                        color: theme.textPrimary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
+                  // v1.11.1 — transparent Material: sibling of the
+                  // Scaffold in this Stack, so the pill Text needs
+                  // a Material ancestor or debug builds underline
+                  // it yellow (same fix as the tour tooltip).
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: GlassCard(
+                      frosted: false,
+                      accent: theme.accent,
+                      theme: theme,
+                      borderRadius: 999,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 9,
+                      ),
+                      child: Text(
+                        '✨ Press & hold empty space to view full '
+                        'atmosphere',
+                        style: AppFonts.jakarta(
+                          color: theme.textPrimary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
