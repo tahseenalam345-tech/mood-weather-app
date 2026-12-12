@@ -75,6 +75,26 @@ class HomeWidgetService {
     }
   }
 
+  /// Whether a Mood Weather widget is already pinned on the
+  /// home screen (v1.12.0). The first-run setup sheet seeds
+  /// itself from this instead of asking again. Never throws —
+  /// an unreadable launcher state reads as "not pinned".
+  static Future<bool> isPinned() async {
+    if (!isSupported) return false;
+    try {
+      final List<HomeWidgetInfo> installed =
+          await HomeWidget.getInstalledWidgets();
+      return installed.any(
+        (HomeWidgetInfo info) =>
+            info.androidClassName == qualifiedProviderName ||
+            (info.androidClassName?.endsWith('.MoodWeatherWidgetProvider') ??
+                false),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Asks the launcher to pin (add) the widget to the home
   /// screen (Android 8+, launcher permitting). Returns true when
   /// the pin prompt was shown; false means the user should add

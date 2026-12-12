@@ -1,9 +1,12 @@
 package dev.kodrift.mood_weather_app
 
 import android.app.WallpaperManager
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -58,6 +61,40 @@ class MainActivity : FlutterFragmentActivity() {
             } catch (e: Exception) {
                 Log.e(TAG, "Could not schedule wallpaper work", e)
                 result.success(mapOf("outcome" to "system_rejected"))
+            }
+        }
+
+        // App settings bridge (v1.12.0): after a notification
+        // permission denial Android will not show the runtime
+        // dialog again, so Settings offers a direct route to
+        // this app's notification settings. Returns false on
+        // any failure; Dart then shows manual instructions.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "dev.kodrift.mood_weather_app/app_settings"
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "openNotificationSettings") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            try {
+                val intent =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(
+                                Settings.EXTRA_APP_PACKAGE,
+                                packageName
+                            )
+                    } else {
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                        ).setData(Uri.parse("package:$packageName"))
+                    }
+                startActivity(intent)
+                result.success(true)
+            } catch (e: Exception) {
+                Log.e(TAG, "Could not open notification settings", e)
+                result.success(false)
             }
         }
     }

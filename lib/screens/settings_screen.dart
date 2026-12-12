@@ -61,6 +61,7 @@ class SettingsScreen extends StatefulWidget {
     this.moodLogService,
     this.onReplayTour,
     this.currentMood = Mood.khush,
+    this.setupRevision = 0,
   });
 
   final UserProfileService? profileService;
@@ -117,6 +118,14 @@ class SettingsScreen extends StatefulWidget {
   /// "Set current mood as wallpaper" button acts on this mood,
   /// whether Wallpaper Sync is on or off.
   final Mood currentMood;
+
+  /// Bumped by the shell when the first-run setup sheet closes
+  /// (v1.12.0): reminder / wallpaper / city choices were written
+  /// straight to the profile, so this screen re-mirrors them
+  /// instead of showing stale toggles. Gated on the revision so
+  /// ordinary shell rebuilds can never revert a toggle the user
+  /// is flipping here.
+  final int setupRevision;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -186,6 +195,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.didUpdateWidget(oldWidget);
     if (widget.temperatureUnit != _tempUnit) {
       setState(() => _tempUnit = widget.temperatureUnit);
+    }
+    // First-run setup (v1.12.0) writes reminder / wallpaper
+    // choices straight to the profile while this screen already
+    // exists in the shell's IndexedStack: mirror them here so
+    // Settings never shows a stale toggle. Direct assignment —
+    // build() runs right after didUpdateWidget.
+    final UserProfileService? profile = widget.profileService;
+    if (profile != null && widget.setupRevision != oldWidget.setupRevision) {
+      _reminderEnabled = profile.reminderEnabled;
+      final (int, int) reminderTime = profile.reminderTime;
+      _reminderTime = TimeOfDay(hour: reminderTime.$1, minute: reminderTime.$2);
+      _wallpaperSyncEnabled = profile.wallpaperSyncEnabled;
+      _wallpaperTarget = profile.wallpaperTarget;
     }
   }
 
@@ -464,9 +486,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // ever fire, so ask first and stay off when denied.
       final bool granted = await ReminderService.requestPermission();
       if (!granted) {
-        _snack(
-          'Notifications are off — allow them in your phone '
-          'settings, then turn the reminder on again.',
+        // The toggle stays off — it always reflects reality —
+        // with a plain explanation and, on Android, a direct
+        // route to the app's notification settings (the runtime
+        // dialog will not show again after a denial).
+        if (!mounted) return;
+        final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Notifications are blocked for Mood Weather. '
+              'Allow them in app settings, then turn the '
+              'reminder on again.',
+            ),
+            duration: const Duration(seconds: 8),
+            action: ReminderService.canOpenAppSettings
+                ? SnackBarAction(
+                    label: 'Open settings',
+                    onPressed: () async {
+                      final bool opened =
+                          await ReminderService.openAppSettings();
+                      if (!opened && mounted) {
+                        _snack(
+                          'Open your phone Settings → Apps → '
+                          'Mood Weather → Notifications and '
+                          'allow notifications.',
+                        );
+                      }
+                    },
+                  )
+                : null,
+          ),
         );
         return;
       }

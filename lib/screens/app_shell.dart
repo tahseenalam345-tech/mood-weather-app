@@ -26,6 +26,7 @@ import '../widgets/app_tour_overlay.dart';
 import '../widgets/audio_pill.dart';
 import '../widgets/audio_studio_sheet.dart';
 import '../widgets/city_search_sheet.dart';
+import '../widgets/first_run_setup_sheet.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/live_atmosphere_background.dart';
 import '../widgets/share_card.dart';
@@ -256,6 +257,23 @@ class _AppShellState extends State<AppShell>
   Timer? _hintTimer;
   Timer? _hintHideTimer;
 
+  /// v1.12.0 — one-time first-run setup sheet (notifications,
+  /// widget, wallpaper, city). It runs after onboarding + tour
+  /// for new users and once after the update for existing users,
+  /// only on a settled, unlocked Home — never stacked over the
+  /// tour, auth overlay, app lock, login gate or onboarding
+  /// (the shell itself only mounts past those gates). The hint
+  /// pill waits until setup is resolved for the session.
+  Timer? _setupTimer;
+  bool _setupCheckInFlight = false;
+  bool _setupSheetOpen = false;
+  bool _setupResolvedThisSession = false;
+  bool _pendingNotificationLogTapAfterSetup = false;
+
+  /// Bumped when the setup sheet closes so Settings (kept alive
+  /// in the IndexedStack) re-mirrors reminder/wallpaper choices.
+  int _setupRevision = 0;
+
   /// Auth state subscription (v4.6). Rebuilds the shell (and the
   /// Settings account card) on sign-in / sign-out, pulls the cloud
   /// log down on sign-in, and opens the "set a new password" screen
@@ -346,7 +364,10 @@ class _AppShellState extends State<AppShell>
           }
         });
       } else {
-        _maybeScheduleHint();
+        // Existing user (tour already seen/seeded): the one-time
+        // setup sheet is due on this first launch after the
+        // update; the hint waits until it is resolved.
+        _scheduleFirstRunSetup();
       }
     });
     WidgetsBinding.instance.addObserver(this);
@@ -382,6 +403,7 @@ class _AppShellState extends State<AppShell>
     _breathingTimer?.cancel();
     _hintTimer?.cancel();
     _hintHideTimer?.cancel();
+    _setupTimer?.cancel();
     _weatherCityOverride.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _wallpaperSync.dispose();
@@ -497,6 +519,12 @@ class _AppShellState extends State<AppShell>
   /// onboarding — the sheet never opens behind them.
   void _openLogEntrySheetFromNotification() {
     if (!mounted) return;
+    // Never stack the entry sheet over the setup sheet: remember
+    // the tap and open it the moment setup closes.
+    if (_setupSheetOpen) {
+      _pendingNotificationLogTapAfterSetup = true;
+      return;
+    }
     if (_tab != 2) _selectTab(2);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _logKey.currentState?.openNewEntrySheet();
@@ -612,6 +640,10 @@ class _AppShellState extends State<AppShell>
     // cancels the countdown, returning restarts it (until it
     // has shown once this session or the hold was used).
     if (index == 0) {
+      // Returning Home is a setup-sheet retry point (it defers
+      // while another tab is active); the hint itself waits
+      // until setup is resolved.
+      _scheduleFirstRunSetup(delay: const Duration(milliseconds: 350));
       _maybeScheduleHint();
     } else {
       _hintTimer?.cancel();
@@ -716,6 +748,7 @@ class _AppShellState extends State<AppShell>
   void _onAdmireEnd() {
     if (!_admire) return;
     if (mounted) setState(() => _admire = false);
+    _scheduleFirstRunSetup(delay: const Duration(milliseconds: 350));
   }
 
   /// Global rect of a tour target, or null when it is not laid
@@ -773,7 +806,7 @@ class _AppShellState extends State<AppShell>
       if (profile != null && !profile.appTourSeen) {
         unawaited(profile.setAppTourSeen());
       }
-      _maybeScheduleHint();
+      _afterTour();
       return;
     }
     _hintTimer?.cancel();
@@ -799,15 +832,27 @@ class _AppShellState extends State<AppShell>
   }
 
   /// Skip / finish: the tour never reappears on its own after
-  /// this (Settings → Replay App Guide runs it on demand), and
-  /// the hold-to-admire hint countdown starts now.
+  /// this (Settings → Replay App Guide runs it on demand). The
+  /// one-time setup sheet follows the tour; the hint countdown
+  /// starts only once setup is resolved.
   void _endTour() {
     final UserProfileService? profile = widget.profileService;
     if (profile != null && !profile.appTourSeen) {
       unawaited(profile.setAppTourSeen());
     }
     if (mounted) setState(() => _tourStep = null);
-    _maybeScheduleHint();
+    _afterTour();
+  }
+
+  /// Tour finished (or could not start): first-run setup comes
+  /// next for a new user; on a replay, setup is already
+  /// resolved, so the hint countdown resumes instead.
+  void _afterTour() {
+    if (_setupResolvedThisSession) {
+      _maybeScheduleHint();
+    } else {
+      _scheduleFirstRunSetup(delay: const Duration(milliseconds: 350));
+    }
   }
 
   /// Settings → Replay App Guide: jump to Home first (the pill
@@ -820,9 +865,182 @@ class _AppShellState extends State<AppShell>
     });
   }
 
+  /// Schedules the one-time setup check (v1.12.0). Safe to call
+  /// from every retry point (launch, tour end, returning Home,
+  /// auth overlay close, admire release): it no-ops once setup
+  /// is resolved for the session or already in flight.
+  void _scheduleFirstRunSetup({
+    Duration delay = const Duration(milliseconds: 700),
+  }) {
+    if (_setupResolvedThisSession || _setupSheetOpen || _setupCheckInFlight) {
+      return;
+    }
+    _setupTimer?.cancel();
+    _setupTimer = Timer(delay, () {
+      unawaited(_maybeShowFirstRunSetup());
+    });
+  }
+
+  /// Wallpaper choice from the setup sheet was saved: apply the
+  /// current mood's artwork right away when sync is on (the
+  /// debouncer collapses rapid On/target flips to the latest).
+  void _onSetupWallpaperChanged(bool enabled, WallpaperTarget target) {
+    if (!enabled || !WallpaperService.isSupported) return;
+    _wallpaperSync.schedule(
+      _selected,
+      target,
+      onResult: (WallpaperResult result) {
+        if (!mounted || _setupSheetOpen) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(result.message)));
+      },
+    );
+  }
+
+  /// Shows the setup sheet when every gate holds and at least
+  /// one item is still unasked. Items already settled on the
+  /// device (permission granted, widget pinned, platform
+  /// unsupported) are seeded silently and never asked. The
+  /// shell only mounts past app lock / login / onboarding, and
+  /// this additionally waits for Home + no tour + no auth
+  /// overlay + no admire, so the sheet never stacks.
+  Future<void> _maybeShowFirstRunSetup() async {
+    if (!mounted ||
+        _setupResolvedThisSession ||
+        _setupSheetOpen ||
+        _setupCheckInFlight) {
+      return;
+    }
+    if (_tab != 0 || _tourStep != null || _authOverlayMode != null || _admire) {
+      return;
+    }
+    final UserProfileService? profile = widget.profileService;
+    if (profile == null) {
+      _setupResolvedThisSession = true;
+      _maybeScheduleHint();
+      return;
+    }
+    if (!profile.appTourSeen) {
+      // Tour first (e.g. the user left Home before it started):
+      // run it now; its end re-schedules setup.
+      _startTour();
+      return;
+    }
+    _setupCheckInFlight = true;
+    try {
+      bool showNotifications = false;
+      if (profile.setupNotificationsPrompt.isEmpty) {
+        if (!ReminderService.isSupported) {
+          await profile.setSetupNotificationsPrompt('skipped');
+        } else if (await ReminderService.hasPermission()) {
+          await profile.setSetupNotificationsPrompt('granted');
+        } else {
+          showNotifications = true;
+        }
+      }
+      bool showWidget = false;
+      if (profile.setupWidgetPrompt.isEmpty) {
+        if (!HomeWidgetService.isSupported) {
+          await profile.setSetupWidgetPrompt('skipped');
+        } else if (await HomeWidgetService.isPinned()) {
+          await profile.setSetupWidgetPrompt('pinned');
+        } else {
+          showWidget = true;
+        }
+      }
+      bool showWallpaper = false;
+      if (profile.setupWallpaperPrompt.isEmpty) {
+        if (!WallpaperService.isSupported) {
+          await profile.setSetupWallpaperPrompt('skipped');
+        } else {
+          showWallpaper = true;
+        }
+      }
+      final bool showCity = profile.setupCityPrompt.isEmpty;
+
+      if (!mounted) return;
+      // Re-check the gates after the async device reads: the
+      // user may have switched tab or opened auth meanwhile.
+      // Seeded flags stay seeded; the sheet retries on the next
+      // Home/auth-close/tour-end scheduling point.
+      if (_tab != 0 ||
+          _tourStep != null ||
+          _authOverlayMode != null ||
+          _admire) {
+        return;
+      }
+      if (!showNotifications && !showWidget && !showWallpaper && !showCity) {
+        _setupResolvedThisSession = true;
+        _maybeScheduleHint();
+        return;
+      }
+      _hintTimer?.cancel();
+      _hintHideTimer?.cancel();
+      setState(() {
+        _setupSheetOpen = true;
+        _hintVisible = false;
+      });
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (context) => FirstRunSetupSheet(
+          profile: profile,
+          theme: MoodTheme.byMood[_selected]!,
+          weatherService: _weatherService,
+          showNotifications: showNotifications,
+          showWidget: showWidget,
+          showWallpaper: showWallpaper,
+          showCity: showCity,
+          onCitySelected: _loadWeatherForCity,
+          onWallpaperChanged: _onSetupWallpaperChanged,
+        ),
+      );
+      // Dismissed without choosing (close button / barrier /
+      // back): remaining items count as skipped, so the sheet
+      // never nags. Choices made inside already recorded
+      // their own outcomes and are untouched here.
+      if (showNotifications && profile.setupNotificationsPrompt.isEmpty) {
+        await profile.setSetupNotificationsPrompt('skipped');
+      }
+      if (showWidget && profile.setupWidgetPrompt.isEmpty) {
+        await profile.setSetupWidgetPrompt('skipped');
+      }
+      if (showWallpaper && profile.setupWallpaperPrompt.isEmpty) {
+        await profile.setSetupWallpaperPrompt('skipped');
+      }
+      if (showCity && profile.setupCityPrompt.isEmpty) {
+        await profile.setSetupCityPrompt('skipped');
+      }
+      _setupSheetOpen = false;
+      _setupResolvedThisSession = true;
+      if (!mounted) return;
+      // Refresh Settings mirrors (reminder / wallpaper / city)
+      // from the profile the sheet just wrote.
+      setState(() => _setupRevision++);
+      if (_pendingNotificationLogTapAfterSetup) {
+        _pendingNotificationLogTapAfterSetup = false;
+        _openLogEntrySheetFromNotification();
+        return;
+      }
+      _maybeScheduleHint();
+    } catch (_) {
+      // Setup is a prompt, never a blocker: on any unexpected
+      // failure the app carries on and the flags stay unset for
+      // a future launch.
+      _setupSheetOpen = false;
+      _setupResolvedThisSession = true;
+      if (mounted) _maybeScheduleHint();
+    } finally {
+      _setupCheckInFlight = false;
+    }
+  }
+
   /// Starts the 10-second hint countdown when every condition
-  /// holds: on Home, no tour running, hint not yet shown this
-  /// session, and the hold never used before (persisted).
+  /// holds: on Home, no tour running, setup resolved, hint not
+  /// yet shown this session, and the hold never used before
+  /// (persisted).
   void _maybeScheduleHint() {
     final UserProfileService? profile = widget.profileService;
     if (profile == null ||
@@ -830,7 +1048,9 @@ class _AppShellState extends State<AppShell>
         _hintShownThisSession ||
         _tourStep != null ||
         _tab != 0 ||
-        _admire) {
+        _admire ||
+        !_setupResolvedThisSession ||
+        _setupSheetOpen) {
       return;
     }
     _hintTimer?.cancel();
@@ -839,7 +1059,9 @@ class _AppShellState extends State<AppShell>
           _tab != 0 ||
           _tourStep != null ||
           _admire ||
-          _hintShownThisSession) {
+          _hintShownThisSession ||
+          !_setupResolvedThisSession ||
+          _setupSheetOpen) {
         return;
       }
       _hintShownThisSession = true;
@@ -1377,6 +1599,8 @@ class _AppShellState extends State<AppShell>
                 // v1.10.0 — manual "Set current mood as
                 // wallpaper" in Settings acts on this mood.
                 currentMood: _selected,
+                // v1.12.0 — re-mirror setup-sheet choices.
+                setupRevision: _setupRevision,
               ),
             ].asMap().entries.map((entry) {
               return TickerMode(enabled: _tab == entry.key, child: entry.value);
@@ -1489,7 +1713,12 @@ class _AppShellState extends State<AppShell>
             child: AuthScreen(
               authService: widget.authService!,
               initialMode: _authOverlayMode!,
-              onClose: () => setState(() => _authOverlayMode = null),
+              onClose: () {
+                setState(() => _authOverlayMode = null);
+                _scheduleFirstRunSetup(
+                  delay: const Duration(milliseconds: 350),
+                );
+              },
             ),
           ),
       ],

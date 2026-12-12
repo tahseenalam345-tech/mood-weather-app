@@ -161,6 +161,14 @@ class _WeatherScreenState extends State<WeatherScreen> {
   void _onCityOverride() {
     final CityResult? city = widget.cityOverride?.value;
     if (city == null || !mounted) return;
+    // The pick was already saved to recents by Settings / the
+    // first-run setup sheet (v1.12.0): refresh the chips too,
+    // even when it is the city already showing.
+    final List<CityResult> saved =
+        widget.profileService?.weatherSavedCities ?? <CityResult>[];
+    if (saved.isNotEmpty) {
+      setState(() => _savedCities = saved);
+    }
     if (city.name == _city.name &&
         city.latitude == _city.latitude &&
         city.longitude == _city.longitude) {

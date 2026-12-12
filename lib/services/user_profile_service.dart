@@ -194,6 +194,19 @@ class UserProfileService {
   /// (default). See [WallpaperTarget].
   static const String _kWallpaperTarget = 'wallpaperTarget';
 
+  /// First-run setup prompts (v1.12.0): one persisted outcome
+  /// per item, so the setup sheet is shown once and never nags.
+  /// Empty means "not asked yet". Notifications store 'granted'
+  /// or 'skipped'; the widget stores 'asked', 'pinned' or
+  /// 'skipped'; wallpaper and city store 'chosen' or 'skipped'.
+  /// Unsupported items are seeded 'skipped' by the shell, and an
+  /// already-granted permission / already-pinned widget is seeded
+  /// from the real device state instead of being asked again.
+  static const String _kSetupNotificationsPrompt = 'setupNotificationsPrompt';
+  static const String _kSetupWidgetPrompt = 'setupWidgetPrompt';
+  static const String _kSetupWallpaperPrompt = 'setupWallpaperPrompt';
+  static const String _kSetupCityPrompt = 'setupCityPrompt';
+
   static Future<UserProfileService> open() async {
     return UserProfileService(await Hive.openBox<String>(boxName));
   }
@@ -497,6 +510,39 @@ class UserProfileService {
 
   Future<void> setWallpaperTarget(WallpaperTarget target) async {
     await _box.put(_kWallpaperTarget, target.id);
+  }
+
+  /// First-run setup outcome for daily reminders (v1.12.0):
+  /// '' (not asked), 'granted' or 'skipped'.
+  String get setupNotificationsPrompt =>
+      _box.get(_kSetupNotificationsPrompt) ?? '';
+
+  Future<void> setSetupNotificationsPrompt(String state) async {
+    await _box.put(_kSetupNotificationsPrompt, state);
+  }
+
+  /// First-run setup outcome for the home-screen widget
+  /// (v1.12.0): '' (not asked), 'asked', 'pinned' or 'skipped'.
+  String get setupWidgetPrompt => _box.get(_kSetupWidgetPrompt) ?? '';
+
+  Future<void> setSetupWidgetPrompt(String state) async {
+    await _box.put(_kSetupWidgetPrompt, state);
+  }
+
+  /// First-run setup outcome for Wallpaper Sync (v1.12.0):
+  /// '' (not asked), 'chosen' or 'skipped'.
+  String get setupWallpaperPrompt => _box.get(_kSetupWallpaperPrompt) ?? '';
+
+  Future<void> setSetupWallpaperPrompt(String state) async {
+    await _box.put(_kSetupWallpaperPrompt, state);
+  }
+
+  /// First-run setup outcome for the weather city (v1.12.0):
+  /// '' (not asked), 'chosen' or 'skipped'.
+  String get setupCityPrompt => _box.get(_kSetupCityPrompt) ?? '';
+
+  Future<void> setSetupCityPrompt(String state) async {
+    await _box.put(_kSetupCityPrompt, state);
   }
 
   /// Time-based greeting for the home screen. [now] is injectable

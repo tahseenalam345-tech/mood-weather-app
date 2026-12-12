@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +45,27 @@ class ReminderService {
       FlutterLocalNotificationsPlugin();
 
   static bool _initialized = false;
+
+  /// Android-only bridge to the system notification settings
+  /// for this app (v1.12.0), implemented in MainActivity. Used
+  /// when permission was denied once and Android will not show
+  /// the runtime dialog again.
+  static const MethodChannel _settingsChannel = MethodChannel(
+    'dev.kodrift.mood_weather_app/app_settings',
+  );
+
+  /// True where the setup sheet / Settings can meaningfully ask
+  /// for notification permission. Web has no local-notification
+  /// implementation in this app, so it is never prompted there.
+  static bool get isSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// True where [openAppSettings] can take the user straight to
+  /// this app's notification settings (Android).
+  static bool get canOpenAppSettings =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// One notification id for the daily reminder. Re-scheduling
   /// with the same id replaces the previous daily slot.
@@ -227,6 +250,53 @@ class ReminderService {
       // Notifications unavailable on this platform (e.g. web):
       // the app runs without reminders.
       _initialized = false;
+    }
+  }
+
+  /// Whether notification permission is ALREADY granted
+  /// (v1.12.0), without showing a prompt. The first-run setup
+  /// sheet uses this to seed itself silently for existing users
+  /// who already allowed notifications. Never throws.
+  static Future<bool> hasPermission() async {
+    if (!isSupported) return false;
+    try {
+      if (!_initialized) await initialize();
+      final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (android != null) {
+        return await android.areNotificationsEnabled() ?? false;
+      }
+      final IOSFlutterLocalNotificationsPlugin? ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      if (ios != null) {
+        final NotificationsEnabledOptions? options = await ios
+            .checkPermissions();
+        return options != null && (options.isEnabled || options.isAlertEnabled);
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens this app's system notification settings (Android,
+  /// v1.12.0) — the recovery path after a denial, when Android
+  /// will not show the runtime permission dialog again. Returns
+  /// false when unsupported or the intent could not be opened;
+  /// the caller then shows manual instructions. Never throws.
+  static Future<bool> openAppSettings() async {
+    if (!canOpenAppSettings) return false;
+    try {
+      return await _settingsChannel.invokeMethod<bool>(
+            'openNotificationSettings',
+          ) ??
+          false;
+    } catch (_) {
+      return false;
     }
   }
 
