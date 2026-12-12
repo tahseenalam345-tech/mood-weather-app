@@ -90,8 +90,8 @@ class AudioCoordinator {
   AudioCoordinator({
     required AmbientSoundService ambient,
     required AudioService music,
-  })  : _ambient = ambient,
-        _music = music {
+  }) : _ambient = ambient,
+       _music = music {
     _ambient.playing.addListener(_refreshState);
     _music.playing.addListener(_refreshState);
     // v1.3.1 — the pill and the sheet also need the loading
@@ -110,22 +110,21 @@ class AudioCoordinator {
   /// or the Weather tab's city mood while tab 1 is active. The
   /// Audio Studio banner listens to this, so it stays live across
   /// mood picks and city changes.
-  final ValueNotifier<Mood> effectiveMood =
-      ValueNotifier<Mood>(Mood.khush);
+  final ValueNotifier<Mood> effectiveMood = ValueNotifier<Mood>(Mood.khush);
 
   /// The pill / sheet playback state. Always reflects the true
   /// player state — never a fake "playing" display.
   final ValueNotifier<AudioPlaybackState> state =
       ValueNotifier<AudioPlaybackState>(
-    const AudioPlaybackState(
-      source: AudioSource.ambient,
-      playing: false,
-      trackName: 'Morning Birds',
-      trackTag: 'Khush',
-      trackId: 'khush_morning',
-      pillPaused: false,
-    ),
-  );
+        const AudioPlaybackState(
+          source: AudioSource.ambient,
+          playing: false,
+          trackName: 'Morning Birds',
+          trackTag: 'Khush',
+          trackId: 'khush_morning',
+          pillPaused: false,
+        ),
+      );
 
   /// Manual Mood Sounds override (null = following the mood).
   LibraryTrack? _manualAmbient;
@@ -217,8 +216,10 @@ class AudioCoordinator {
       _refreshState();
       return;
     }
-    if (_lastPausedSource == AudioSource.music &&
-        _music.hasLoadedTrack) {
+    if (_lastPausedSource == AudioSource.music && _music.hasLoadedTrack) {
+      // v1.9.0 — manual music start cancels ambient launch
+      // retries, so the bed can never fade in underneath it.
+      _ambient.cancelLaunchRetries();
       await _music.play();
       await _duckAmbient();
       _lastPausedSource = null;
@@ -232,6 +233,7 @@ class AudioCoordinator {
       return;
     }
     if (_music.hasLoadedTrack && _lastMusicEntry != null) {
+      _ambient.cancelLaunchRetries(); // v1.9.0 — see above.
       await _music.play();
       await _duckAmbient();
       _refreshState();
@@ -274,9 +276,9 @@ class AudioCoordinator {
   /// player and smoothly fade-pauses the bed. Tapping the
   /// currently-playing row pauses it and fades the bed back in.
   /// A paused long recitation resumes in place (position kept).
-  Future<void> playLibraryTrack(
-      LibraryTrack entry, AudioSource kind) async {
-    final bool isCurrentRow = _music.playing.value &&
+  Future<void> playLibraryTrack(LibraryTrack entry, AudioSource kind) async {
+    final bool isCurrentRow =
+        _music.playing.value &&
         _music.currentTrack?.assetPath == entry.track.assetPath;
     if (isCurrentRow) {
       await _music.pause();
@@ -287,6 +289,9 @@ class AudioCoordinator {
     }
     _lastMusicEntry = entry;
     _lastMusicKind = kind;
+    // v1.9.0 — manual Tilawat/Music start cancels ambient
+    // launch retries (bed must never fade in underneath).
+    _ambient.cancelLaunchRetries();
     await _music.playTrack(entry.track);
     await _duckAmbient();
     _lastPausedSource = null;
@@ -369,21 +374,20 @@ class AudioCoordinator {
   /// a spinner on exactly that track instead of a stale icon.
   void _refreshState() {
     if (_disposed) return;
-    final bool loading =
-        _music.loading.value || _ambient.loading.value;
+    final bool loading = _music.loading.value || _ambient.loading.value;
     final String? loadingTrackId = _music.loading.value
         ? (_lastMusicEntry?.id ??
-            AudioLibrary.findMusicByAsset(
-                    _music.currentTrack?.assetPath)
-                ?.id)
+              AudioLibrary.findMusicByAsset(_music.currentTrack?.assetPath)?.id)
         : _ambient.loading.value
-            ? (_currentAmbientEntry?.id ??
-                AudioLibrary.ambientForMood(effectiveMood.value).id)
-            : null;
+        ? (_currentAmbientEntry?.id ??
+              AudioLibrary.ambientForMood(effectiveMood.value).id)
+        : null;
     if (_music.playing.value) {
-      final LibraryTrack? entry = _lastMusicEntry ??
+      final LibraryTrack? entry =
+          _lastMusicEntry ??
           AudioLibrary.findMusicByAsset(_music.currentTrack?.assetPath);
-      final AudioSource kind = _lastMusicKind ??
+      final AudioSource kind =
+          _lastMusicKind ??
           ((entry?.id.startsWith('tilawat') ?? false)
               ? AudioSource.tilawat
               : AudioSource.music);
@@ -400,7 +404,8 @@ class AudioCoordinator {
       return;
     }
     if (_ambient.playing.value) {
-      final LibraryTrack entry = _currentAmbientEntry ??
+      final LibraryTrack entry =
+          _currentAmbientEntry ??
           AudioLibrary.ambientForMood(effectiveMood.value);
       state.value = AudioPlaybackState(
         source: AudioSource.ambient,
@@ -415,11 +420,12 @@ class AudioCoordinator {
       return;
     }
     // Nothing audible: name the track the pill would resume.
-    if (_lastPausedSource == AudioSource.music &&
-        _music.hasLoadedTrack) {
-      final LibraryTrack? entry = _lastMusicEntry ??
+    if (_lastPausedSource == AudioSource.music && _music.hasLoadedTrack) {
+      final LibraryTrack? entry =
+          _lastMusicEntry ??
           AudioLibrary.findMusicByAsset(_music.currentTrack?.assetPath);
-      final AudioSource kind = _lastMusicKind ??
+      final AudioSource kind =
+          _lastMusicKind ??
           ((entry?.id.startsWith('tilawat') ?? false)
               ? AudioSource.tilawat
               : AudioSource.music);
@@ -435,7 +441,8 @@ class AudioCoordinator {
       );
       return;
     }
-    final LibraryTrack entry = _currentAmbientEntry ??
+    final LibraryTrack entry =
+        _currentAmbientEntry ??
         AudioLibrary.ambientForMood(effectiveMood.value);
     state.value = AudioPlaybackState(
       source: AudioSource.ambient,

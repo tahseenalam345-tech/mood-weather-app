@@ -20,9 +20,11 @@ import '../services/weather_api_service.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
+import '../widgets/app_tour_overlay.dart';
 import '../widgets/audio_pill.dart';
 import '../widgets/audio_studio_sheet.dart';
 import '../widgets/city_search_sheet.dart';
+import '../widgets/glass_card.dart';
 import '../widgets/live_atmosphere_background.dart';
 import '../widgets/share_card.dart';
 import '../widgets/share_preview_sheet.dart';
@@ -192,6 +194,47 @@ class _AppShellState extends State<AppShell>
   /// mood until the next app launch.
   final Set<Mood> _rescueDismissed = <Mood>{};
 
+  /// v1.9.0 — hold-to-admire: true while the user press-and-
+  /// holds empty Home space. The AppBar (with the audio pill),
+  /// the bottom nav and Home's foreground (except the centre
+  /// orb) fade out over 250 ms; releasing restores everything.
+  bool _admire = false;
+
+  /// v1.9.0 — quick feature tour: spotlight target keys (audio
+  /// pill, centre orb, bottom nav — the nav items are sliced
+  /// from the bar's own rect, five equal fifths) and the
+  /// current step. Null step = tour inactive. The tour runs
+  /// once for new users after onboarding (existing installs
+  /// are seeded as seen in main.dart) and on demand from
+  /// Settings → Replay App Guide.
+  final GlobalKey _tourPillKey = GlobalKey();
+  final GlobalKey _tourHeroKey = GlobalKey();
+  final GlobalKey _tourNavKey = GlobalKey();
+  int? _tourStep;
+  List<Rect> _tourRects = const <Rect>[];
+
+  /// Tour copy, one line per step (v1.9.0).
+  static const List<String> _tourTexts = <String>[
+    'Tap here to explore 6 Mood Soundscapes, Calm Music & '
+        'Tilawat-e-Quran.',
+    'Tap a mood orb to transform the atmosphere, or long-press '
+        'the center orb for 4-7-8 Guided Breathing.',
+    'Check detailed hourly & daily forecasts with live '
+        'weather-synced atmospheres.',
+    'Track your daily mood journal, voice notes, and discover '
+        'how weather affects your mood.',
+  ];
+
+  /// v1.9.0 — hold-to-admire hint pill: fades in after 10 s on
+  /// Home (once per session, never during the tour), fades out
+  /// after 4 s or the moment the user tries the hold. Once the
+  /// hold has been used successfully the profile flag stops it
+  /// for good, across sessions.
+  bool _hintVisible = false;
+  bool _hintShownThisSession = false;
+  Timer? _hintTimer;
+  Timer? _hintHideTimer;
+
   /// Auth state subscription (v4.6). Rebuilds the shell (and the
   /// Settings account card) on sign-in / sign-out, pulls the cloud
   /// log down on sign-in, and opens the "set a new password" screen
@@ -206,8 +249,9 @@ class _AppShellState extends State<AppShell>
   @override
   void initState() {
     super.initState();
-    _authSubscription =
-        widget.authService?.authStateChanges.listen(_handleAuthEvent);
+    _authSubscription = widget.authService?.authStateChanges.listen(
+      _handleAuthEvent,
+    );
 
     _weatherService = widget.weatherService ?? WeatherService();
     _weatherApiService = WeatherApiService(
@@ -215,15 +259,18 @@ class _AppShellState extends State<AppShell>
     );
     _audioService = widget.audioService ?? AudioService();
     _audioService.setChoice(
-        widget.profileService?.audioChoice ?? AudioChoice.music);
+      widget.profileService?.audioChoice ?? AudioChoice.music,
+    );
     // Ambient soundscapes (v4.10): a second player, separate from
     // the music. It follows the mood from the first frame and
     // auto-starts once the app is open (unless muted — the mute
     // state persists in the user profile).
-    _ambientService = widget.ambientSoundService ??
+    _ambientService =
+        widget.ambientSoundService ??
         AmbientSoundService(
           muted: widget.profileService?.ambientMuted ?? false,
-          volume: widget.profileService?.ambientVolume ??
+          volume:
+              widget.profileService?.ambientVolume ??
               AmbientSoundService.targetVolume,
         );
     _tempUnit =
@@ -235,6 +282,25 @@ class _AppShellState extends State<AppShell>
     unawaited(_coordinator.setMood(_selected));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_coordinator.start());
+    });
+    // v1.9.0 — quick feature tour: a brand-new user (tour not
+    // seen, not seeded as an existing install — see main.dart)
+    // gets the spotlight walkthrough once, shortly after Home
+    // first settles. Everyone else goes straight to the
+    // hold-to-admire hint countdown (which itself waits for
+    // the tour when one is running).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final UserProfileService? profile = widget.profileService;
+      if (profile != null && !profile.appTourSeen) {
+        Timer(const Duration(milliseconds: 700), () {
+          if (mounted && _tab == 0 && _tourStep == null) {
+            _startTour();
+          }
+        });
+      } else {
+        _maybeScheduleHint();
+      }
     });
     WidgetsBinding.instance.addObserver(this);
     // Onboarding city wins when one was saved; otherwise the
@@ -259,13 +325,12 @@ class _AppShellState extends State<AppShell>
     unawaited(_rescheduleReminder());
   }
 
-
-
-
   @override
   void dispose() {
     _authSubscription?.cancel();
     _breathingTimer?.cancel();
+    _hintTimer?.cancel();
+    _hintHideTimer?.cancel();
     _weatherCityOverride.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _coordinator.dispose();
@@ -351,7 +416,6 @@ class _AppShellState extends State<AppShell>
     });
   }
 
-
   Future<void> _selectMood(Mood mood) async {
     if (mood == _selected) return;
 
@@ -416,8 +480,7 @@ class _AppShellState extends State<AppShell>
   /// the active tab's loop). The music / Tilawat player is
   /// untouched.
   void _applyAmbientForTab() {
-    unawaited(_coordinator.setTabMood(
-        _tab == 1 ? _weatherMood : _selected));
+    unawaited(_coordinator.setTabMood(_tab == 1 ? _weatherMood : _selected));
   }
 
   /// Bottom-nav tap (v4.14.3): switching tabs re-points the
@@ -426,8 +489,22 @@ class _AppShellState extends State<AppShell>
     if (index == _tab) return;
     // v1.5.0 — one light pulse per tab switch.
     unawaited(HapticFeedback.lightImpact());
-    setState(() => _tab = index);
+    setState(() {
+      _tab = index;
+      // v1.9.0 — admire mode is Home-only; never carry a hidden
+      // UI into another tab.
+      _admire = false;
+      if (index != 0) _hintVisible = false;
+    });
     _applyAmbientForTab();
+    // v1.9.0 — the hint pill counts 10 s ON Home: leaving
+    // cancels the countdown, returning restarts it (until it
+    // has shown once this session or the hold was used).
+    if (index == 0) {
+      _maybeScheduleHint();
+    } else {
+      _hintTimer?.cancel();
+    }
   }
 
   /// v1.5.0 — guided 4-7-8 breathing mode.
@@ -475,10 +552,12 @@ class _AppShellState extends State<AppShell>
   /// rule holds.
   void _playRescueTilawat() {
     unawaited(HapticFeedback.lightImpact());
-    unawaited(_coordinator.playLibraryTrack(
-      AudioLibrary.recommendedTilawatFor(_selected),
-      AudioSource.tilawat,
-    ));
+    unawaited(
+      _coordinator.playLibraryTrack(
+        AudioLibrary.recommendedTilawatFor(_selected),
+        AudioSource.tilawat,
+      ),
+    );
   }
 
   /// v1.5.0 — Rescue card dismissed (X or swipe): never
@@ -494,6 +573,172 @@ class _AppShellState extends State<AppShell>
           _selected == Mood.ghussa ||
           _selected == Mood.pareshan) &&
       !_rescueDismissed.contains(_selected);
+
+  // ---------------------------------------------------------------
+  // v1.9.0 — hold-to-admire, quick feature tour, hint pill.
+  // ---------------------------------------------------------------
+
+  /// Press-and-hold on empty Home space started: fade every
+  /// foreground element out (AppBar + audio pill + bottom nav
+  /// here, Home's own UI in HomeScreen) leaving the scene and
+  /// the centre orb. A successful hold also retires the hint
+  /// pill for good.
+  void _onAdmireStart() {
+    if (_admire || _tourStep != null) return;
+    unawaited(HapticFeedback.lightImpact());
+    _hintTimer?.cancel();
+    _hintHideTimer?.cancel();
+    final UserProfileService? profile = widget.profileService;
+    if (profile != null && !profile.holdHintDone) {
+      unawaited(profile.setHoldHintDone());
+    }
+    if (mounted) {
+      setState(() {
+        _admire = true;
+        _hintVisible = false;
+      });
+    }
+  }
+
+  /// Finger released (or the gesture was cancelled): all UI
+  /// fades back in over 250 ms.
+  void _onAdmireEnd() {
+    if (!_admire) return;
+    if (mounted) setState(() => _admire = false);
+  }
+
+  /// Global rect of a tour target, or null when it is not laid
+  /// out (the tour then simply does not run — never a crash).
+  Rect? _rectFor(GlobalKey key) {
+    final BuildContext? ctx = key.currentContext;
+    if (ctx == null) return null;
+    final RenderObject? render = ctx.findRenderObject();
+    if (render is! RenderBox || !render.hasSize) return null;
+    return render.localToGlobal(Offset.zero) & render.size;
+  }
+
+  /// Measures the four spotlight targets: audio pill, centre
+  /// orb, Weather tab, Log + Report tabs (the nav items are
+  /// five equal fifths of the bar's own rect). Null when any
+  /// target cannot be measured.
+  List<Rect>? _measureTourRects() {
+    final Rect? pillBar = _rectFor(_tourPillKey);
+    final Rect? hero = _rectFor(_tourHeroKey);
+    final Rect? nav = _rectFor(_tourNavKey);
+    if (pillBar == null || hero == null || nav == null) return null;
+    // AudioPillBar pads the pill by (16, 2, 16, 10) inside its
+    // 54 px bar — hug the pill itself, not the whole bar.
+    final Rect pill = Rect.fromLTWH(
+      pillBar.left + 16,
+      pillBar.top + 2,
+      pillBar.width - 32,
+      pillBar.height - 12,
+    );
+    final double itemWidth = nav.width / 5;
+    Rect navItem(int index) => Rect.fromLTWH(
+      nav.left + itemWidth * index,
+      nav.top,
+      itemWidth,
+      nav.height,
+    );
+    return <Rect>[
+      pill,
+      hero,
+      navItem(1),
+      navItem(2).expandToInclude(navItem(3)),
+    ];
+  }
+
+  /// Starts the spotlight tour at step 1. Targets are measured
+  /// fresh every run, so a replay after rotation / resize
+  /// still lands exactly on the pill, orb and tabs.
+  void _startTour() {
+    final List<Rect>? rects = _measureTourRects();
+    if (rects == null) {
+      // Nothing measurable (should not happen on Home): mark
+      // seen so a new user is never stuck retrying, and move
+      // on to the hint countdown.
+      final UserProfileService? profile = widget.profileService;
+      if (profile != null && !profile.appTourSeen) {
+        unawaited(profile.setAppTourSeen());
+      }
+      _maybeScheduleHint();
+      return;
+    }
+    _hintTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _tourRects = rects;
+        _tourStep = 0;
+        _hintVisible = false;
+      });
+    }
+  }
+
+  /// Next button: advance, or finish on the last step.
+  void _nextTourStep() {
+    final int? step = _tourStep;
+    if (step == null) return;
+    unawaited(HapticFeedback.lightImpact());
+    if (step >= _tourTexts.length - 1) {
+      _endTour();
+    } else if (mounted) {
+      setState(() => _tourStep = step + 1);
+    }
+  }
+
+  /// Skip / finish: the tour never reappears on its own after
+  /// this (Settings → Replay App Guide runs it on demand), and
+  /// the hold-to-admire hint countdown starts now.
+  void _endTour() {
+    final UserProfileService? profile = widget.profileService;
+    if (profile != null && !profile.appTourSeen) {
+      unawaited(profile.setAppTourSeen());
+    }
+    if (mounted) setState(() => _tourStep = null);
+    _maybeScheduleHint();
+  }
+
+  /// Settings → Replay App Guide: jump to Home first (the pill
+  /// and orb live there), then run the tour once layout has
+  /// settled.
+  void _replayTour() {
+    if (_tab != 0) _selectTab(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startTour();
+    });
+  }
+
+  /// Starts the 10-second hint countdown when every condition
+  /// holds: on Home, no tour running, hint not yet shown this
+  /// session, and the hold never used before (persisted).
+  void _maybeScheduleHint() {
+    final UserProfileService? profile = widget.profileService;
+    if (profile == null ||
+        profile.holdHintDone ||
+        _hintShownThisSession ||
+        _tourStep != null ||
+        _tab != 0 ||
+        _admire) {
+      return;
+    }
+    _hintTimer?.cancel();
+    _hintTimer = Timer(const Duration(seconds: 10), () {
+      if (!mounted ||
+          _tab != 0 ||
+          _tourStep != null ||
+          _admire ||
+          _hintShownThisSession) {
+        return;
+      }
+      _hintShownThisSession = true;
+      setState(() => _hintVisible = true);
+      _hintHideTimer?.cancel();
+      _hintHideTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _hintVisible = false);
+      });
+    });
+  }
 
   /// v1.3.0 — tap the quote card: draw a random quote that is
   /// never the one showing now (no immediate repeats).
@@ -547,8 +792,7 @@ class _AppShellState extends State<AppShell>
       _weatherError = false;
     });
     try {
-      final WeatherSnapshot snapshot =
-          await _weatherService.currentWeather();
+      final WeatherSnapshot snapshot = await _weatherService.currentWeather();
       if (!mounted) return;
       setState(() {
         _snapshot = snapshot;
@@ -604,8 +848,8 @@ class _AppShellState extends State<AppShell>
   /// city. A failure only leaves [_forecast] null (the strip hides).
   Future<void> _loadForecastCurrent() async {
     try {
-      final List<ForecastDay> forecast =
-          await _weatherService.forecastForCurrent();
+      final List<ForecastDay> forecast = await _weatherService
+          .forecastForCurrent();
       if (!mounted) return;
       setState(() => _forecast = forecast);
     } catch (_) {
@@ -617,8 +861,10 @@ class _AppShellState extends State<AppShell>
   /// only leaves [_forecast] null (the strip hides).
   Future<void> _loadForecastFor(double latitude, double longitude) async {
     try {
-      final List<ForecastDay> forecast =
-          await _weatherService.dailyForecast(latitude, longitude);
+      final List<ForecastDay> forecast = await _weatherService.dailyForecast(
+        latitude,
+        longitude,
+      );
       if (!mounted) return;
       setState(() => _forecast = forecast);
     } catch (_) {
@@ -678,9 +924,11 @@ class _AppShellState extends State<AppShell>
     unawaited(HapticFeedback.lightImpact());
     final MoodTheme theme = MoodTheme.byMood[_selected]!;
     final MoodQuote quote = moodQuotes[_selected]![_quoteIndex];
-    final WeatherSnapshot? live =
-        (_snapshot != null && _snapshot!.isLive) ? _snapshot : null;
-    final String city = _snapshot?.city ??
+    final WeatherSnapshot? live = (_snapshot != null && _snapshot!.isLive)
+        ? _snapshot
+        : null;
+    final String city =
+        _snapshot?.city ??
         widget.profileService?.cityName ??
         WeatherService.kharianName;
     await showShareCardPreview(
@@ -694,7 +942,7 @@ class _AppShellState extends State<AppShell>
         weatherLine: live == null
             ? null
             : '${_tempUnit.format(live.temperatureC)} • '
-                '${live.condition.label}',
+                  '${live.condition.label}',
       ),
       cardSize: const Size(kShareCardWidth, kShareCardHeight),
       fileName: 'mood-weather-${_selected.id}.png',
@@ -739,10 +987,8 @@ class _AppShellState extends State<AppShell>
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => AudioStudioSheet(
-        coordinator: _coordinator,
-        theme: theme,
-      ),
+      builder: (context) =>
+          AudioStudioSheet(coordinator: _coordinator, theme: theme),
     );
   }
 
@@ -773,8 +1019,7 @@ class _AppShellState extends State<AppShell>
   Widget build(BuildContext context) {
     final MoodTheme theme = MoodTheme.byMood[_selected]!;
     final MoodQuote quote = moodQuotes[_selected]![_quoteIndex];
-    final String greeting =
-        widget.profileService?.greeting() ?? 'Good day';
+    final String greeting = widget.profileService?.greeting() ?? 'Good day';
 
     // v1.0.0 — the Settings tab (4) is visually independent: it
     // paints its OWN calm twilight-slate background and never the
@@ -791,8 +1036,8 @@ class _AppShellState extends State<AppShell>
     final MoodTheme chromeTheme = _tab == 1
         ? MoodTheme.byMood[_weatherMood]!
         : settingsTab
-            ? settingsChrome
-            : theme;
+        ? settingsChrome
+        : theme;
     final MoodTheme appBarTheme = settingsTab ? settingsChrome : theme;
 
     // The scaffold is built once, then wrapped: the mood/weather
@@ -801,173 +1046,212 @@ class _AppShellState extends State<AppShell>
     // and its top colour matches this base so the seam is
     // invisible under the transparent app bar).
     final Widget scaffold = Scaffold(
+      backgroundColor: Colors.transparent,
+      extendBody: true,
+      // v1.9.0 — hold-to-admire fades the whole header
+      // (title, mute, settings, audio pill) out over
+      // 250 ms and stops it taking touches while hidden.
+      // PreferredSize keeps the exact AppBar height
+      // (toolbar + 54 px pill bar on Home/Weather), so
+      // layout never shifts.
+      appBar: PreferredSize(
+        preferredSize: Size.fromHeight(
+          kToolbarHeight + ((_tab == 0 || _tab == 1) ? 54 : 0),
+        ),
+        child: IgnorePointer(
+          ignoring: _admire,
+          child: AnimatedOpacity(
+            opacity: _admire ? 0.0 : 1.0,
+            duration: const Duration(milliseconds: 250),
+            child: AppBar(
               backgroundColor: Colors.transparent,
-              extendBody: true,
-              appBar: AppBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                centerTitle: true,
-                title: Text(
-                  'Mood Weather',
-                  style: AppFonts.jakarta(
-                    color: appBarTheme.headerTextColor,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    // v4.9 — a subtle drop shadow keeps the header
-                    // crisp over the richer Khush dawn sky (and
-                    // the dark-topped Udaas / Thaka / Ghussa
-                    // scenes); on the light scenes it is
-                    // invisible under the dark ink.
-                    shadows: const <Shadow>[
-                      Shadow(
-                        color: Color(0x40000000),
-                        blurRadius: 6,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
-                  ),
+              elevation: 0,
+              centerTitle: true,
+              title: Text(
+                'Mood Weather',
+                style: AppFonts.jakarta(
+                  color: appBarTheme.headerTextColor,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  // v4.9 — a subtle drop shadow keeps the header
+                  // crisp over the richer Khush dawn sky (and
+                  // the dark-topped Udaas / Thaka / Ghussa
+                  // scenes); on the light scenes it is
+                  // invisible under the dark ink.
+                  shadows: const <Shadow>[
+                    Shadow(
+                      color: Color(0x40000000),
+                      blurRadius: 6,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
                 ),
-                actions: [
-                  _AmbientMuteButton(
-                    ambientService: _ambientService,
-                    theme: appBarTheme,
-                    onToggle: _toggleAmbientMuted,
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.settings_outlined,
-                        color: appBarTheme.headerTextColor),
-                    tooltip: 'Settings',
-                    // v1.5.0 — routed through _selectTab (was a
-                    // direct setState) so the tab-switch haptic
-                    // fires here too.
-                    onPressed: () => _selectTab(4),
-                  ),
-                ],
-                // v1.2.0 — the header audio pill (live equalizer,
-                // track name, play/pause, Sounds & Tilawat button)
-                // sits under the title row on the Home and Weather
-                // tabs only. It replaces the old standalone music
-                // button; the mute toggle + settings icon stay.
-                bottom: (_tab == 0 || _tab == 1)
-                    ? AudioPillBar(
-                        coordinator: _coordinator,
-                        theme: appBarTheme,
-                        onOpenStudio: () =>
-                            _openAudioStudio(appBarTheme),
-                      )
-                    : null,
               ),
-              // v1.8.0 perf: TickerMode pauses every animation
-              // ticker on hidden tabs (orb floats, eq bars,
-              // chart/skeleton animations) — only the visible
-              // tab burns GPU/CPU. State is preserved exactly
-              // as IndexedStack already kept it.
-              body: IndexedStack(
-                index: _tab,
-                children: <Widget>[
-                  HomeScreen(
-                    selected: _selected,
-                    theme: theme,
-                    greeting: greeting,
-                    quote: quote,
-                    snapshot: _snapshot,
-                    loadingWeather: _loadingWeather,
-                    weatherError: _weatherError,
-                    forecast: _forecast,
-                    logDays: _logDays,
-                    logUnavailable: _logUnavailable,
-                    onSelectMood: _selectMood,
-                    onNextQuote: _nextQuote,
-                    onReloadWeather: _reloadWeather,
-                    onOpenCitySearch: _openCitySearch,
-                    onShare: _shareMoodCard,
-                    temperatureUnit: _tempUnit,
-                    // v1.5.0 — breathing mode + Mood Rescue card.
-                    breathingMode: _breathing,
-                    onToggleBreathing: _toggleBreathing,
-                    onLongPressOrb: () => _startBreathing(),
-                    showRescueCard: _showRescueCard,
-                    rescueTilawatTitle:
-                        AudioLibrary.recommendedTilawatFor(_selected)
-                            .title,
-                    onRescueBreathe: _startRescueBreathing,
-                    onRescueTilawat: _playRescueTilawat,
-                    onDismissRescue: _dismissRescue,
+              actions: [
+                _AmbientMuteButton(
+                  ambientService: _ambientService,
+                  theme: appBarTheme,
+                  onToggle: _toggleAmbientMuted,
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.settings_outlined,
+                    color: appBarTheme.headerTextColor,
                   ),
-                  // v4.14 — Weather tab. Its OWN mood mirror lives
-                  // in [_weatherMood]; the callback only ever
-                  // writes that field, never [_selected] (the
-                  // Home mood). The screen paints its own
-                  // theme from the same mood, so glass and text
-                  // always match the background behind them.
-                  // v4.14.3 — while this tab is active the same
-                  // mood also drives the ambient bed (see
-                  // [_applyAmbientForTab]); leaving the tab
-                  // restores the Home mood's ambient.
-                  WeatherScreen(
-                    apiService: _weatherApiService,
-                    profileService: widget.profileService,
-                    temperatureUnit: _tempUnit,
-                    cityOverride: _weatherCityOverride,
-                    onWeatherMoodChanged: (Mood mood) {
-                      if (mounted) setState(() => _weatherMood = mood);
-                      if (_tab == 1) _applyAmbientForTab();
-                    },
-                  ),
-                  LogScreen(
-                    logService: _logService,
-                    logUnavailable: _logUnavailable,
-                    accent: theme.accent,
-                    theme: theme,
-                    temperatureUnit: _tempUnit,
-                    snapshot: _snapshot,
-                    onLogChanged: _refreshLog,
-                  ),
-                  ReportScreen(
-                    logService: _logService,
-                    logDays: _logDays,
-                    logUnavailable: _logUnavailable,
-                    accent: theme.accent,
-                    theme: theme,
-                    // v1.4.0 — the share card's date & city pill.
-                    cityName: _snapshot?.city ??
-                        widget.profileService?.cityName ??
-                        WeatherService.kharianName,
-                  ),
-                  SettingsScreen(
-                    profileService: widget.profileService,
-                    audioChoice: _audioService.choice,
-                    onAudioChoice: _setAudioChoice,
-                    onCitySelected: _loadWeatherForCity,
-                    onUseMyLocation: _loadWeather,
-                    onUseDefault: _loadDefaultCity,
-                    onResetOnboarding: widget.onResetOnboarding,
-                    weatherService: _weatherService,
-                    theme: theme,
-                    authService: widget.authService,
-                    onOpenAuth: (AuthMode mode) =>
-                        setState(() => _authOverlayMode = mode),
-                    ambientService: _ambientService,
-                    onToggleAmbientMuted: _toggleAmbientMuted,
-                    onAmbientVolumeChanged: _onAmbientVolumeChanged,
-                    temperatureUnit: _tempUnit,
-                    onTempUnitChanged: _onTempUnitChanged,
-                    moodLogService: _logService,
-                  ),
-                ].asMap().entries.map((entry) {
-                  return TickerMode(
-                    enabled: _tab == entry.key,
-                    child: entry.value,
-                  );
-                }).toList(),
+                  tooltip: 'Settings',
+                  // v1.5.0 — routed through _selectTab (was a
+                  // direct setState) so the tab-switch haptic
+                  // fires here too.
+                  onPressed: () => _selectTab(4),
+                ),
+              ],
+              // v1.2.0 — the header audio pill (live equalizer,
+              // track name, play/pause, Sounds & Tilawat button)
+              // sits under the title row on the Home and Weather
+              // tabs only. It replaces the old standalone music
+              // button; the mute toggle + settings icon stay.
+              bottom: (_tab == 0 || _tab == 1)
+                  ? AudioPillBar(
+                      // v1.9.0 — tour step 1 spotlight target.
+                      key: _tourPillKey,
+                      coordinator: _coordinator,
+                      theme: appBarTheme,
+                      onOpenStudio: () => _openAudioStudio(appBarTheme),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      ),
+      // v1.8.0 perf: TickerMode pauses every animation
+      // ticker on hidden tabs (orb floats, eq bars,
+      // chart/skeleton animations) — only the visible
+      // tab burns GPU/CPU. State is preserved exactly
+      // as IndexedStack already kept it.
+      body: IndexedStack(
+        index: _tab,
+        children:
+            <Widget>[
+              HomeScreen(
+                selected: _selected,
+                theme: theme,
+                greeting: greeting,
+                quote: quote,
+                snapshot: _snapshot,
+                loadingWeather: _loadingWeather,
+                weatherError: _weatherError,
+                forecast: _forecast,
+                logDays: _logDays,
+                logUnavailable: _logUnavailable,
+                onSelectMood: _selectMood,
+                onNextQuote: _nextQuote,
+                onReloadWeather: _reloadWeather,
+                onOpenCitySearch: _openCitySearch,
+                onShare: _shareMoodCard,
+                temperatureUnit: _tempUnit,
+                // v1.5.0 — breathing mode + Mood Rescue card.
+                breathingMode: _breathing,
+                onToggleBreathing: _toggleBreathing,
+                onLongPressOrb: () => _startBreathing(),
+                showRescueCard: _showRescueCard,
+                rescueTilawatTitle: AudioLibrary.recommendedTilawatFor(
+                  _selected,
+                ).title,
+                onRescueBreathe: _startRescueBreathing,
+                onRescueTilawat: _playRescueTilawat,
+                onDismissRescue: _dismissRescue,
+                // v1.9.0 — hold-to-admire + tour orb target.
+                admireMode: _admire,
+                onAdmireStart: _onAdmireStart,
+                onAdmireEnd: _onAdmireEnd,
+                heroKey: _tourHeroKey,
               ),
-              bottomNavigationBar: _BottomNav(
-                currentIndex: _tab,
-                onTap: _selectTab,
-                accent: chromeTheme.accent,
-                theme: chromeTheme,
+              // v4.14 — Weather tab. Its OWN mood mirror lives
+              // in [_weatherMood]; the callback only ever
+              // writes that field, never [_selected] (the
+              // Home mood). The screen paints its own
+              // theme from the same mood, so glass and text
+              // always match the background behind them.
+              // v4.14.3 — while this tab is active the same
+              // mood also drives the ambient bed (see
+              // [_applyAmbientForTab]); leaving the tab
+              // restores the Home mood's ambient.
+              WeatherScreen(
+                apiService: _weatherApiService,
+                profileService: widget.profileService,
+                temperatureUnit: _tempUnit,
+                cityOverride: _weatherCityOverride,
+                onWeatherMoodChanged: (Mood mood) {
+                  if (mounted) setState(() => _weatherMood = mood);
+                  if (_tab == 1) _applyAmbientForTab();
+                },
               ),
-            );
+              LogScreen(
+                logService: _logService,
+                logUnavailable: _logUnavailable,
+                accent: theme.accent,
+                theme: theme,
+                temperatureUnit: _tempUnit,
+                snapshot: _snapshot,
+                onLogChanged: _refreshLog,
+              ),
+              ReportScreen(
+                logService: _logService,
+                logDays: _logDays,
+                logUnavailable: _logUnavailable,
+                accent: theme.accent,
+                theme: theme,
+                // v1.4.0 — the share card's date & city pill.
+                cityName:
+                    _snapshot?.city ??
+                    widget.profileService?.cityName ??
+                    WeatherService.kharianName,
+              ),
+              SettingsScreen(
+                profileService: widget.profileService,
+                audioChoice: _audioService.choice,
+                onAudioChoice: _setAudioChoice,
+                onCitySelected: _loadWeatherForCity,
+                onUseMyLocation: _loadWeather,
+                onUseDefault: _loadDefaultCity,
+                onResetOnboarding: widget.onResetOnboarding,
+                weatherService: _weatherService,
+                theme: theme,
+                authService: widget.authService,
+                onOpenAuth: (AuthMode mode) =>
+                    setState(() => _authOverlayMode = mode),
+                ambientService: _ambientService,
+                onToggleAmbientMuted: _toggleAmbientMuted,
+                onAmbientVolumeChanged: _onAmbientVolumeChanged,
+                temperatureUnit: _tempUnit,
+                onTempUnitChanged: _onTempUnitChanged,
+                moodLogService: _logService,
+                // v1.9.0 — Settings → Replay App Guide.
+                onReplayTour: _replayTour,
+              ),
+            ].asMap().entries.map((entry) {
+              return TickerMode(enabled: _tab == entry.key, child: entry.value);
+            }).toList(),
+      ),
+      // v1.9.0 — hold-to-admire fades the nav out with
+      // the rest of the foreground; the key is the tour
+      // steps 3–4 spotlight measurement (five equal
+      // item fifths of this bar's rect).
+      bottomNavigationBar: IgnorePointer(
+        ignoring: _admire,
+        child: AnimatedOpacity(
+          opacity: _admire ? 0.0 : 1.0,
+          duration: const Duration(milliseconds: 250),
+          child: _BottomNav(
+            key: _tourNavKey,
+            currentIndex: _tab,
+            onTap: _selectTab,
+            accent: chromeTheme.accent,
+            theme: chromeTheme,
+          ),
+        ),
+      ),
+    );
 
     return Stack(
       children: [
@@ -975,10 +1259,7 @@ class _AppShellState extends State<AppShell>
         // scene crossfades inside LiveAtmosphereBackground
         // (600 ms easeInOut) when the mood changes.
         settingsTab
-            ? Container(
-                color: const Color(0xFF11131F),
-                child: scaffold,
-              )
+            ? Container(color: const Color(0xFF11131F), child: scaffold)
             : LiveAtmosphereBackground(
                 mood: _tab == 1 ? _weatherMood : _selected,
                 theme: chromeTheme,
@@ -990,6 +1271,59 @@ class _AppShellState extends State<AppShell>
                     unawaited(_ambientService.playThunder()),
                 child: scaffold,
               ),
+        // v1.9.0 — hold-to-admire hint pill: fades in after
+        // 10 s on Home (once per session, never during the
+        // tour, never again once the hold has been used),
+        // fades out after 4 s or when the hold starts. Purely
+        // decorative — it never takes touches.
+        if (_tab == 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: MediaQuery.paddingOf(context).bottom + 84,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _hintVisible && !_admire ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 400),
+                child: Center(
+                  child: GlassCard(
+                    accent: theme.accent,
+                    theme: theme,
+                    borderRadius: 999,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 9,
+                    ),
+                    child: Text(
+                      '✨ Press & hold empty space to view full '
+                      'atmosphere',
+                      style: AppFonts.jakarta(
+                        color: theme.textPrimary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // v1.9.0 — quick feature tour spotlight overlay. Above
+        // the scaffold (pill, orb and nav targets all live
+        // there), below the auth overlay.
+        if (_tourStep != null)
+          Positioned.fill(
+            child: AppTourOverlay(
+              step: _tourStep!,
+              total: _tourTexts.length,
+              targetRect: _tourRects[_tourStep!],
+              text: _tourTexts[_tourStep!],
+              accent: theme.accent,
+              theme: theme,
+              onNext: _nextTourStep,
+              onSkip: _endTour,
+            ),
+          ),
         // Auth overlay (v4.6): sign in / sign up / forgot password,
         // or "set a new password" after a reset link is opened.
         // Covers the whole screen, including the app bar and nav.
@@ -1067,6 +1401,7 @@ class _AmbientMuteButton extends StatelessWidget {
 /// theme); everywhere else it follows the Home mood.
 class _BottomNav extends StatelessWidget {
   const _BottomNav({
+    super.key,
     required this.currentIndex,
     required this.onTap,
     required this.accent,
@@ -1116,7 +1451,9 @@ class _BottomNav extends StatelessWidget {
               selectedFontSize: 10.5,
               unselectedFontSize: 10.5,
               selectedLabelStyle: AppFonts.jakarta(
-                  fontSize: 10.5, fontWeight: FontWeight.w700),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
               unselectedLabelStyle: AppFonts.jakarta(fontSize: 10.5),
               items: [
                 BottomNavigationBarItem(

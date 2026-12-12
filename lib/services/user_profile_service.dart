@@ -136,6 +136,26 @@ class UserProfileService {
   /// fires, so the copy tracks the latest known sky instead.
   static const String _kLastReminderWeather = 'reminderLastWeather';
 
+  /// Quick feature tour (v1.9.0): 'true' once the spotlight
+  /// walkthrough has been completed or skipped. New users see it
+  /// once, right after onboarding; it never reappears on its own
+  /// after that — Settings → Replay App Guide runs it on demand.
+  static const String _kAppTourSeen = 'appTourSeen';
+
+  /// One-time tour seeding marker (v1.9.0): on the first launch
+  /// with the tour, a device where onboarding was already done
+  /// belongs to an existing user — the tour is seeded as seen so
+  /// the update does not ambush them with a walkthrough for an
+  /// app they already know. Runs once, ever (same pattern as the
+  /// v1.8.0 per-account onboarding seeding).
+  static const String _kAppTourSeeded = 'appTourSeeded';
+
+  /// Hold-to-admire hint (v1.9.0): 'true' once the user has
+  /// successfully press-and-held empty Home space to hide the
+  /// UI. After that the 10-second hint pill never shows again,
+  /// in any session — they have found the feature.
+  static const String _kHoldHintDone = 'holdHintDone';
+
   static Future<UserProfileService> open() async {
     return UserProfileService(await Hive.openBox<String>(boxName));
   }
@@ -239,8 +259,7 @@ class UserProfileService {
     }
   }
 
-  AudioChoice get audioChoice =>
-      AudioChoice.fromId(_box.get(_kAudioChoice));
+  AudioChoice get audioChoice => AudioChoice.fromId(_box.get(_kAudioChoice));
 
   Future<void> setAudioChoice(AudioChoice choice) async {
     await _box.put(_kAudioChoice, choice.id);
@@ -296,10 +315,12 @@ class UserProfileService {
   /// first, de-duplicated by name + coordinates, capped at 6.
   Future<void> addWeatherSavedCity(CityResult city) async {
     final List<CityResult> cities = weatherSavedCities
-        .where((CityResult c) =>
-            !(c.name == city.name &&
-                c.latitude == city.latitude &&
-                c.longitude == city.longitude))
+        .where(
+          (CityResult c) =>
+              !(c.name == city.name &&
+                  c.latitude == city.latitude &&
+                  c.longitude == city.longitude),
+        )
         .toList();
     cities.insert(0, city);
     await setWeatherSavedCities(cities.take(6).toList());
@@ -311,8 +332,7 @@ class UserProfileService {
     final String raw = _box.get(_kWeatherLastCity) ?? '';
     if (raw.isEmpty) return null;
     try {
-      return CityResult.fromJson(
-          jsonDecode(raw) as Map<String, dynamic>);
+      return CityResult.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       return null;
     }
@@ -339,8 +359,7 @@ class UserProfileService {
   }
 
   Future<void> setAmbientVolume(double volume) async {
-    await _box.put(
-        _kAmbientVolume, volume.clamp(0.0, 1.0).toStringAsFixed(2));
+    await _box.put(_kAmbientVolume, volume.clamp(0.0, 1.0).toStringAsFixed(2));
   }
 
   /// Daily mood reminder enabled (v1.0.0 — Settings). Off by
@@ -368,9 +387,10 @@ class UserProfileService {
 
   Future<void> setReminderTime(int hour, int minute) async {
     await _box.put(
-        _kReminderTime,
-        '${hour.toString().padLeft(2, '0')}:'
-        '${minute.toString().padLeft(2, '0')}');
+      _kReminderTime,
+      '${hour.toString().padLeft(2, '0')}:'
+      '${minute.toString().padLeft(2, '0')}',
+    );
   }
 
   /// App Lock enabled (v1.6.0 — Settings). Off by default; the
@@ -388,16 +408,39 @@ class UserProfileService {
     final String raw = _box.get(_kLastReminderWeather) ?? '';
     if (raw.isEmpty) return null;
     try {
-      return WeatherSnapshot.fromJson(
-          jsonDecode(raw) as Map<String, dynamic>);
+      return WeatherSnapshot.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       return null;
     }
   }
 
   Future<void> setLastReminderWeather(WeatherSnapshot snapshot) async {
-    await _box.put(
-        _kLastReminderWeather, jsonEncode(snapshot.toJson()));
+    await _box.put(_kLastReminderWeather, jsonEncode(snapshot.toJson()));
+  }
+
+  /// Quick feature tour completed or skipped (v1.9.0). False for
+  /// a brand-new user until the walkthrough runs once after
+  /// onboarding; existing installs are seeded true on update
+  /// (see [_kAppTourSeeded]).
+  bool get appTourSeen => _box.get(_kAppTourSeen) == 'true';
+
+  Future<void> setAppTourSeen() async {
+    await _box.put(_kAppTourSeen, 'true');
+  }
+
+  /// True once the one-time tour seeding has run (v1.9.0).
+  bool get appTourSeeded => _box.get(_kAppTourSeeded) == 'true';
+
+  Future<void> setAppTourSeeded() async {
+    await _box.put(_kAppTourSeeded, 'true');
+  }
+
+  /// True once the user has used hold-to-admire (v1.9.0) — the
+  /// hint pill then stays away for good.
+  bool get holdHintDone => _box.get(_kHoldHintDone) == 'true';
+
+  Future<void> setHoldHintDone() async {
+    await _box.put(_kHoldHintDone, 'true');
   }
 
   /// Time-based greeting for the home screen. [now] is injectable
@@ -418,8 +461,7 @@ class UserProfileService {
     return trimmed.isEmpty ? part : '$part, $trimmed';
   }
 
-  String greeting([DateTime? now]) =>
-      greetingFor(now ?? DateTime.now(), name);
+  String greeting([DateTime? now]) => greetingFor(now ?? DateTime.now(), name);
 
   Future<void> close() => _box.close();
 }

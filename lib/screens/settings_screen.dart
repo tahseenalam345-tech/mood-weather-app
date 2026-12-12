@@ -58,6 +58,7 @@ class SettingsScreen extends StatefulWidget {
     this.temperatureUnit = TemperatureUnit.celsius,
     this.onTempUnitChanged,
     this.moodLogService,
+    this.onReplayTour,
   });
 
   final UserProfileService? profileService;
@@ -105,6 +106,11 @@ class SettingsScreen extends StatefulWidget {
   /// this. Null means export reports itself unavailable.
   final MoodLogService? moodLogService;
 
+  /// Replays the quick feature tour (v1.9.0): the shell jumps
+  /// to Home and runs the spotlight walkthrough again. Null in
+  /// older tests — the row then does nothing.
+  final VoidCallback? onReplayTour;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -140,19 +146,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     final UserProfileService? profile = widget.profileService;
-    _nameController =
-        TextEditingController(text: profile?.name ?? '');
-    _apiKeyController =
-        TextEditingController(text: profile?.weatherApiKey ?? '');
+    _nameController = TextEditingController(text: profile?.name ?? '');
+    _apiKeyController = TextEditingController(
+      text: profile?.weatherApiKey ?? '',
+    );
     _tempUnit = widget.temperatureUnit;
-    _volume = widget.ambientService?.volume ??
+    _volume =
+        widget.ambientService?.volume ??
         profile?.ambientVolume ??
         AmbientSoundService.targetVolume;
     _reminderEnabled = profile?.reminderEnabled ?? false;
-    final (int, int) reminderTime =
-        profile?.reminderTime ?? (20, 30);
-    _reminderTime =
-        TimeOfDay(hour: reminderTime.$1, minute: reminderTime.$2);
+    final (int, int) reminderTime = profile?.reminderTime ?? (20, 30);
+    _reminderTime = TimeOfDay(hour: reminderTime.$1, minute: reminderTime.$2);
     _appLockEnabled = profile?.appLockEnabled ?? false;
     _loadVersion();
   }
@@ -185,9 +190,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   // ------------------------------------------------------------------
@@ -202,8 +206,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String _initials(String name) {
-    final List<String> parts =
-        name.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    final List<String> parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((s) => s.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return 'T';
     if (parts.length == 1) return parts.first[0].toUpperCase();
     return (parts.first[0] + parts.last[0]).toUpperCase();
@@ -248,9 +255,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               await _syncNameToCloud(name);
               if (!mounted) return;
               Navigator.of(context).pop();
-              _snack(name.isEmpty
-                  ? 'Name cleared.'
-                  : 'Saved — hello, $name.');
+              _snack(name.isEmpty ? 'Name cleared.' : 'Saved — hello, $name.');
               setState(() {});
             },
           ),
@@ -270,7 +275,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!SupabaseService.isAvailable) return;
       await SupabaseService.client
           .from('profiles')
-          .update(<String, dynamic>{'display_name': name}).eq('id', userId);
+          .update(<String, dynamic>{'display_name': name})
+          .eq('id', userId);
     } catch (_) {
       // Hive is the source of truth; the cloud row retries on
       // the next edit.
@@ -282,9 +288,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF1B1F32),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Text(
           'Sign out?',
           style: AppFonts.jakarta(
@@ -301,13 +305,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel',
-                style: TextStyle(color: _kSubtitle)),
+            child: const Text('Cancel', style: TextStyle(color: _kSubtitle)),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Sign out',
-                style: TextStyle(color: Color(0xFFFF8A80))),
+            child: const Text(
+              'Sign out',
+              style: TextStyle(color: Color(0xFFFF8A80)),
+            ),
           ),
         ],
       ),
@@ -328,9 +333,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String get _defaultCityLabel {
     final CityResult? last = widget.profileService?.weatherLastCity;
     if (last != null) {
-      return last.country.isEmpty
-          ? last.name
-          : '${last.name}, ${last.country}';
+      return last.country.isEmpty ? last.name : '${last.name}, ${last.country}';
     }
     final String city = widget.profileService?.cityName ?? '';
     if (city.isNotEmpty) return city;
@@ -388,8 +391,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // ever fire, so ask first and stay off when denied.
       final bool granted = await ReminderService.requestPermission();
       if (!granted) {
-        _snack('Notifications are off — allow them in your phone '
-            'settings, then turn the reminder on again.');
+        _snack(
+          'Notifications are off — allow them in your phone '
+          'settings, then turn the reminder on again.',
+        );
         return;
       }
       final bool scheduled = await ReminderService.scheduleDaily(
@@ -427,8 +432,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final String pickedLabel =
         '${picked.hourOfPeriod}:${picked.minute.toString().padLeft(2, '0')} '
         '${picked.period == DayPeriod.am ? 'AM' : 'PM'}';
-    await widget.profileService
-        ?.setReminderTime(picked.hour, picked.minute);
+    await widget.profileService?.setReminderTime(picked.hour, picked.minute);
     setState(() => _reminderTime = picked);
     if (_reminderEnabled) {
       final bool scheduled = await ReminderService.scheduleDaily(
@@ -457,8 +461,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (enabled) {
       final bool available = await AppLockService.isAvailable;
       if (!available) {
-        _snack('This device has no fingerprint, face or PIN set '
-            'up, so App Lock can’t be turned on.');
+        _snack(
+          'This device has no fingerprint, face or PIN set '
+          'up, so App Lock can’t be turned on.',
+        );
         return;
       }
       final bool ok = await AppLockService.authenticate();
@@ -469,8 +475,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await widget.profileService?.setAppLockEnabled(true);
       if (!mounted) return;
       setState(() => _appLockEnabled = true);
-      _snack('App Lock on — Mood Weather will ask for your '
-          'fingerprint, face or PIN when it opens.');
+      _snack(
+        'App Lock on — Mood Weather will ask for your '
+        'fingerprint, face or PIN when it opens.',
+      );
     } else {
       final bool ok = await AppLockService.authenticate();
       if (!ok) {
@@ -538,9 +546,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               await widget.profileService?.setWeatherApiKey(key);
               if (!mounted) return;
               Navigator.of(context).pop();
-              _snack(key.isEmpty
-                  ? 'Weather API key cleared — using Open-Meteo.'
-                  : 'Weather API key saved on this device.');
+              _snack(
+                key.isEmpty
+                    ? 'Weather API key cleared — using Open-Meteo.'
+                    : 'Weather API key saved on this device.',
+              );
               setState(() {});
             },
           ),
@@ -585,28 +595,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final Mood? mood = entry.mood;
       if (mood == null) continue;
       csv.writeln(
-          '${MoodLogService.dateKey(entry.date)},${mood.id},${mood.weather}');
+        '${MoodLogService.dateKey(entry.date)},${mood.id},${mood.weather}',
+      );
     }
     final WeeklyReport report = WeeklyReport(log.lastDays(7));
     csv.writeln();
     csv.writeln('weekly summary,${report.summary}');
     for (final ({Mood mood, int count, double share}) row in report.ranked) {
       csv.writeln(
-          'weekly share,${row.mood.id},${row.count},${(row.share * 100).round()}%');
+        'weekly share,${row.mood.id},${row.count},${(row.share * 100).round()}%',
+      );
     }
     final String fileName =
         'mood-weather-history-${MoodLogService.dateKey(DateTime.now())}.csv';
     try {
-      await Share.shareXFiles(
-        <XFile>[
-          XFile.fromData(
-            utf8.encode(csv.toString()),
-            name: fileName,
-            mimeType: 'text/csv',
-          ),
-        ],
-        text: 'My Mood Weather history',
-      );
+      await Share.shareXFiles(<XFile>[
+        XFile.fromData(
+          utf8.encode(csv.toString()),
+          name: fileName,
+          mimeType: 'text/csv',
+        ),
+      ], text: 'My Mood Weather history');
     } catch (_) {
       _snack('Could not open the share sheet.');
     }
@@ -623,9 +632,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF1B1F32),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Text(
           'Clear cached data?',
           style: AppFonts.jakarta(
@@ -643,13 +650,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel',
-                style: TextStyle(color: _kSubtitle)),
+            child: const Text('Cancel', style: TextStyle(color: _kSubtitle)),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Clear cache',
-                style: TextStyle(color: Color(0xFFFF8A80))),
+            child: const Text(
+              'Clear cache',
+              style: TextStyle(color: Color(0xFFFF8A80)),
+            ),
           ),
         ],
       ),
@@ -657,8 +665,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirmed != true) return;
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
-    _snack('Cached images cleared. Your moods, profile, cities '
-        'and sign-in were not touched.');
+    _snack(
+      'Cached images cleared. Your moods, profile, cities '
+      'and sign-in were not touched.',
+    );
   }
 
   // ------------------------------------------------------------------
@@ -940,7 +950,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         : 'Set — using WeatherAPI.com';
     final String reminderSubtitle = _reminderEnabled
         ? 'Every day at ${_reminderTime.format(context)} · the '
-            'message follows the weather'
+              'message follows the weather'
         : 'A gentle daily check-in, at a time you choose';
 
     return Stack(
@@ -970,10 +980,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(
                   'Calm, private, yours.',
                   textAlign: TextAlign.center,
-                  style: AppFonts.jakarta(
-                    color: _kSubtitle,
-                    fontSize: 13,
-                  ),
+                  style: AppFonts.jakarta(color: _kSubtitle, fontSize: 13),
                 ),
                 const SizedBox(height: 18),
                 // ---- Profile & Cloud Sync hero ----
@@ -990,10 +997,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               gradient: const LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
-                                colors: [
-                                  Color(0xFF8B9BD6),
-                                  Color(0xFF5B6BA8),
-                                ],
+                                colors: [Color(0xFF8B9BD6), Color(0xFF5B6BA8)],
                               ),
                             ),
                             alignment: Alignment.center,
@@ -1038,8 +1042,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         auth == null || !auth.isAvailable
                                             ? 'Sign-in unavailable'
                                             : signedIn
-                                                ? 'Cloud Sync Active'
-                                                : 'Guest Mode',
+                                            ? 'Cloud Sync Active'
+                                            : 'Guest Mode',
                                         style: AppFonts.jakarta(
                                           color: _kSubtitle,
                                           fontSize: 12.5,
@@ -1098,8 +1102,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 : _CardButton(
                                     label: 'Sign In',
                                     icon: Icons.login_outlined,
-                                    onTap: () => widget.onOpenAuth
-                                        ?.call(AuthMode.signIn),
+                                    onTap: () => widget.onOpenAuth?.call(
+                                      AuthMode.signIn,
+                                    ),
                                   ),
                           ),
                         ],
@@ -1118,7 +1123,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: Icons.thermostat_outlined,
                         iconTint: const Color(0xFF7FB8FF),
                         title: 'Temperature Unit',
-                        subtitle: 'Applies everywhere — Weather '
+                        subtitle:
+                            'Applies everywhere — Weather '
                             'tab and the Home pill',
                         trailing: _SegmentedControl<TemperatureUnit>(
                           options: const <TemperatureUnit>[
@@ -1135,7 +1141,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: Icons.music_note_outlined,
                         iconTint: const Color(0xFFB7C3F5),
                         title: 'Background Audio',
-                        subtitle: 'Music follows your mood; '
+                        subtitle:
+                            'Music follows your mood; '
                             'Tilawat plays recitation instead',
                         trailing: _SegmentedControl<AudioChoice>(
                           options: const <AudioChoice>[
@@ -1155,23 +1162,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         subtitle: widget.ambientService == null
                             ? 'Unavailable on this device'
                             : 'Same soundscape switch as the '
-                                'speaker button up top',
+                                  'speaker button up top',
                         trailing: widget.ambientService == null
                             ? null
                             : ValueListenableBuilder<bool>(
-                                valueListenable: widget
-                                    .ambientService!.mutedNotifier,
+                                valueListenable:
+                                    widget.ambientService!.mutedNotifier,
                                 builder: (context, muted, _) => Switch(
                                   value: !muted,
                                   onChanged: (_) =>
                                       widget.onToggleAmbientMuted?.call(),
                                   activeThumbColor: const Color(0xFFB7C3F5),
-                                  activeTrackColor:
-                                      const Color(0xFF4A5578),
-                                  inactiveThumbColor:
-                                      const Color(0xFF9AA3B8),
-                                  inactiveTrackColor: Colors.white
-                                      .withValues(alpha: 0.12),
+                                  activeTrackColor: const Color(0xFF4A5578),
+                                  inactiveThumbColor: const Color(0xFF9AA3B8),
+                                  inactiveTrackColor: Colors.white.withValues(
+                                    alpha: 0.12,
+                                  ),
                                 ),
                               ),
                       ),
@@ -1188,10 +1194,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Expanded(
                               child: SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
-                                  activeTrackColor:
-                                      const Color(0xFF8B9BD6),
-                                  inactiveTrackColor: Colors.white
-                                      .withValues(alpha: 0.15),
+                                  activeTrackColor: const Color(0xFF8B9BD6),
+                                  inactiveTrackColor: Colors.white.withValues(
+                                    alpha: 0.15,
+                                  ),
                                   thumbColor: const Color(0xFFB7C3F5),
                                   overlayColor: const Color(0x338B9BD6),
                                   trackHeight: 3,
@@ -1240,8 +1246,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           activeThumbColor: const Color(0xFFB7C3F5),
                           activeTrackColor: const Color(0xFF4A5578),
                           inactiveThumbColor: const Color(0xFF9AA3B8),
-                          inactiveTrackColor:
-                              Colors.white.withValues(alpha: 0.12),
+                          inactiveTrackColor: Colors.white.withValues(
+                            alpha: 0.12,
+                          ),
                         ),
                       ),
                       if (_reminderEnabled) ...[
@@ -1311,8 +1318,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       activeThumbColor: const Color(0xFFB7C3F5),
                       activeTrackColor: const Color(0xFF4A5578),
                       inactiveThumbColor: const Color(0xFF9AA3B8),
-                      inactiveTrackColor:
-                          Colors.white.withValues(alpha: 0.12),
+                      inactiveTrackColor: Colors.white.withValues(alpha: 0.12),
                     ),
                   ),
                 ),
@@ -1339,7 +1345,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: Icons.file_download_outlined,
                         iconTint: const Color(0xFF8FE3B0),
                         title: 'Export Mood History',
-                        subtitle: 'Every logged mood + this week\u2019s '
+                        subtitle:
+                            'Every logged mood + this week\u2019s '
                             'insights, as CSV',
                         trailing: const Icon(
                           Icons.chevron_right,
@@ -1352,7 +1359,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: Icons.cleaning_services_outlined,
                         iconTint: const Color(0xFFFF9AA2),
                         title: 'Clear Cached Data',
-                        subtitle: 'Cached images only — never your '
+                        subtitle:
+                            'Cached images only — never your '
                             'moods or profile',
                         trailing: const Icon(
                           Icons.chevron_right,
@@ -1452,18 +1460,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                // ---- Onboarding ----
+                // ---- Onboarding + App Guide ----
                 _FrostedCard(
-                  child: _Row(
-                    icon: Icons.restart_alt_outlined,
-                    iconTint: const Color(0xFF9AA3B8),
-                    title: 'Re-run Onboarding',
-                    subtitle: 'Name, questions, city, music or Tilawat',
-                    trailing: const Icon(
-                      Icons.chevron_right,
-                      color: _kFaint,
-                    ),
-                    onTap: () => widget.onResetOnboarding?.call(),
+                  child: Column(
+                    children: [
+                      _Row(
+                        icon: Icons.restart_alt_outlined,
+                        iconTint: const Color(0xFF9AA3B8),
+                        title: 'Re-run Onboarding',
+                        subtitle: 'Name, questions, city, music or Tilawat',
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: () => widget.onResetOnboarding?.call(),
+                      ),
+                      const SizedBox(height: 8),
+                      // v1.9.0 — replay the spotlight tour any
+                      // time (it otherwise runs once, for new
+                      // users after onboarding).
+                      _Row(
+                        icon: Icons.explore_outlined,
+                        iconTint: const Color(0xFF9AD1FF),
+                        title: 'Replay App Guide',
+                        subtitle:
+                            'Quick tour of sounds, orb, weather '
+                            'and journal',
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          color: _kFaint,
+                        ),
+                        onTap: () => widget.onReplayTour?.call(),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 40),
@@ -1481,10 +1510,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(
                   'Live weather by Open-Meteo · WeatherAPI.com optional',
                   textAlign: TextAlign.center,
-                  style: AppFonts.jakarta(
-                    color: _kFaint,
-                    fontSize: 11.5,
-                  ),
+                  style: AppFonts.jakarta(color: _kFaint, fontSize: 11.5),
                 ),
                 const SizedBox(height: 32),
               ],
@@ -1516,11 +1542,7 @@ class _SettingsBackground extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFF11131F),
-            Color(0xFF1B1F32),
-            Color(0xFF151828),
-          ],
+          colors: [Color(0xFF11131F), Color(0xFF1B1F32), Color(0xFF151828)],
           stops: [0.0, 0.55, 1.0],
         ),
       ),
@@ -1670,10 +1692,7 @@ class _Row extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: 10),
-            trailing!,
-          ],
+          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
         ],
       ),
     );
@@ -1718,7 +1737,9 @@ class _SegmentedControl<T> extends StatelessWidget {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 13, vertical: 7),
+                  horizontal: 13,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: options[i] == selected
                       ? Colors.white.withValues(alpha: 0.92)
@@ -1844,11 +1865,7 @@ class _SheetText extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: AppFonts.jakarta(
-        color: _kSubtitle,
-        fontSize: 14,
-        height: 1.6,
-      ),
+      style: AppFonts.jakarta(color: _kSubtitle, fontSize: 14, height: 1.6),
     );
   }
 }

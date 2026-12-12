@@ -45,8 +45,7 @@ Future<void> main() async {
   if (supabaseAvailable) {
     final SupabaseClient client = SupabaseService.client;
     authService = AuthService(backend: SupabaseAuthBackend(client));
-    cloudLogService =
-        CloudMoodLogService(SupabaseMoodLogCloudStore(client));
+    cloudLogService = CloudMoodLogService(SupabaseMoodLogCloudStore(client));
   } else {
     authService = AuthService();
   }
@@ -57,12 +56,14 @@ Future<void> main() async {
   // notifications (web) the reminder simply stays unavailable.
   await ReminderService.initialize();
 
-  runApp(MoodWeatherApp(
-    moodLogService: logService,
-    profileService: profileService,
-    authService: authService,
-    cloudLogService: cloudLogService,
-  ));
+  runApp(
+    MoodWeatherApp(
+      moodLogService: logService,
+      profileService: profileService,
+      authService: authService,
+      cloudLogService: cloudLogService,
+    ),
+  );
 }
 
 /// Root of the Mood Weather App.
@@ -115,10 +116,7 @@ class MoodWeatherApp extends StatelessWidget {
     return MaterialApp(
       title: 'Mood Weather',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-      ),
+      theme: ThemeData(useMaterial3: true, fontFamily: 'Roboto'),
       home: _Root(
         moodLogService: moodLogService,
         profileService: profileService,
@@ -206,24 +204,42 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       }
       unawaited(profile.setOnboardingPerAccountMigrated());
     }
+    // Quick feature tour seeding (v1.9.0), once ever: a device
+    // where onboarding was already done belongs to an existing
+    // user — seed the tour as seen so the update does not
+    // ambush them with a walkthrough (Settings → Replay App
+    // Guide still runs it on demand). A brand-new user has not
+    // done onboarding yet, so the tour stays unseen and runs
+    // once when they first reach Home after onboarding.
+    if (profile != null && !profile.appTourSeeded) {
+      final bool existingUser =
+          profile.onboardingDone ||
+          (restoredUserId != null &&
+              profile.onboardingDoneForUser(restoredUserId));
+      if (existingUser) {
+        unawaited(profile.setAppTourSeen());
+      }
+      unawaited(profile.setAppTourSeeded());
+    }
     // First launch: onboarding, unless storage failed (then the app
     // opens directly — onboarding cannot be saved anyway). Signed
     // in: per-account (v1.8.0). Guest: the device flag, as before.
-    _showOnboarding = profile != null &&
+    _showOnboarding =
+        profile != null &&
         (restoredUserId != null
             ? !(seededRestoredUser ||
-                profile.onboardingDoneForUser(restoredUserId))
+                  profile.onboardingDoneForUser(restoredUserId))
             : !profile.onboardingDone);
     // Already signed in (session restored at startup) — or no auth
     // at all (older tests, Supabase unavailable) — skip the gate.
-    _authDone =
-        widget.authService == null || widget.authService!.isSignedIn;
+    _authDone = widget.authService == null || widget.authService!.isSignedIn;
     // App Lock (v1.6.0): locked on launch when enabled; the lock
     // screen auto-prompts the system auth when it appears.
     _unlocked = !(widget.profileService?.appLockEnabled ?? false);
     WidgetsBinding.instance.addObserver(this);
-    _authSubscription =
-        widget.authService?.authStateChanges.listen(_handleAuthEvent);
+    _authSubscription = widget.authService?.authStateChanges.listen(
+      _handleAuthEvent,
+    );
   }
 
   @override
@@ -259,7 +275,8 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
         // has never completed it on this device (v1.8.0). The
         // same account signing back in skips it.
         final String? userId = widget.authService?.currentUser?.id;
-        final bool needsOnboarding = widget.profileService != null &&
+        final bool needsOnboarding =
+            widget.profileService != null &&
             userId != null &&
             !widget.profileService!.onboardingDoneForUser(userId);
         setState(() {
@@ -318,9 +335,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
           // guest flow is set inside the onboarding screen.
           final String? userId = widget.authService?.currentUser?.id;
           if (userId != null) {
-            unawaited(
-              widget.profileService!.markOnboardingDoneForUser(userId),
-            );
+            unawaited(widget.profileService!.markOnboardingDoneForUser(userId));
           }
           setState(() => _showOnboarding = false);
         },

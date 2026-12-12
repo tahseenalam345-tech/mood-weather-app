@@ -47,9 +47,9 @@ class AmbientSoundService {
     AudioPlayer? player,
     bool muted = false,
     double volume = targetVolume,
-  })  : _player = player ?? AudioPlayer(),
-        _muted = muted,
-        _volume = volume.clamp(0.0, 1.0) {
+  }) : _player = player ?? AudioPlayer(),
+       _muted = muted,
+       _volume = volume.clamp(0.0, 1.0) {
     mutedNotifier.value = muted;
     // v1.3.1 — same single-source-of-truth rule as AudioService:
     // the bed's `playing` comes only from playerStateStream.
@@ -200,7 +200,9 @@ class AmbientSoundService {
   /// how the pill showed Pause while the bed was silent.
   void _onPlayerState(PlayerState state) {
     playing.value = state.playing;
-    loading.value = state.processingState == ProcessingState.loading ||
+    if (state.playing) _hasPlayedOnce = true;
+    loading.value =
+        state.processingState == ProcessingState.loading ||
         state.processingState == ProcessingState.buffering;
   }
 
@@ -215,17 +217,69 @@ class AmbientSoundService {
   /// operation supersedes it (quick mood taps).
   int _fadeToken = 0;
 
+  /// True once the bed has actually been audible this session
+  /// (v1.9.0). The launch retry in [start] only fires while this
+  /// is false — after the bed has played once, a paused bed is a
+  /// legitimate state (pill-pause, duck under Music/Tilawat,
+  /// background) that nothing may override.
+  bool _hasPlayedOnce = false;
+
+  /// Token that cancels pending launch retries (v1.9.0) when the
+  /// user mutes or pill-pauses, or the service is disposed.
+  int _launchToken = 0;
+
   /// Starts the ambient bed for the current mood (Khush on first
-  /// launch). Safe to call repeatedly — a second call is a no-op.
-  /// When muted, nothing plays but the service is marked started
-  /// so unmuting starts it.
+  /// launch). Safe to call repeatedly — a second call is a no-op
+  /// while the bed is already playing. When muted, nothing plays
+  /// but the service is marked started so unmuting starts it.
+  ///
+  /// v1.9.0 — self-healing launch: this used to be a single
+  /// attempt fired during the launch transition (right after the
+  /// login gate / cold start). If that one attempt was
+  /// interrupted — the OS denying the first audio-focus request,
+  /// or a lifecycle pause racing the first load — the bed stayed
+  /// silent on the default Khush mood until the user switched
+  /// moods, even though nothing was muted or pill-paused. Now
+  /// the attempt verifies itself: while the bed has never been
+  /// audible this session and playback is allowed (started, not
+  /// muted, not pill-paused), it retries a couple of times with
+  /// a short settle delay. The retries stop the moment the bed
+  /// plays, the user mutes / pill-pauses, or the service is
+  /// disposed — and they can never unduck the bed under
+  /// Music/Tilawat, because by then it has already played once.
   Future<void> start() async {
     if (_started && playing.value) return;
     _started = true;
     if (_muted) return;
-    final AudioTrack track =
-        _mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!;
+    final int token = ++_launchToken;
+    final AudioTrack track = _mood != null
+        ? ambientTracks[_mood]!
+        : ambientTracks[Mood.khush]!;
     await _load(track, autoplay: true);
+    for (final Duration delay in const <Duration>[
+      Duration(milliseconds: 800),
+      Duration(seconds: 2),
+    ]) {
+      if (_hasPlayedOnce || playing.value) return;
+      await Future<void>.delayed(delay);
+      if (token != _launchToken ||
+          !_started ||
+          _muted ||
+          _userPaused ||
+          _hasPlayedOnce ||
+          playing.value) {
+        return;
+      }
+      await resume();
+    }
+  }
+
+  /// Cancels pending launch retries (v1.9.0). The coordinator
+  /// calls this the moment Music/Tilawat starts, so a retry can
+  /// never bring the bed in underneath a recitation the user
+  /// started manually in the first seconds after launch.
+  void cancelLaunchRetries() {
+    _launchToken++;
   }
 
   /// Follows the mood. When ambient is playing, cross-fades to the
@@ -282,6 +336,7 @@ class AmbientSoundService {
   /// changes, unmuting and background-resume all respect it.
   Future<void> pauseByUser() async {
     _userPaused = true;
+    _launchToken++; // v1.9.0 — a pill-pause cancels launch retries.
     await _fadePause();
   }
 
@@ -308,7 +363,8 @@ class AmbientSoundService {
   Future<void> resume() async {
     if (!_started || _muted || _userPaused || playing.value) return;
     final AudioTrack track =
-        _current ?? (_mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!);
+        _current ??
+        (_mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!);
     if (_current != track) {
       await _load(track, autoplay: false);
     }
@@ -346,6 +402,9 @@ class AmbientSoundService {
     }
     _muted = muted;
     mutedNotifier.value = muted;
+    // v1.9.0 — muting cancels any pending launch retry; unmuting
+    // starts the bed itself below, so no retry is needed either.
+    _launchToken++;
     final int token = ++_fadeToken;
     if (muted) {
       await _fadeTo(0.0, token);
@@ -357,8 +416,9 @@ class AmbientSoundService {
       }
     } else {
       if (!_started || _userPaused) return;
-      final AudioTrack track =
-          _mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!;
+      final AudioTrack track = _mood != null
+          ? ambientTracks[_mood]!
+          : ambientTracks[Mood.khush]!;
       await _load(track, autoplay: false);
       if (token != _fadeToken) return;
       try {
@@ -482,6 +542,7 @@ class AmbientSoundService {
   }
 
   Future<void> dispose() async {
+    _launchToken++; // v1.9.0 — no launch retry may fire after this.
     await _stateSub.cancel();
     playing.dispose();
     loading.dispose();
