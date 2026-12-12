@@ -985,14 +985,52 @@ class _LogScreenState extends State<LogScreen> {
             ),
           ),
         ),
-        TextButton(
-          onPressed: _removeSamples,
-          child: Text(
-            'Remove sample data',
-            style: AppFonts.jakarta(
-              color: Colors.redAccent,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
+        // Solid filled pill (v1.8.0): the old plain red text
+        // button washed out against the glass/scene background.
+        // A solid crimson fill + white bold text + shadow reads
+        // clearly on bright and dark mood backgrounds alike.
+        Material(
+          color: Colors.transparent,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: const Color(0xFFC62828),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(999),
+              onTap: _removeSamples,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 9,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.delete_outline,
+                      color: Colors.white,
+                      size: 15,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Remove sample data',
+                      style: AppFonts.jakarta(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -1329,6 +1367,11 @@ class _MiniOrb extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.contain,
+        // v1.8.0 perf: decode at display size.
+        cacheWidth:
+            (size * MediaQuery.devicePixelRatioOf(context)).round(),
+        cacheHeight:
+            (size * MediaQuery.devicePixelRatioOf(context)).round(),
         errorBuilder: (context, error, stackTrace) => Container(
           width: size,
           height: size,

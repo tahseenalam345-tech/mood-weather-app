@@ -75,6 +75,23 @@ class UserProfileService {
   static const String _kAmbientMuted = 'ambientMuted';
   static const String _kOnboardingDone = 'onboardingDone';
 
+  /// Per-account onboarding (v1.8.0): JSON list of Supabase user
+  /// ids that have completed onboarding on this device. A brand
+  /// new account (email sign-up or first Google sign-in) is not
+  /// in the list, so it sees onboarding even when a previous
+  /// account or guest already did it here; the same account
+  /// never repeats it. The device flag above still governs the
+  /// guest flow, exactly as before.
+  static const String _kOnboardingDoneUserIds = 'onboardingDoneUserIds';
+
+  /// One-time migration marker (v1.8.0): on the first launch
+  /// with per-account onboarding, a restored signed-in session
+  /// on a device where onboarding was already done is seeded
+  /// into the list above, so existing users are not sent through
+  /// onboarding again by the update. Runs once, ever.
+  static const String _kOnboardingPerAccountMigrated =
+      'onboardingPerAccountMigrated';
+
   /// Weather tab (v4.14): an optional WeatherAPI.com key pasted in
   /// Settings. Empty means "no key" — the app runs on free
   /// Open-Meteo. The key lives ONLY in this local Hive box, never
@@ -134,6 +151,42 @@ class UserProfileService {
   /// user saves new ones).
   Future<void> resetOnboarding() async {
     await setOnboardingDone(false);
+  }
+
+  /// Supabase user ids that completed onboarding on this device
+  /// (v1.8.0). A corrupt entry reads as empty, never a crash.
+  Set<String> get onboardingDoneUserIds {
+    final String raw = _box.get(_kOnboardingDoneUserIds) ?? '';
+    if (raw.isEmpty) return <String>{};
+    try {
+      final List<dynamic> list = jsonDecode(raw) as List<dynamic>;
+      return list.whereType<String>().toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  /// True when [userId] already completed onboarding here — a
+  /// returning account skips it, a new account sees it (v1.8.0).
+  bool onboardingDoneForUser(String userId) =>
+      onboardingDoneUserIds.contains(userId);
+
+  Future<void> markOnboardingDoneForUser(String userId) async {
+    final Set<String> ids = onboardingDoneUserIds..add(userId);
+    await _box.put(_kOnboardingDoneUserIds, jsonEncode(ids.toList()));
+  }
+
+  Future<void> clearOnboardingDoneForUser(String userId) async {
+    final Set<String> ids = onboardingDoneUserIds..remove(userId);
+    await _box.put(_kOnboardingDoneUserIds, jsonEncode(ids.toList()));
+  }
+
+  /// True once the one-time per-account seeding has run (v1.8.0).
+  bool get onboardingPerAccountMigrated =>
+      _box.get(_kOnboardingPerAccountMigrated) == 'true';
+
+  Future<void> setOnboardingPerAccountMigrated() async {
+    await _box.put(_kOnboardingPerAccountMigrated, 'true');
   }
 
   String get name => _box.get(_kName) ?? '';

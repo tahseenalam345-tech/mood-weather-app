@@ -259,6 +259,8 @@ class ForecastDay {
 
 /// Thrown when live weather cannot be fetched or parsed. The UI turns
 /// this into an honest "unavailable" state instead of fake data.
+/// [message] is ALWAYS plain language the user can act on — never
+/// a raw exception, status code, or URL (v1.8.0).
 class WeatherException implements Exception {
   const WeatherException(this.message);
 
@@ -266,6 +268,29 @@ class WeatherException implements Exception {
 
   @override
   String toString() => 'WeatherException: $message';
+}
+
+/// Maps any weather-fetch failure to a plain-language message
+/// (v1.8.0). Network failures (host lookup, socket, connection,
+/// timeout) get the no-internet line; everything else gets a
+/// generic try-again line. The raw error is never shown.
+String friendlyWeatherError(Object error) {
+  final String raw = error.toString().toLowerCase();
+  if (error is TimeoutException ||
+      raw.contains('timed out') ||
+      raw.contains('timeout')) {
+    return 'The weather took too long to load. '
+        'Check your connection and try again.';
+  }
+  if (raw.contains('failed host lookup') ||
+      raw.contains('no address associated') ||
+      raw.contains('socketexception') ||
+      raw.contains('clientexception') ||
+      raw.contains('connection') ||
+      raw.contains('network')) {
+    return 'No internet connection. Check your connection and try again.';
+  }
+  return 'Could not load the weather right now. Try again.';
 }
 
 /// Resolves the device position, or null when location is unavailable,
@@ -331,11 +356,11 @@ class WeatherService {
     } on TimeoutException {
       throw const WeatherException('Live weather timed out.');
     } catch (e) {
-      throw WeatherException('Could not reach the weather service ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
     if (response.statusCode != 200) {
-      throw WeatherException(
-          'Weather service returned ${response.statusCode}.');
+      throw const WeatherException(
+          'Could not load the weather right now. Try again.');
     }
 
     try {
@@ -354,7 +379,7 @@ class WeatherService {
         isDay: (current['is_day'] as num?)?.toInt() == 1,
       );
     } catch (e) {
-      throw WeatherException('Weather data was unreadable ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
   }
 
@@ -379,10 +404,11 @@ class WeatherService {
     } on TimeoutException {
       throw const WeatherException('City search timed out.');
     } catch (e) {
-      throw WeatherException('Could not reach the city search ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
     if (response.statusCode != 200) {
-      throw WeatherException('City search returned ${response.statusCode}.');
+      throw const WeatherException(
+          'Could not load the weather right now. Try again.');
     }
 
     try {
@@ -396,7 +422,7 @@ class WeatherService {
           .where((CityResult c) => c.country == 'Pakistan')
           .toList();
     } catch (e) {
-      throw WeatherException('City search results were unreadable ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
   }
 
@@ -421,11 +447,11 @@ class WeatherService {
     } on TimeoutException {
       throw const WeatherException('Forecast timed out.');
     } catch (e) {
-      throw WeatherException('Could not reach the forecast service ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
     if (response.statusCode != 200) {
-      throw WeatherException(
-          'Forecast service returned ${response.statusCode}.');
+      throw const WeatherException(
+          'Could not load the weather right now. Try again.');
     }
 
     try {
@@ -448,7 +474,7 @@ class WeatherService {
         );
       });
     } catch (e) {
-      throw WeatherException('Forecast data was unreadable ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
   }
 

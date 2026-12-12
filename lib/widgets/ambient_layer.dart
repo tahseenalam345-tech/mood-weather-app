@@ -194,6 +194,7 @@ class _AmbientLayerState extends State<AmbientLayer>
     double? height,
     BoxFit fit = BoxFit.contain,
     double opacity = 1.0,
+    int? cacheWidth,
   }) {
     if (asset == null) return const SizedBox.shrink();
     final Widget image = Image.asset(
@@ -201,6 +202,9 @@ class _AmbientLayerState extends State<AmbientLayer>
       width: width,
       height: height,
       fit: fit,
+      // v1.8.0 perf: decode at display size, not full
+      // resolution — identical pixels on screen.
+      cacheWidth: cacheWidth,
       errorBuilder: (context, error, stackTrace) =>
           const SizedBox.shrink(),
     );
@@ -371,11 +375,23 @@ class _AmbientLayerState extends State<AmbientLayer>
     int durationMs = 12000,
     double moveX = 0.0,
   }) {
-    final Widget image = Image.asset(
-      asset,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) =>
-          const SizedBox.shrink(),
+    // v1.8.0 perf: decode the full-screen artwork at screen
+    // width (x1.1 headroom for the breathing scale) instead of
+    // full resolution, and cache it in its own layer so the
+    // scale/sway transforms composite instead of repainting.
+    // Identical pixels on screen, far less memory + GPU work.
+    final int decodeWidth = (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context) *
+            1.1)
+        .round();
+    final Widget image = RepaintBoundary(
+      child: Image.asset(
+        asset,
+        fit: BoxFit.cover,
+        cacheWidth: decodeWidth,
+        errorBuilder: (context, error, stackTrace) =>
+            const SizedBox.shrink(),
+      ),
     );
     // NOTE: no `Widget` type annotation here — the inferred
     // type is `Animate`, and the flutter_animate effect
@@ -734,7 +750,12 @@ class _AmbientLayerState extends State<AmbientLayer>
         child: Transform.rotate(
           angle: sway,
           alignment: Alignment.topRight,
-          child: _overlay(widget.theme.ambientOverlay),
+          child: _overlay(
+            widget.theme.ambientOverlay,
+            cacheWidth: (branchSize *
+                    MediaQuery.devicePixelRatioOf(context))
+                .round(),
+          ),
         ),
       ),
     ];
@@ -756,7 +777,10 @@ class _AmbientLayerState extends State<AmbientLayer>
             angle: (spec.phase + t * spec.rotSpeed) * math.pi * 2,
             child: Opacity(
               opacity: spec.opacity,
-              child: _overlay(widget.theme.ambientSprite),
+              // v1.8.0 perf: every petal shares ONE small
+              // decode (96 px) instead of the full sprite.
+              child: _overlay(widget.theme.ambientSprite,
+                  cacheWidth: 96),
             ),
           ),
         ),

@@ -138,6 +138,12 @@ class MoodWeatherApp extends StatelessWidget {
 /// gate entirely; a returning user with onboarding done goes
 /// straight to Home after the gate. Re-shows onboarding when the
 /// user resets it from Settings.
+///
+/// v1.8.0: onboarding is per-account. A brand-new account (email
+/// sign-up or first Google sign-in) always sees onboarding, even
+/// on a device where a guest or another account already did it;
+/// the same account never repeats it. Guests keep the original
+/// per-device flag, unchanged.
 class _Root extends StatefulWidget {
   const _Root({
     required this.moodLogService,
@@ -184,10 +190,30 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    // Per-account onboarding migration (v1.8.0), once ever: a
+    // restored session on a device where onboarding was already
+    // done belongs to an existing user — seed their id so the
+    // update does not send them through onboarding again. New
+    // accounts created after this are never seeded; they always
+    // see onboarding.
+    final UserProfileService? profile = widget.profileService;
+    final String? restoredUserId = widget.authService?.currentUser?.id;
+    bool seededRestoredUser = false;
+    if (profile != null && !profile.onboardingPerAccountMigrated) {
+      if (profile.onboardingDone && restoredUserId != null) {
+        seededRestoredUser = true;
+        unawaited(profile.markOnboardingDoneForUser(restoredUserId));
+      }
+      unawaited(profile.setOnboardingPerAccountMigrated());
+    }
     // First launch: onboarding, unless storage failed (then the app
-    // opens directly — onboarding cannot be saved anyway).
-    _showOnboarding = widget.profileService != null &&
-        !(widget.profileService!.onboardingDone);
+    // opens directly — onboarding cannot be saved anyway). Signed
+    // in: per-account (v1.8.0). Guest: the device flag, as before.
+    _showOnboarding = profile != null &&
+        (restoredUserId != null
+            ? !(seededRestoredUser ||
+                profile.onboardingDoneForUser(restoredUserId))
+            : !profile.onboardingDone);
     // Already signed in (session restored at startup) — or no auth
     // at all (older tests, Supabase unavailable) — skip the gate.
     _authDone =
@@ -227,8 +253,19 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     if (!mounted) return;
     switch (event) {
       case AuthStateEvent.signedIn:
-        // Sign-in from the gate (or a restored session): proceed.
-        if (!_authDone) setState(() => _authDone = true);
+        // Sign-in from the gate, Settings, or a new account being
+        // created (email sign-up / first Google sign-in): proceed
+        // past the gate, and show onboarding when this account
+        // has never completed it on this device (v1.8.0). The
+        // same account signing back in skips it.
+        final String? userId = widget.authService?.currentUser?.id;
+        final bool needsOnboarding = widget.profileService != null &&
+            userId != null &&
+            !widget.profileService!.onboardingDoneForUser(userId);
+        setState(() {
+          _authDone = true;
+          if (needsOnboarding) _showOnboarding = true;
+        });
       case AuthStateEvent.passwordRecovery:
         // A reset link was opened while the gate is up: show the
         // "set a new password" form. When the user is already past
@@ -275,7 +312,18 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       return OnboardingScreen(
         profileService: widget.profileService!,
         weatherService: widget.weatherService ?? WeatherService(),
-        onDone: () => setState(() => _showOnboarding = false),
+        onDone: () {
+          // Remember completion for this account too (v1.8.0), so
+          // it never repeats for them; the device flag for the
+          // guest flow is set inside the onboarding screen.
+          final String? userId = widget.authService?.currentUser?.id;
+          if (userId != null) {
+            unawaited(
+              widget.profileService!.markOnboardingDoneForUser(userId),
+            );
+          }
+          setState(() => _showOnboarding = false);
+        },
       );
     }
     return AppShell(
@@ -285,8 +333,14 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       authService: widget.authService,
       cloudLogService: widget.cloudLogService,
       onResetOnboarding: () async {
-        // Reset the flag so the flow can run again, then show it.
+        // Reset the flags so the flow can run again, then show it.
+        // The per-account record for the signed-in user goes too
+        // (v1.8.0), so completion state stays consistent.
         await widget.profileService?.setOnboardingDone(false);
+        final String? userId = widget.authService?.currentUser?.id;
+        if (userId != null) {
+          await widget.profileService?.clearOnboardingDoneForUser(userId);
+        }
         if (mounted) setState(() => _showOnboarding = true);
       },
     );

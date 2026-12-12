@@ -304,10 +304,10 @@ class ShareWeatherPill extends StatelessWidget {
   }
 }
 
-/// The active quote inside the panel: Urdu couplet in script
-/// (when the quote has one, RTL) + the Roman/English line in
-/// Playfair italic + the author attribution — the same text the
-/// user sees on Home.
+/// The active quote inside the panel, ONE language only
+/// (v1.8.0, matching Home): an Urdu couplet in script (RTL) +
+/// author, or the English line in Playfair italic + author —
+/// never Roman transliteration or meaning stacked underneath.
 class ShareQuoteBlock extends StatelessWidget {
   const ShareQuoteBlock({
     super.key,
@@ -321,8 +321,9 @@ class ShareQuoteBlock extends StatelessWidget {
   /// Panel darkness — drives the adaptive text colours.
   final bool dark;
 
-  /// Caps the Roman/English line (the report card passes 2 so the
+  /// Caps the English line (the report card passes 2 so the
   /// taller panel never overflows); null keeps the whole line.
+  /// Urdu couplets are always their natural two lines.
   final int? maxLines;
 
   @override
@@ -332,31 +333,32 @@ class ShareQuoteBlock extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (quote.hasUrdu) ...[
+        if (quote.hasUrdu)
           Text(
             quote.urduText!,
             textAlign: TextAlign.right,
             textDirection: TextDirection.rtl,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             // v1.5.0 — Noto Nastaliq Urdu, matching the Home
-            // quote card; the Roman line below keeps Playfair.
+            // quote card.
             style: AppFonts.notoNastaliqUrdu(
               fontSize: 16,
               color: ink,
               height: 1.9,
             ),
+          )
+        else
+          Text(
+            '"${quote.text}"',
+            maxLines: maxLines,
+            overflow: maxLines == null ? null : TextOverflow.ellipsis,
+            style: AppFonts.playfairItalic(
+              fontSize: 15.5,
+              color: ink,
+              height: 1.5,
+            ),
           ),
-          const SizedBox(height: 8),
-        ],
-        Text(
-          '"${quote.text}"',
-          maxLines: maxLines,
-          overflow: maxLines == null ? null : TextOverflow.ellipsis,
-          style: AppFonts.playfairItalic(
-            fontSize: 15.5,
-            color: ink,
-            height: 1.5,
-          ),
-        ),
         const SizedBox(height: 6),
         Text(
           '— ${quote.author}',

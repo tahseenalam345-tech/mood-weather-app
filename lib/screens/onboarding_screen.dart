@@ -209,7 +209,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       setState(() {
         _detectingLocation = false;
         _locationError =
-            'Could not detect your city ($e). Type it below, or continue with Kharian.';
+            'Could not detect your city. Type it below, or continue with Kharian.';
       });
     }
   }
@@ -629,6 +629,10 @@ class _LiquidOrbVisual extends StatelessWidget {
             width: 168,
             height: 168,
             fit: BoxFit.cover,
+            cacheWidth: (168 * MediaQuery.devicePixelRatioOf(context))
+                .round(),
+            cacheHeight: (168 * MediaQuery.devicePixelRatioOf(context))
+                .round(),
             errorBuilder:
                 (BuildContext context, Object error, StackTrace? stack) {
               return Container(
@@ -663,7 +667,8 @@ class _LiquidOrbVisual extends StatelessWidget {
 class _WorldsVisual extends StatelessWidget {
   const _WorldsVisual();
 
-  Widget _miniOrb(String asset, {bool raised = false}) {
+  Widget _miniOrb(BuildContext context, String asset,
+      {bool raised = false}) {
     return Container(
       margin: EdgeInsets.only(top: raised ? 0 : 18),
       width: 78,
@@ -684,6 +689,10 @@ class _WorldsVisual extends StatelessWidget {
           width: 78,
           height: 78,
           fit: BoxFit.cover,
+          cacheWidth:
+              (78 * MediaQuery.devicePixelRatioOf(context)).round(),
+          cacheHeight:
+              (78 * MediaQuery.devicePixelRatioOf(context)).round(),
           errorBuilder:
               (BuildContext context, Object error, StackTrace? stack) {
             return Container(
@@ -739,11 +748,11 @@ class _WorldsVisual extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _miniOrb('assets/images/orb_khush.webp'),
+            _miniOrb(context, 'assets/images/orb_khush.webp'),
             const SizedBox(width: 14),
-            _miniOrb('assets/images/orb_udaas.webp', raised: true),
+            _miniOrb(context, 'assets/images/orb_udaas.webp', raised: true),
             const SizedBox(width: 14),
-            _miniOrb('assets/images/orb_ghussa.webp'),
+            _miniOrb(context, 'assets/images/orb_ghussa.webp'),
           ],
         ),
         const SizedBox(height: 22),

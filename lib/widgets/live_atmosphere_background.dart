@@ -157,6 +157,18 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
   void _precacheOverlays() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // v1.8.0 perf: precache at the SAME decode size the
+      // layers request (screen width x1.1 for backgrounds), so
+      // the precache actually hits the image cache instead of
+      // decoding every artwork twice at full resolution.
+      final int bgDecodeWidth = (MediaQuery.sizeOf(context).width *
+              MediaQuery.devicePixelRatioOf(context) *
+              1.1)
+          .round();
+      final int branchDecodeWidth =
+          ((MediaQuery.sizeOf(context).width * 0.88).clamp(300.0, 430.0) *
+                  MediaQuery.devicePixelRatioOf(context))
+              .round();
       for (final String asset in <String>{
         // v4.13 — the generated photorealistic backgrounds
         // (Khush sunrise + Udaas storm valley artwork).
@@ -183,7 +195,15 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
         // embers are a lightweight particle overlay now.
         'assets/overlays/sprite_petal.png',
       }) {
-        precacheImage(AssetImage(asset), context).catchError((_) {});
+        final int decodeWidth = asset.contains('sakura_branch')
+            ? branchDecodeWidth
+            : asset.contains('sprite_petal')
+                ? 96
+                : bgDecodeWidth;
+        precacheImage(
+          ResizeImage(AssetImage(asset), width: decodeWidth),
+          context,
+        ).catchError((_) {});
       }
     });
   }
@@ -320,15 +340,20 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
                     switchOutCurve: Curves.easeInOut,
                     transitionBuilder: (child, animation) =>
                         FadeTransition(opacity: animation, child: child),
-                    child: AmbientLayer(
-                      key: ValueKey<String>(widget.mood.name),
+                    // v1.8.0 perf: the animated scene repaints
+                    // in its own layer, isolated from the static
+                    // content above it (and vice versa).
+                    child: RepaintBoundary(
+                      child: AmbientLayer(
+                        key: ValueKey<String>(widget.mood.name),
                       mood: widget.mood,
                       theme: widget.theme,
                       // The flash animation drives the orb glow
                       // in [AmbientLayer], in sync with the
                       // screen-wide flash below and the thunder
                       // clap.
-                      lightningFlash: _flashAnimation,
+                        lightningFlash: _flashAnimation,
+                      ),
                     ),
                   ),
                 ),

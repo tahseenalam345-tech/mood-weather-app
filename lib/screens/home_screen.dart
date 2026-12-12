@@ -68,7 +68,7 @@ class HomeScreen extends StatelessWidget {
   final List<ForecastDay>? forecast;
   final List<MoodLogDay>? logDays;
   final bool logUnavailable;
-  final void Function(Mood mood, [Offset? origin]) onSelectMood;
+  final void Function(Mood mood) onSelectMood;
   final VoidCallback onNextQuote;
   final VoidCallback onReloadWeather;
   final VoidCallback onOpenCitySearch;
@@ -79,9 +79,9 @@ class HomeScreen extends StatelessWidget {
   final TemperatureUnit temperatureUnit;
 
   /// v1.5.0 — guided 4-7-8 breathing mode: the centre orb runs
-  /// the breathing scale cycle (state lives in the shell, like
-  /// the Venom transition). Long-press the orb or tap the small
-  /// "Breathe" pill below it to enter; tap "Exit" to leave.
+  /// the breathing scale cycle (state lives in the shell).
+  /// Long-press the orb or tap the small "Breathe" pill below it
+  /// to enter; tap "Exit" to leave.
   final bool breathingMode;
 
   /// Toggles breathing mode (Breathe pill / Exit pill).
@@ -281,7 +281,6 @@ class HomeScreen extends StatelessWidget {
                   screenTheme: theme,
                   selected: mood == selected,
                   onTap: () => onSelectMood(mood),
-                  onTapWithOrigin: (origin) => onSelectMood(mood, origin),
                   floatDelay: Duration(milliseconds: index * 200),
                 );
               },
@@ -752,7 +751,8 @@ class _ShareButton extends StatelessWidget {
   }
 }
 
-/// Frosted-glass quote card (v1.3.0).
+/// Frosted-glass quote card (v1.3.0; fixed-place one-language
+/// layout v1.8.0).
 ///
 /// `ClipRRect` borderRadius 18 + `BackdropFilter` blur (sigma 16).
 /// Bright scenes (Khush, Pur-Sukoon) get warm white glass
@@ -761,15 +761,35 @@ class _ShareButton extends StatelessWidget {
 /// (black 0.38) with off-white text (#F8F6FC) — every word and
 /// the author name stay 100% readable on every mood.
 ///
-/// Urdu couplets show the Urdu-script line first (RTL — Noto
-/// Nastaliq Urdu via google_fonts, v1.5.0; falls back to the
-/// system font offline), then the Roman Urdu line, then the
-/// short English meaning.
+/// ONE language only (v1.8.0): an Urdu couplet shows ONLY the
+/// Urdu script (RTL — Noto Nastaliq Urdu via google_fonts,
+/// v1.5.0; falls back to the system font offline) + author; an
+/// English quote shows ONLY the English text + author. No Roman
+/// transliteration, no meaning line stacked underneath.
+///
+/// FIXED place (v1.8.0): the card is always [fixedHeight] tall,
+/// however long the quote is, so the mood orbs and "HOW ARE YOU
+/// FEELING TODAY?" below never move. Long English quotes scale
+/// their font down to fit inside; a line cap with ellipsis is
+/// the hard safety net so nothing can ever overflow the card.
 class _QuoteCard extends StatelessWidget {
   const _QuoteCard({super.key, required this.quote, required this.theme});
 
   final MoodQuote quote;
   final MoodTheme theme;
+
+  /// The card never grows or shrinks with the quote (v1.8.0).
+  static const double fixedHeight = 136;
+
+  /// English font size by quote length, so even the longest
+  /// quote in the library fits the fixed card (v1.8.0).
+  double get _englishFontSize {
+    final int length = quote.text.length;
+    if (length <= 70) return 17;
+    if (length <= 120) return 15;
+    if (length <= 170) return 13.5;
+    return 12;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -789,64 +809,60 @@ class _QuoteCard extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
         child: Container(
+          height: fixedHeight,
           padding:
-              const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: border, width: 1),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (quote.hasUrdu)
-                Text(
-                  quote.urduText!,
-                  textAlign: TextAlign.center,
-                  textDirection: TextDirection.rtl,
-                  // v1.5.0 — Noto Nastaliq Urdu (line height 1.8
-                  // for the tall sloping script); English quotes
-                  // below keep Playfair Display italic.
-                  style: AppFonts.notoNastaliqUrdu(
-                    color: textColor,
-                    fontSize: 17,
-                    height: 1.8,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (quote.hasUrdu)
+                  Text(
+                    quote.urduText!,
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.rtl,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    // v1.5.0 — Noto Nastaliq Urdu (line height 1.8
+                    // for the tall sloping script).
+                    style: AppFonts.notoNastaliqUrdu(
+                      color: textColor,
+                      fontSize: 17,
+                      height: 1.8,
+                    ),
+                  )
+                else
+                  Text(
+                    '"${quote.text}"',
+                    textAlign: TextAlign.center,
+                    maxLines: 5,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppFonts.playfairItalic(
+                      color: textColor,
+                      fontSize: _englishFontSize,
+                      height: 1.4,
+                    ),
                   ),
-                ),
-              if (quote.hasUrdu) const SizedBox(height: 8),
-              Text(
-                '"${quote.text}"',
-                textAlign: TextAlign.center,
-                style: AppFonts.playfairItalic(
-                  color: textColor,
-                  fontSize: 17,
-                  height: 1.4,
-                ),
-              ),
-              if (quote.meaning != null) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
-                  quote.meaning!,
+                  '— ${quote.author}',
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppFonts.jakarta(
-                    color: textColor.withValues(alpha: 0.78),
+                    color: textColor.withValues(alpha: 0.85),
                     fontSize: 12.5,
-                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.5,
                   ),
                 ),
               ],
-              const SizedBox(height: 8),
-              Text(
-                '— ${quote.author}',
-                textAlign: TextAlign.center,
-                style: AppFonts.jakarta(
-                  color: textColor.withValues(alpha: 0.85),
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

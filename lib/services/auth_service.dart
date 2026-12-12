@@ -1,3 +1,4 @@
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
@@ -57,7 +58,13 @@ enum AuthStateEvent {
 /// come back as [error] with a human-readable message, so the UI
 /// can show it directly.
 class AuthResult {
-  const AuthResult({this.user, this.needsEmailConfirmation = false, this.error});
+  const AuthResult({
+    this.user,
+    this.needsEmailConfirmation = false,
+    this.error,
+    this.info,
+    this.cancelled = false,
+  });
 
   factory AuthResult.failure(String error) => AuthResult(error: error);
 
@@ -71,7 +78,30 @@ class AuthResult {
   /// Human-readable failure, or null on success.
   final String? error;
 
-  bool get isSuccess => error == null;
+  /// Human-readable notice that is not a failure (v1.8.0 — e.g.
+  /// "Google sign-in is being set up"). The UI shows it as info,
+  /// not as an error, and stays on the auth screen.
+  final String? info;
+
+  /// True when the user backed out of the Google account picker
+  /// (v1.8.0). The UI stays silent — cancelling is not an error.
+  final bool cancelled;
+
+  bool get isSuccess => error == null && info == null && !cancelled;
+}
+
+/// Thrown by the backend when the user cancels the native Google
+/// account picker (v1.8.0). Mapped to [AuthResult.cancelled].
+class GoogleSignInCancelled implements Exception {
+  const GoogleSignInCancelled();
+}
+
+/// Thrown by the backend when Google sign-in has not been
+/// configured yet — no Web Client ID in
+/// [SupabaseConfig.googleWebClientId] (v1.8.0). Mapped to a
+/// friendly "being set up" info message, never a crash.
+class GoogleSignInNotConfigured implements Exception {
+  const GoogleSignInNotConfigured();
 }
 
 /// The auth backend contract. [SupabaseAuthBackend] is the real one;
@@ -88,6 +118,14 @@ abstract class AuthBackend {
     required String email,
     required String password,
   });
+
+  /// Native Google sign-in / sign-up (v1.8.0): the Google account
+  /// picker runs in-app, then the ID token is exchanged for a
+  /// Supabase session. Throws [GoogleSignInCancelled] when the
+  /// user backs out of the picker and
+  /// [GoogleSignInNotConfigured] when no Web Client ID has been
+  /// pasted into the config yet.
+  Future<AppUser?> signInWithGoogle();
 
   Future<void> resetPassword(String email);
 
@@ -137,6 +175,65 @@ class SupabaseAuthBackend implements AuthBackend {
     final AuthResponse res = await _auth.signInWithPassword(
       email: email,
       password: password,
+    );
+    return res.user == null ? null : AppUser.fromSupabase(res.user!);
+  }
+
+  /// True once the GoogleSignIn plugin has been initialised with
+  /// the Web Client ID. Initialised lazily on the first Google
+  /// tap, so app startup never depends on Google configuration.
+  bool _googleInitialized = false;
+
+  @override
+  Future<AppUser?> signInWithGoogle() async {
+    final String webClientId = SupabaseConfig.googleWebClientId.trim();
+    if (webClientId.isEmpty) {
+      // Dashboard setup not done yet — the UI shows a friendly
+      // "being set up" message instead of crashing.
+      throw const GoogleSignInNotConfigured();
+    }
+    final GoogleSignIn googleSignIn = GoogleSignIn.instance;
+    if (!_googleInitialized) {
+      // serverClientId is the OAuth *Web* Client ID: it makes the
+      // ID token's audience the Web client, which is what
+      // Supabase verifies. The Android OAuth client (package
+      // name + signing SHA-1) must exist in the same Google
+      // Cloud project or the picker fails with a configuration
+      // error.
+      await googleSignIn.initialize(serverClientId: webClientId);
+      _googleInitialized = true;
+    }
+    final GoogleSignInAccount account;
+    try {
+      account = await googleSignIn.authenticate();
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        throw const GoogleSignInCancelled();
+      }
+      rethrow;
+    }
+    final String? idToken = account.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw const AuthException(
+        'Google did not return an ID token. Try again.',
+      );
+    }
+    // Best-effort access token, silently (no second prompt): only
+    // needed if the ID token carries an at_hash claim. When no
+    // authorization exists yet, the ID token alone signs in.
+    String? accessToken;
+    try {
+      final GoogleSignInClientAuthorization? authorization = await account
+          .authorizationClient
+          .authorizationForScopes(const <String>['email', 'profile']);
+      accessToken = authorization?.accessToken;
+    } catch (_) {
+      accessToken = null;
+    }
+    final AuthResponse res = await _auth.signInWithIdToken(
+      provider: OAuthProvider.google,
+      idToken: idToken,
+      accessToken: accessToken,
     );
     return res.user == null ? null : AppUser.fromSupabase(res.user!);
   }
@@ -267,6 +364,35 @@ class AuthService {
     }
   }
 
+  /// "Continue with Google" (v1.8.0): native Google account
+  /// picker, then a Supabase session — creates the account on
+  /// first use, signs in on later uses. Never throws: cancelling
+  /// the picker is silent, missing dashboard setup is a friendly
+  /// info message, everything else is a plain-language error.
+  Future<AuthResult> signInWithGoogle() async {
+    final AuthBackend? backend = _backend;
+    if (backend == null) return AuthResult.failure(_unavailableMessage);
+    try {
+      final AppUser? user = await backend.signInWithGoogle();
+      return AuthResult(user: user);
+    } on GoogleSignInCancelled {
+      return const AuthResult(cancelled: true);
+    } on GoogleSignInNotConfigured {
+      return const AuthResult(
+        info: 'Google sign-in is being set up. '
+            'Please use email sign-in for now.',
+      );
+    } on GoogleSignInException catch (e) {
+      return AuthResult.failure(_friendlyGoogleMessage(e));
+    } on AuthException catch (e) {
+      return AuthResult.failure(_friendlyMessage(e.message));
+    } catch (_) {
+      return AuthResult.failure(
+        'Something went wrong. Check your connection and try again.',
+      );
+    }
+  }
+
   /// Sends the password-reset email. Returns null on success, or a
   /// human-readable error.
   Future<String?> resetPassword(String email) async {
@@ -307,11 +433,38 @@ class AuthService {
     }
   }
 
+  /// Google picker failures (v1.8.0) in plain language. A
+  /// configuration error almost always means the dashboard setup
+  /// is incomplete (missing Android OAuth client / SHA-1, or the
+  /// Google provider not enabled in Supabase) — the user just
+  /// needs to know email sign-in still works.
+  static String _friendlyGoogleMessage(GoogleSignInException e) {
+    switch (e.code) {
+      case GoogleSignInExceptionCode.clientConfigurationError:
+      case GoogleSignInExceptionCode.providerConfigurationError:
+        return 'Google sign-in is not set up correctly yet. '
+            'Please use email sign-in for now.';
+      case GoogleSignInExceptionCode.interrupted:
+      case GoogleSignInExceptionCode.uiUnavailable:
+        return 'Google sign-in was interrupted. Try again.';
+      default:
+        return 'Google sign-in failed. Check your connection and try again.';
+    }
+  }
+
   /// Supabase's raw messages are technical ("Invalid login
   /// credentials", "User already registered"). Translate the common
   /// ones into plain language the user can act on.
   static String _friendlyMessage(String message) {
     final String lower = message.toLowerCase();
+    if (lower.contains('provider is not enabled') ||
+        lower.contains('unsupported provider')) {
+      // Google provider not switched on in the Supabase dashboard
+      // yet (v1.8.0) — same friendly line as the unconfigured
+      // client-ID path.
+      return 'Google sign-in is being set up. '
+          'Please use email sign-in for now.';
+    }
     if (lower.contains('invalid login credentials')) {
       return 'Wrong email or password. Check both and try again.';
     }

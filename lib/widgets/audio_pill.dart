@@ -247,7 +247,9 @@ class _Equalizer extends StatelessWidget {
       // and the 19 box overflowed by half a pixel of its own.
       width: 20,
       height: 16,
-      child: AnimatedBuilder(
+      // v1.8.0 perf: eq repaint isolated in its own layer.
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
           return Row(
@@ -269,6 +271,7 @@ class _Equalizer extends StatelessWidget {
             }),
           );
         },
+        ),
       ),
     );
   }

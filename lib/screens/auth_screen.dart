@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
@@ -73,6 +76,11 @@ class _AuthScreenState extends State<AuthScreen>
   late final TextEditingController _confirmController;
 
   bool _busy = false;
+
+  /// True while the native Google account picker / token exchange
+  /// is in flight (v1.8.0) — spinner on the Google button, both
+  /// submit paths disabled so nothing double-fires.
+  bool _googleBusy = false;
   String? _error;
   String? _info;
   bool _confirmationPending = false;
@@ -291,6 +299,101 @@ class _AuthScreenState extends State<AuthScreen>
     });
   }
 
+  /// "Continue with Google" (v1.8.0): native account picker,
+  /// then a Supabase session — creates the account on first use.
+  /// Cancelling the picker is silent; missing dashboard setup
+  /// shows a friendly info line; success closes like email
+  /// sign-in (the shell's auth listener routes new accounts to
+  /// onboarding).
+  Future<void> _signInWithGoogle() async {
+    unawaited(HapticFeedback.lightImpact());
+    setState(() {
+      _googleBusy = true;
+      _error = null;
+      _info = null;
+    });
+    final AuthResult result = await widget.authService.signInWithGoogle();
+    if (!mounted) return;
+    if (result.isSuccess) {
+      widget.onClose();
+      return;
+    }
+    setState(() {
+      _googleBusy = false;
+      // Cancelled: no message at all — the user chose to back out.
+      _error = result.cancelled ? null : result.error;
+      _info = result.info;
+    });
+  }
+
+  /// The official multicolour Google "G" mark (v1.8.0), drawn
+  /// from Google's standard 4-path logo as an inline SVG — the
+  /// real brand mark, never an emoji or a lookalike icon.
+  Widget _googleMark() {
+    return SvgPicture.string(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'
+      '<path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 '
+      '4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 '
+      '0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 '
+      '12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138'
+      '-2.65-.389-3.917z"/>'
+      '<path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 '
+      '18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 '
+      '6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/>'
+      '<path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192'
+      'l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317'
+      '-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/>'
+      '<path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303c-1.324 '
+      '3.735-4.245 6.591-7.83 7.931l6.19 5.238C36.971 39.205 44 34 44 '
+      '24c0-1.341-.138-2.65-.389-3.917z"/>'
+      '</svg>',
+      width: 20,
+      height: 20,
+    );
+  }
+
+  /// "Continue with Google" (v1.8.0): frosted-glass outline
+  /// button matching the guest button, real G mark + label,
+  /// spinner while the picker / token exchange runs.
+  Widget _googleButton() {
+    return _TactileButton(
+      height: 50,
+      onPressed: (_busy || _googleBusy) ? null : _signInWithGoogle,
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.all(Radius.circular(16)),
+        color: Colors.white.withValues(alpha: 0.10),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.35),
+          width: 1.5,
+        ),
+      ),
+      child: _googleBusy
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: Colors.white,
+              ),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _googleMark(),
+                const SizedBox(width: 10),
+                Text(
+                  'Continue with Google',
+                  style: AppFonts.jakarta(
+                    color: const Color(0xFFFFFFFF),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
   /// Dark-frosted glass input: translucent fill, subtle metallic
   /// inner border, glowing lavender focus border. [suffix] is the
   /// password visibility eye; [prefix] a small silver icon.
@@ -393,6 +496,10 @@ class _AuthScreenState extends State<AuthScreen>
             width: 88,
             height: 88,
             fit: BoxFit.cover,
+            cacheWidth:
+                (88 * MediaQuery.devicePixelRatioOf(context)).round(),
+            cacheHeight:
+                (88 * MediaQuery.devicePixelRatioOf(context)).round(),
             errorBuilder:
                 (BuildContext context, Object error, StackTrace? stack) {
               return Container(
@@ -767,7 +874,9 @@ class _AuthScreenState extends State<AuthScreen>
                                 const SizedBox(height: 16),
                                 _TactileButton(
                                   height: 52,
-                                  onPressed: _busy ? null : _submit,
+                                  onPressed: (_busy || _googleBusy)
+                                      ? null
+                                      : _submit,
                                   decoration: const BoxDecoration(
                                     borderRadius:
                                         BorderRadius.all(Radius.circular(16)),
@@ -805,6 +914,17 @@ class _AuthScreenState extends State<AuthScreen>
                                           ),
                                         ),
                                 ),
+                                // "Continue with Google" (v1.8.0):
+                                // one tap creates the account or
+                                // signs in, on both the sign-in and
+                                // sign-up forms. Hidden on the
+                                // password-reset forms, where it
+                                // makes no sense.
+                                if (_mode == AuthMode.signIn ||
+                                    _mode == AuthMode.signUp) ...[
+                                  const SizedBox(height: 10),
+                                  _googleButton(),
+                                ],
                                 // Launch gate (v4.7): enter without an
                                 // account. Shown in every mode, so
                                 // there is always a way forward — even

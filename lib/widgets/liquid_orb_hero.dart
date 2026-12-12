@@ -393,8 +393,15 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
 
   void _resolveAsset(String assetPath) {
     _detachStream();
-    final ImageStream stream = AssetImage(assetPath)
-        .resolve(createLocalImageConfiguration(context));
+    // v1.8.0 perf: decode the shader texture at display
+    // height instead of full resolution — the shader samples
+    // it at exactly this size, so pixels are identical.
+    final ImageStream stream = ResizeImage(
+      AssetImage(assetPath),
+      height: (widget.targetHeight *
+              MediaQuery.devicePixelRatioOf(context))
+          .round(),
+    ).resolve(createLocalImageConfiguration(context));
     _imageStream = stream;
     _imageListener = ImageStreamListener(
       (ImageInfo info, bool synchronousCall) {
@@ -475,10 +482,16 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
       widget.mood.heroAsset,
       height: widget.targetHeight,
       fit: BoxFit.contain,
+      cacheHeight: (widget.targetHeight *
+              MediaQuery.devicePixelRatioOf(context))
+          .round(),
       errorBuilder: (context, error, stackTrace) => Image.asset(
         'assets/images/hero_liquid_orb.webp',
         height: widget.targetHeight,
         fit: BoxFit.contain,
+        cacheHeight: (widget.targetHeight *
+                MediaQuery.devicePixelRatioOf(context))
+            .round(),
         errorBuilder: (context, error, stackTrace) =>
             _FallbackOrb(theme: widget.theme, size: widget.targetHeight * 0.83),
       ),

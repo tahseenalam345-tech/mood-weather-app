@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,7 +26,6 @@ import '../widgets/city_search_sheet.dart';
 import '../widgets/live_atmosphere_background.dart';
 import '../widgets/share_card.dart';
 import '../widgets/share_preview_sheet.dart';
-import '../widgets/venom_transition_overlay.dart';
 import 'auth_screen.dart';
 import 'home_screen.dart';
 import 'log_screen.dart';
@@ -178,21 +175,10 @@ class _AppShellState extends State<AppShell>
   /// this; nobody drives the two players directly anymore.
   late final AudioCoordinator _coordinator;
 
-  /// Venom liquid takeover transition state (v5).
-  final GlobalKey _sceneCaptureKey = GlobalKey();
-  late final AnimationController _venomController;
-  late final CurvedAnimation _venomAnimation;
-  ui.FragmentProgram? _venomProgram;
-  ui.Image? _previousScene;
-  Offset _venomOrigin = const Offset(0.5, 0.6);
-  bool _venomActive = false;
-  int _captureToken = 0;
-
   /// v1.5.0 — guided 4-7-8 breathing mode: the centre orb runs
   /// the breathing scale cycle (see [LiquidOrbHero]). Lives here
-  /// because HomeScreen is stateless, like [_venomActive].
-  /// Never auto-starts music/Tilawat and never touches the
-  /// ambient bed.
+  /// because HomeScreen is stateless. Never auto-starts
+  /// music/Tilawat and never touches the ambient bed.
   bool _breathing = false;
 
   /// Auto-exit timer for the Rescue card's "1-Min Breathing"
@@ -220,17 +206,6 @@ class _AppShellState extends State<AppShell>
   @override
   void initState() {
     super.initState();
-    _venomController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
-    _venomAnimation = CurvedAnimation(
-      parent: _venomController,
-      curve: Curves.easeInOutCubic,
-    );
-    _venomController.addStatusListener(_handleVenomStatus);
-    _initVenomShader();
-
     _authSubscription =
         widget.authService?.authStateChanges.listen(_handleAuthEvent);
 
@@ -284,41 +259,8 @@ class _AppShellState extends State<AppShell>
     unawaited(_rescheduleReminder());
   }
 
-  Future<void> _initVenomShader() async {
-    final ui.FragmentProgram? program =
-        await VenomTransitionOverlay.loadProgram();
-    if (!mounted) return;
-    setState(() => _venomProgram = program);
-  }
 
-  void _handleVenomStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed ||
-        status == AnimationStatus.dismissed) {
-      if (!mounted) return;
-      final ui.Image? doneImage = _previousScene;
-      setState(() {
-        _venomActive = false;
-        _previousScene = null;
-      });
-      doneImage?.dispose();
-    }
-  }
 
-  Offset _normalizeOrigin(Offset? globalTap) {
-    if (globalTap == null) return const Offset(0.5, 0.6);
-    final RenderObject? ro = _sceneCaptureKey.currentContext?.findRenderObject();
-    if (ro is RenderBox &&
-        ro.hasSize &&
-        ro.size.width > 0 &&
-        ro.size.height > 0) {
-      final Offset local = ro.globalToLocal(globalTap);
-      return Offset(
-        (local.dx / ro.size.width).clamp(0.0, 1.0),
-        (local.dy / ro.size.height).clamp(0.0, 1.0),
-      );
-    }
-    return const Offset(0.5, 0.6);
-  }
 
   @override
   void dispose() {
@@ -326,11 +268,6 @@ class _AppShellState extends State<AppShell>
     _breathingTimer?.cancel();
     _weatherCityOverride.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    _venomController.removeStatusListener(_handleVenomStatus);
-    _venomAnimation.dispose();
-    _venomController.dispose();
-    _previousScene?.dispose();
-    _previousScene = null;
     _coordinator.dispose();
     _audioService.dispose();
     _ambientService.dispose();
@@ -414,74 +351,28 @@ class _AppShellState extends State<AppShell>
     });
   }
 
-  Future<ui.Image?> _captureOldScreen(int token) async {
-    final RenderObject? ro = _sceneCaptureKey.currentContext?.findRenderObject();
-    if (ro is! RenderRepaintBoundary || !ro.hasSize || ro.size.isEmpty) {
-      return null;
-    }
-    final double dpr =
-        (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0).clamp(1.0, 2.0);
-    final bool isTestBinding = WidgetsBinding.instance.runtimeType
-        .toString()
-        .contains('TestWidgetsFlutterBinding');
-    if (isTestBinding) {
-      if (!ro.debugNeedsPaint) {
-        try {
-          return ro.toImageSync(pixelRatio: dpr);
-        } catch (_) {
-          return null;
-        }
-      }
-      return null;
-    }
 
-    try {
-      if (ro.debugNeedsPaint) {
-        await SchedulerBinding.instance.endOfFrame;
-        if (!mounted || token != _captureToken) return null;
-      }
-      if (!ro.debugNeedsPaint) {
-        final ui.Image snapshot = await ro.toImage(pixelRatio: dpr);
-        if (!mounted || token != _captureToken) {
-          snapshot.dispose();
-          return null;
-        }
-        return snapshot;
-      }
-    } catch (_) {
-      return null;
-    }
-    return null;
-  }
-
-  Future<void> _selectMood(Mood mood, [Offset? globalTap]) async {
+  Future<void> _selectMood(Mood mood) async {
     if (mood == _selected) return;
 
     // v1.5.0 — one medium pulse per mood-orb tap: this is the
     // single guarded place (after the same-mood guard), so it
-    // fires exactly once per real mood change — and it is also
-    // the Venom transition trigger.
+    // fires exactly once per real mood change.
     unawaited(HapticFeedback.mediumImpact());
 
-    final int token = ++_captureToken;
-    final Offset origin = _normalizeOrigin(globalTap);
-    final ui.Image? captured = await _captureOldScreen(token);
-    if (!mounted || token != _captureToken) return;
-
-    final ui.Image? staleSnapshot = _previousScene;
-
-    _venomController.stop();
+    // v1.8.0 — the Venom shader takeover is GONE (his order: it
+    // stuttered badly, worst on the first Khush → Udaas switch).
+    // The mood change itself is instant state; the SCENE blends
+    // smoothly underneath via LiveAtmosphereBackground's built-in
+    // 600 ms easeInOut crossfade + mesh colour morph, in step
+    // with the 600 ms ambient audio crossfade. No screen
+    // capture, no shader compile on tap, no sudden change.
     setState(() {
       _selected = mood;
       // v1.3.0 — fresh random quote for the new mood (never the
       // same first quote twice in a row across taps).
       _quoteIndex = _random.nextInt(moodQuotes[mood]!.length);
-      _venomOrigin = origin;
-      _previousScene = captured;
-      _venomActive = true;
     });
-    staleSnapshot?.dispose();
-    _venomController.forward(from: 0.0);
 
     // Follow the mood with audio (v1.2.0 — via the coordinator):
     // the ambient bed cross-fades to the new loop (a no-op when
@@ -966,9 +857,14 @@ class _AppShellState extends State<AppShell>
                       )
                     : null,
               ),
+              // v1.8.0 perf: TickerMode pauses every animation
+              // ticker on hidden tabs (orb floats, eq bars,
+              // chart/skeleton animations) — only the visible
+              // tab burns GPU/CPU. State is preserved exactly
+              // as IndexedStack already kept it.
               body: IndexedStack(
                 index: _tab,
-                children: [
+                children: <Widget>[
                   HomeScreen(
                     selected: _selected,
                     theme: theme,
@@ -1058,7 +954,12 @@ class _AppShellState extends State<AppShell>
                     onTempUnitChanged: _onTempUnitChanged,
                     moodLogService: _logService,
                   ),
-                ],
+                ].asMap().entries.map((entry) {
+                  return TickerMode(
+                    enabled: _tab == entry.key,
+                    child: entry.value,
+                  );
+                }).toList(),
               ),
               bottomNavigationBar: _BottomNav(
                 currentIndex: _tab,
@@ -1070,37 +971,25 @@ class _AppShellState extends State<AppShell>
 
     return Stack(
       children: [
-        RepaintBoundary(
-          key: _sceneCaptureKey,
-          child: settingsTab
-              ? Container(
-                  color: const Color(0xFF11131F),
-                  child: scaffold,
-                )
-              : LiveAtmosphereBackground(
-                  mood: _tab == 1 ? _weatherMood : _selected,
-                  theme: chromeTheme,
-                  // v4.12 — the thunder clap fires at the exact
-                  // moment an Udaas lightning flash starts, so
-                  // the thunder lands in perfect sync with the
-                  // bolt.
-                  onLightningStrike: () =>
-                      unawaited(_ambientService.playThunder()),
-                  child: scaffold,
-                ),
-        ),
-        if (_venomActive)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: VenomTransitionOverlay(
-                progress: _venomAnimation,
-                origin: _venomOrigin,
-                moodColor: theme.orbBase,
-                oldScreen: _previousScene,
-                program: _venomProgram,
+        // v1.8.0 — no Venom overlay and no capture boundary: the
+        // scene crossfades inside LiveAtmosphereBackground
+        // (600 ms easeInOut) when the mood changes.
+        settingsTab
+            ? Container(
+                color: const Color(0xFF11131F),
+                child: scaffold,
+              )
+            : LiveAtmosphereBackground(
+                mood: _tab == 1 ? _weatherMood : _selected,
+                theme: chromeTheme,
+                // v4.12 — the thunder clap fires at the exact
+                // moment an Udaas lightning flash starts, so
+                // the thunder lands in perfect sync with the
+                // bolt.
+                onLightningStrike: () =>
+                    unawaited(_ambientService.playThunder()),
+                child: scaffold,
               ),
-            ),
-          ),
         // Auth overlay (v4.6): sign in / sign up / forgot password,
         // or "set a new password" after a reset link is opened.
         // Covers the whole screen, including the app bar and nav.

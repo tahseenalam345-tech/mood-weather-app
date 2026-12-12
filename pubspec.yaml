@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 1.7.1+1
+version: 1.8.0+1
 
 environment:
   sdk: ^3.14.0
@@ -59,6 +59,12 @@ dependencies:
   audioplayers: ^6.8.1
   local_auth: ^3.0.3
   path_provider: ^2.1.6
+  # "Continue with Google" (v1.8.0): native Google account picker;
+  # the ID token is exchanged for a Supabase session. Needs the
+  # OAuth Web Client ID in lib/config/supabase_config.dart plus
+  # dashboard setup (Google Cloud + Supabase) before it can sign
+  # anyone in — until then the button shows a friendly message.
+  google_sign_in: ^7.2.0
 
 dev_dependencies:
   flutter_test:
@@ -76,7 +82,6 @@ flutter:
   uses-material-design: true
   shaders:
     - shaders/liquid_orb.frag
-    - shaders/venom_transition.frag
   # v4.13 — khush_sunrise.frag + udaas_storm.frag are DELETED:
   # Khush + Udaas are generated artwork (assets/images/
   # bg_khush.webp + bg_udaas.webp) now, no shaders.
@@ -86,8 +91,10 @@ flutter:
   # v4.13.5 — cosmos_night.frag is DELETED too: Thaka Hua is
   # generated artwork (assets/images/bg_thaka.webp) + a
   # lightweight moonlit halo + twinkling starlight overlay
-  # now, no shader. liquid_orb.frag + venom_transition.frag
-  # are the user's own v5 orb/transition shaders and stay.
+  # now, no shader. liquid_orb.frag is the user's own v5 orb
+  # shader and stays. venom_transition.frag was REMOVED in
+  # v1.8.0 on the user's order (it stuttered on mood switch);
+  # scenes now crossfade smoothly (600 ms) instead.
   assets:
     # Per-mood music + Tilawat (v2). The whole directory is declared
     # (not each file), so the build succeeds even when the MP3s are

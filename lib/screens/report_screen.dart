@@ -1772,7 +1772,9 @@ class _ReportScreenState extends State<ReportScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not export the CSV ($e).')),
+        SnackBar(
+          content: Text('Could not export the CSV. Try again.'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _exporting = false);

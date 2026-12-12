@@ -144,8 +144,9 @@ class _SharePreviewBodyState extends State<_SharePreviewBody> {
 
   void _showError(String action, Object e) {
     if (!mounted) return;
+    // Plain language only (v1.8.0) — never the raw exception.
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Could not $action the card ($e).')),
+      SnackBar(content: Text('Could not $action the card. Try again.')),
     );
   }
 

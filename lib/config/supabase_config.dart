@@ -35,4 +35,24 @@ abstract final class SupabaseConfig {
   /// (Authentication → URL Configuration → Redirect URLs), or the
   /// reset email's link will not be allowed to return to the app.
   static const String passwordResetRedirect = 'moodweather://reset-password';
+
+  /// Google Sign-In (v1.8.0) — the OAuth **Web** Client ID from
+  /// Google Cloud Console (APIs & Services → Credentials → OAuth
+  /// 2.0 Client IDs → the "Web application" client). This is the
+  /// ONE value to paste here to switch Google sign-in on; it is
+  /// not a secret (it identifies the app to Google, like the
+  /// publishable key above).
+  ///
+  /// Setup (one-time, in the dashboards):
+  /// 1. Google Cloud Console: create the OAuth consent screen,
+  ///    a "Web application" OAuth client (its Client ID goes
+  ///    here AND in Supabase), and an "Android" OAuth client
+  ///    with package name dev.kodrift.mood_weather_app + the
+  ///    signing SHA-1 fingerprints (debug + release).
+  /// 2. Supabase dashboard: Authentication → Providers → Google
+  ///    → enable, paste the Web Client ID + Web Client Secret.
+  ///
+  /// While this is empty, the "Continue with Google" button
+  /// shows a friendly "being set up" message — never a crash.
+  static const String googleWebClientId = '';
 }

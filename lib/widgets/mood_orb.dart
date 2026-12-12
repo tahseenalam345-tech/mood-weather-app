@@ -16,14 +16,13 @@ import '../theme/mood_theme.dart';
 /// fresh pull before the delivered files are placed), [errorBuilder]
 /// shows a gradient orb with the mood icon instead, so the app
 /// still runs.
-class MoodOrb extends StatefulWidget {
+class MoodOrb extends StatelessWidget {
   const MoodOrb({
     super.key,
     required this.mood,
     required this.screenTheme,
     required this.selected,
     required this.onTap,
-    this.onTapWithOrigin,
     this.floatDelay = Duration.zero,
   });
 
@@ -32,10 +31,6 @@ class MoodOrb extends StatefulWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// Optional tap callback supplying the global screen coordinates of
-  /// the tap (or the orb center if triggered programmatically), used to
-  /// anchor the Venom liquid takeover wave.
-  final ValueChanged<Offset>? onTapWithOrigin;
 
   /// Stagger for the floating animation (set by the grid position).
   final Duration floatDelay;
@@ -59,48 +54,22 @@ class MoodOrb extends StatefulWidget {
   }
 
   @override
-  State<MoodOrb> createState() => _MoodOrbState();
-}
-
-class _MoodOrbState extends State<MoodOrb> {
-  Offset? _lastTapGlobalPosition;
-
-  void _handleTap() {
-    Offset? origin = _lastTapGlobalPosition;
-    _lastTapGlobalPosition = null;
-    if (origin == null) {
-      final RenderObject? ro = context.findRenderObject();
-      if (ro is RenderBox && ro.hasSize) {
-        origin = ro.localToGlobal(ro.size.center(Offset.zero));
-      }
-    }
-    if (widget.onTapWithOrigin != null && origin != null) {
-      widget.onTapWithOrigin!(origin);
-    } else {
-      widget.onTap();
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final MoodTheme orbTheme = MoodTheme.byMood[widget.mood]!;
+    final MoodTheme orbTheme = MoodTheme.byMood[mood]!;
 
     return GestureDetector(
-      onTapDown: (TapDownDetails details) {
-        _lastTapGlobalPosition = details.globalPosition;
-      },
-      onTapCancel: () {
-        _lastTapGlobalPosition = null;
-      },
-      onTap: _handleTap,
+      onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedScale(
-            scale: widget.selected ? 1.12 : 1.0,
+            scale: selected ? 1.12 : 1.0,
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOutBack,
-            child: Container(
+            // v1.8.0 perf: cached layer — the float/scale
+            // transforms composite instead of repainting.
+            child: RepaintBoundary(
+              child: Container(
               // v4.5 — 70 px (was 84 px), so both rows of 3 orbs
               // fit above the bottom nav with zero scrolling.
               width: 70,
@@ -108,7 +77,7 @@ class _MoodOrbState extends State<MoodOrb> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 boxShadow: [
-                  if (widget.selected)
+                  if (selected)
                     BoxShadow(
                       color: orbTheme.orbGlow.withValues(alpha: 0.9),
                       blurRadius: 28,
@@ -125,12 +94,20 @@ class _MoodOrbState extends State<MoodOrb> {
                 ],
               ),
               child: Image.asset(
-                MoodOrb.assetFor(widget.mood),
+                MoodOrb.assetFor(mood),
                 width: 70,
                 height: 70,
                 fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) =>
-                    _FallbackOrb(mood: widget.mood, orbTheme: orbTheme),
+                // v1.8.0 perf: decode at exact display size
+                // (70 dp x device pixel ratio) — same pixels on
+                // screen, far less memory/decode work.
+                cacheWidth:
+                    (70 * MediaQuery.devicePixelRatioOf(context)).round(),
+                cacheHeight:
+                    (70 * MediaQuery.devicePixelRatioOf(context)).round(),
+                  errorBuilder: (context, error, stackTrace) =>
+                      _FallbackOrb(mood: mood, orbTheme: orbTheme),
+                ),
               ),
             ),
           )
@@ -139,7 +116,7 @@ class _MoodOrbState extends State<MoodOrb> {
                 begin: 0,
                 end: -5,
                 duration: 2600.ms,
-                delay: widget.floatDelay,
+                delay: floatDelay,
                 curve: Curves.easeInOut,
               ),
           const SizedBox(height: 6),
@@ -149,18 +126,18 @@ class _MoodOrbState extends State<MoodOrb> {
           // a safety net — at 13 px every label fits on one
           // line in the real font.
           Text(
-            widget.mood.labelRoman,
+            mood.labelRoman,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
-              color: widget.screenTheme.textPrimary,
+              color: screenTheme.textPrimary,
               fontSize: 13,
-              fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               // v4.12 — a subtle dark drop shadow keeps the label
               // crisp over the dark storm valley (and the other
               // dark scenes); light scenes keep plain text.
-              shadows: widget.screenTheme.isDarkScene
+              shadows: screenTheme.isDarkScene
                   ? const <Shadow>[
                       Shadow(
                         color: Color(0x40000000),

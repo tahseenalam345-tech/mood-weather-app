@@ -377,10 +377,11 @@ class WeatherApiService {
     } on TimeoutException {
       throw const WeatherException('City search timed out.');
     } catch (e) {
-      throw WeatherException('Could not reach the city search ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
     if (response.statusCode != 200) {
-      throw WeatherException('City search returned ${response.statusCode}.');
+      throw const WeatherException(
+          'Could not load the weather right now. Try again.');
     }
     try {
       final Map<String, dynamic> body =
@@ -392,7 +393,7 @@ class WeatherApiService {
               CityResult.fromJson(e as Map<String, dynamic>))
           .toList();
     } catch (e) {
-      throw WeatherException('City search results were unreadable ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
   }
 
@@ -424,17 +425,17 @@ class WeatherApiService {
     } on TimeoutException {
       throw const WeatherException('WeatherAPI timed out.');
     } catch (e) {
-      throw WeatherException('Could not reach WeatherAPI ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
     if (response.statusCode == 401 ||
         response.statusCode == 403 ||
         response.statusCode == 429) {
-      throw WeatherException(
-          'WeatherAPI returned ${response.statusCode}.');
+      throw const WeatherException(
+          'Could not load the weather right now. Try again.');
     }
     if (response.statusCode != 200) {
-      throw WeatherException(
-          'WeatherAPI returned ${response.statusCode}.');
+      throw const WeatherException(
+          'Could not load the weather right now. Try again.');
     }
 
     final Map<String, dynamic> body;
@@ -449,7 +450,8 @@ class WeatherApiService {
       final List<dynamic> forecastDays =
           forecast['forecastday'] as List<dynamic>;
       if (forecastDays.isEmpty) {
-        throw const WeatherException('WeatherAPI returned no forecast.');
+        throw const WeatherException(
+            'Could not load the weather right now. Try again.');
       }
 
       final DateTime localTime =
@@ -560,7 +562,7 @@ class WeatherApiService {
       );
     } catch (e) {
       if (e is WeatherException) rethrow;
-      throw WeatherException('WeatherAPI data was unreadable ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
   }
 
@@ -725,11 +727,11 @@ class WeatherApiService {
     } on TimeoutException {
       throw const WeatherException('Open-Meteo timed out.');
     } catch (e) {
-      throw WeatherException('Could not reach Open-Meteo ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
     if (response.statusCode != 200) {
-      throw WeatherException(
-          'Open-Meteo returned ${response.statusCode}.');
+      throw const WeatherException(
+          'Could not load the weather right now. Try again.');
     }
 
     try {
@@ -861,7 +863,7 @@ class WeatherApiService {
       );
     } catch (e) {
       if (e is WeatherException) rethrow;
-      throw WeatherException('Open-Meteo data was unreadable ($e).');
+      throw WeatherException(friendlyWeatherError(e));
     }
   }
 
