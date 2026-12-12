@@ -171,7 +171,9 @@ class _AppLockScreenState extends State<AppLockScreen> {
                               height: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Color(0xFF11131F),
+                                // v1.12.1 — spinner sits on the
+                                // disabled fill, not the white one.
+                                color: Colors.white70,
                               ),
                             )
                           : const Icon(
@@ -190,6 +192,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white.withValues(alpha: 0.92),
                         foregroundColor: const Color(0xFF11131F),
+                        disabledBackgroundColor: const Color(0xFF3A3F5C),
+                        disabledForegroundColor: Colors.white70,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),

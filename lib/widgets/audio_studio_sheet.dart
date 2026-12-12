@@ -119,7 +119,7 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
           Text(
             'Mood sounds, recitation & calm music',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
+              color: Colors.white.withValues(alpha: 0.82),
               fontSize: 12.5,
             ),
           ),
@@ -129,7 +129,8 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
           _SegmentedTabs(
             labels: _tabLabels,
             selected: _tab,
-            accent: widget.theme.accent,
+            // v1.12.1 — filledAccent under the white selected label.
+            accent: widget.theme.filledAccent,
             onSelected: (int index) => setState(() => _tab = index),
           ),
           const SizedBox(height: 8),
@@ -149,8 +150,8 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
                   case 2:
                     entries = AudioLibrary.calmMusicLibrary;
                     icon = Icons.music_note_outlined;
-                    onTap = (LibraryTrack entry) => _coordinator
-                        .playLibraryTrack(entry, AudioSource.music);
+                    onTap = (LibraryTrack entry) =>
+                        _coordinator.playLibraryTrack(entry, AudioSource.music);
                   case 0:
                   default:
                     entries = AudioLibrary.ambientLibrary;
@@ -166,7 +167,11 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
                       icon: icon,
                       isPlaying: _isPlayingRow(audioState, entry),
                       isLoading: _isLoadingRow(audioState, entry),
-                      accent: widget.theme.accent,
+                      // v1.12.1 — playing glyph: deepened on light
+                      // scenes, raw accent on dark ones.
+                      accent: widget.theme.isDarkScene
+                          ? widget.theme.accent
+                          : widget.theme.filledAccent,
                       onTap: () => onTap(entry),
                     );
                   },
@@ -179,7 +184,7 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
             'Music & Tilawat play only when you tap — they never auto-start.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.4),
+              color: Colors.white.withValues(alpha: 0.68),
               fontSize: 11,
             ),
           ),
@@ -203,8 +208,7 @@ class _RecommendationBanner extends StatelessWidget {
       valueListenable: coordinator.effectiveMood,
       builder: (context, mood, _) {
         final LibraryTrack sound = AudioLibrary.ambientForMood(mood);
-        final LibraryTrack tilawat =
-            AudioLibrary.recommendedTilawatFor(mood);
+        final LibraryTrack tilawat = AudioLibrary.recommendedTilawatFor(mood);
         return GlassCard(
           frosted: false,
           padding: const EdgeInsets.all(14),
@@ -218,7 +222,7 @@ class _RecommendationBanner extends StatelessWidget {
                   Text(
                     'Recommended for ${mood.labelRoman}',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.6),
+                      color: Colors.white.withValues(alpha: 0.85),
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -228,9 +232,10 @@ class _RecommendationBanner extends StatelessWidget {
                     icon: Icons.waves_outlined,
                     label: sound.title,
                     detail: 'Mood Sound · ${sound.durationLabel}',
-                    isPlaying: audioState.playing &&
-                        audioState.trackId == sound.id,
-                    isLoading: audioState.loading &&
+                    isPlaying:
+                        audioState.playing && audioState.trackId == sound.id,
+                    isLoading:
+                        audioState.loading &&
                         audioState.loadingTrackId == sound.id,
                     onTap: () => coordinator.playAmbientTrack(sound),
                   ),
@@ -239,12 +244,15 @@ class _RecommendationBanner extends StatelessWidget {
                     icon: Icons.menu_book_outlined,
                     label: tilawat.title,
                     detail: 'Tilawat · ${tilawat.durationLabel}',
-                    isPlaying: audioState.playing &&
-                        audioState.trackId == tilawat.id,
-                    isLoading: audioState.loading &&
+                    isPlaying:
+                        audioState.playing && audioState.trackId == tilawat.id,
+                    isLoading:
+                        audioState.loading &&
                         audioState.loadingTrackId == tilawat.id,
                     onTap: () => coordinator.playLibraryTrack(
-                        tilawat, AudioSource.tilawat),
+                      tilawat,
+                      AudioSource.tilawat,
+                    ),
                   ),
                 ],
               );
@@ -312,7 +320,7 @@ class _BannerPick extends StatelessWidget {
             Text(
               detail,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: Colors.white.withValues(alpha: 0.85),
                 fontSize: 11.5,
               ),
             ),
@@ -388,10 +396,9 @@ class _SegmentedTabs extends StatelessWidget {
                   style: TextStyle(
                     color: isSelected
                         ? Colors.white
-                        : Colors.white.withValues(alpha: 0.6),
+                        : Colors.white.withValues(alpha: 0.82),
                     fontSize: 12.5,
-                    fontWeight:
-                        isSelected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -437,8 +444,7 @@ class _TrackRow extends StatelessWidget {
         },
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
             color: isPlaying || isLoading
                 ? Colors.white.withValues(alpha: 0.10)
@@ -456,11 +462,7 @@ class _TrackRow extends StatelessWidget {
                       : Colors.white.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(
-                  icon,
-                  color: Colors.white,
-                  size: 18,
-                ),
+                child: Icon(icon, color: Colors.white, size: 18),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -483,7 +485,7 @@ class _TrackRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.55),
+                        color: Colors.white.withValues(alpha: 0.8),
                         fontSize: 12,
                       ),
                     ),
@@ -493,7 +495,7 @@ class _TrackRow extends StatelessWidget {
               Text(
                 entry.durationLabel,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.55),
+                  color: Colors.white.withValues(alpha: 0.8),
                   fontSize: 12,
                 ),
               ),

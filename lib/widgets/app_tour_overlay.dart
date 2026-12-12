@@ -105,7 +105,11 @@ class AppTourOverlay extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () {},
                   child: CustomPaint(
-                    painter: _SpotlightPainter(spot: spot, accent: accent),
+                    painter: _SpotlightPainter(
+                      spot: spot,
+                      // v1.12.1 — deepened ring on light scenes.
+                      accent: theme.isDarkScene ? accent : theme.filledAccent,
+                    ),
                   ),
                 ),
               ),
@@ -156,7 +160,9 @@ class AppTourOverlay extends StatelessWidget {
                                 height: 7,
                                 decoration: BoxDecoration(
                                   color: i == step
-                                      ? accent
+                                      ? (theme.isDarkScene
+                                            ? accent
+                                            : theme.filledAccent)
                                       : theme.textPrimary.withValues(
                                           alpha: 0.30,
                                         ),
@@ -187,7 +193,9 @@ class AppTourOverlay extends StatelessWidget {
                             FilledButton(
                               onPressed: onNext,
                               style: FilledButton.styleFrom(
-                                backgroundColor: accent,
+                                // v1.12.1 — deepened accent so the
+                                // white label keeps contrast.
+                                backgroundColor: theme.filledAccent,
                                 foregroundColor: Colors.white,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 22,

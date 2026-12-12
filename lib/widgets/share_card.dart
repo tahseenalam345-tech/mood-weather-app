@@ -108,9 +108,7 @@ class ShareCardFrame extends StatelessWidget {
       width: width,
       height: height,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(32),
-      ),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(32)),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -147,13 +145,16 @@ class ShareCardFrame extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
+                // v1.12.1 — stronger scrim (was transparent
+                // mid-card): the white mood name/subtitle sit
+                // ~33% down and washed out on Khush/Pur artwork.
                 colors: <Color>[
-                  Color(0x59000000),
-                  Colors.transparent,
-                  Colors.transparent,
-                  Color(0x66000000),
+                  Color(0x73000000),
+                  Color(0x61000000),
+                  Color(0x4D000000),
+                  Color(0x7A000000),
                 ],
-                stops: <double>[0.0, 0.28, 0.62, 1.0],
+                stops: <double>[0.0, 0.30, 0.55, 1.0],
               ),
             ),
           ),
@@ -173,11 +174,8 @@ class ShareCardFrame extends StatelessWidget {
                   cacheWidth: 354,
                   cacheHeight: 354,
                   filterQuality: FilterQuality.medium,
-                  errorBuilder: (context, _, _) => _FallbackOrb(
-                    mood: mood,
-                    theme: theme,
-                    size: 118,
-                  ),
+                  errorBuilder: (context, _, _) =>
+                      _FallbackOrb(mood: mood, theme: theme, size: 118),
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -223,11 +221,7 @@ class ShareCardFrame extends StatelessWidget {
 /// export render must look identical to the live preview, and a
 /// blur over the photo reads the same visually at these opacities.
 class ShareGlassPanel extends StatelessWidget {
-  const ShareGlassPanel({
-    super.key,
-    required this.dark,
-    required this.child,
-  });
+  const ShareGlassPanel({super.key, required this.dark, required this.child});
 
   /// True for dark moods (Udaas, Ghussa, Thaka Hua, Pareshan).
   final bool dark;
@@ -241,8 +235,8 @@ class ShareGlassPanel extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
         color: dark
-            ? Colors.black.withValues(alpha: 0.32)
-            : Colors.white.withValues(alpha: 0.35),
+            ? Colors.black.withValues(alpha: 0.42)
+            : Colors.white.withValues(alpha: 0.48),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.55),
           width: 1.5,
@@ -260,8 +254,8 @@ Color sharePanelInk(bool dark) =>
     dark ? const Color(0xFFF8F6FC) : const Color(0xFF1E1926);
 
 Color sharePanelSoft(bool dark) => dark
-    ? Colors.white.withValues(alpha: 0.78)
-    : const Color(0xFF1E1926).withValues(alpha: 0.72);
+    ? Colors.white.withValues(alpha: 0.88)
+    : const Color(0xFF1E1926).withValues(alpha: 0.85);
 
 /// Weather pill for the card: clean Meteocons SVG icon + a short
 /// live line such as "15° • Clear Night", or "Top pattern: Rainy"
@@ -283,11 +277,9 @@ class ShareWeatherPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.32),
+        color: Colors.black.withValues(alpha: 0.48),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.45),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.45)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -305,6 +297,7 @@ class ShareWeatherPill extends StatelessWidget {
               fontSize: 14,
               fontWeight: FontWeight.w700,
               color: Colors.white,
+              shadows: const <Shadow>[_photoTextShadow],
             ),
           ),
         ],
@@ -432,14 +425,11 @@ class _CardHeader extends StatelessWidget {
         ),
         const Spacer(),
         Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.32),
+            color: Colors.black.withValues(alpha: 0.48),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.4),
-            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
           ),
           child: Text(
             '${shareCardDateLabel(DateTime.now())} • $cityName',
@@ -447,6 +437,7 @@ class _CardHeader extends StatelessWidget {
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: Colors.white,
+              shadows: const <Shadow>[_photoTextShadow],
             ),
           ),
         ),
@@ -464,11 +455,9 @@ class _WatermarkPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.30),
+        color: Colors.black.withValues(alpha: 0.48),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.35),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -483,10 +472,8 @@ class _WatermarkPill extends StatelessWidget {
               cacheWidth: 48,
               cacheHeight: 48,
               filterQuality: FilterQuality.medium,
-              errorBuilder: (context, _, _) => const SizedBox(
-                width: 16,
-                height: 16,
-              ),
+              errorBuilder: (context, _, _) =>
+                  const SizedBox(width: 16, height: 16),
             ),
           ),
           const SizedBox(width: 6),
@@ -496,6 +483,7 @@ class _WatermarkPill extends StatelessWidget {
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
               color: Colors.white,
+              shadows: const <Shadow>[_photoTextShadow],
             ),
           ),
         ],
@@ -525,12 +513,11 @@ class _FallbackOrb extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
-          colors: <Color>[theme.orbGlow, theme.orbBase],
+          // v1.12.1 — filledOrb under the white glyph.
+          colors: <Color>[theme.orbGlow, theme.filledOrb],
           stops: const <double>[0.25, 1.0],
         ),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.6),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.6)),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: theme.orbGlow.withValues(alpha: 0.5),
@@ -582,8 +569,9 @@ class ShareCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool dark = theme.isDarkScene;
-    final WeatherSnapshot? live =
-        (snapshot != null && snapshot!.isLive) ? snapshot : null;
+    final WeatherSnapshot? live = (snapshot != null && snapshot!.isLive)
+        ? snapshot
+        : null;
     final String city = cityName ?? live?.city ?? 'Kharian';
     final Color ink = sharePanelInk(dark);
     final Color soft = sharePanelSoft(dark);
@@ -596,7 +584,8 @@ class ShareCard extends StatelessWidget {
           : ShareWeatherPill(
               condition: live.condition,
               isDay: live.isDay,
-              label: weatherLine ??
+              label:
+                  weatherLine ??
                   '${live.temperatureC.round()}° • ${live.condition.label}',
             ),
       panel: ShareGlassPanel(
@@ -618,10 +607,7 @@ class ShareCard extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 live.details,
-                style: AppFonts.jakarta(
-                  fontSize: 12,
-                  color: soft,
-                ),
+                style: AppFonts.jakarta(fontSize: 12, color: soft),
               ),
             ],
           ],

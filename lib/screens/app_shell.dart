@@ -1834,7 +1834,7 @@ class _BottomNav extends StatelessWidget {
               backgroundColor: Colors.transparent,
               elevation: 0,
               selectedItemColor: accent,
-              unselectedItemColor: theme.textPrimary.withValues(alpha: 0.55),
+              unselectedItemColor: theme.textPrimary.withValues(alpha: 0.78),
               selectedFontSize: 10.5,
               unselectedFontSize: 10.5,
               selectedLabelStyle: AppFonts.jakarta(

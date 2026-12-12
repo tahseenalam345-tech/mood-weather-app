@@ -578,8 +578,11 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                           ? () => Navigator.of(context).pop()
                           : null,
                       style: FilledButton.styleFrom(
-                        backgroundColor: theme.accent,
+                        // v1.12.1 — filledAccent: white label ≥4.8:1.
+                        backgroundColor: theme.filledAccent,
                         foregroundColor: Colors.white,
+                        disabledBackgroundColor: const Color(0xFF3A3F5C),
+                        disabledForegroundColor: Colors.white70,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(999),
@@ -628,11 +631,17 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: theme.accent.withValues(alpha: 0.16),
+                  color: theme.accent.withValues(alpha: 0.22),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
-                child: Icon(icon, color: theme.accent, size: 21),
+                child: Icon(
+                  icon,
+                  // v1.12.1 — deepened on light scenes so the
+                  // glyph reads on its own accent tile.
+                  color: theme.isDarkScene ? theme.accent : theme.filledAccent,
+                  size: 21,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -651,7 +660,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                     Text(
                       subtitle,
                       style: AppFonts.jakarta(
-                        color: theme.textSecondary,
+                        color: theme.textPrimary.withValues(alpha: 0.88),
                         fontSize: 13,
                         height: 1.35,
                       ),
@@ -660,7 +669,11 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                 ),
               ),
               if (resolved)
-                Icon(Icons.check_circle, color: theme.accent, size: 20),
+                Icon(
+                  Icons.check_circle,
+                  color: theme.isDarkScene ? theme.accent : theme.filledAccent,
+                  size: 20,
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -670,7 +683,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
             Text(
               message,
               style: AppFonts.jakarta(
-                color: theme.textSecondary,
+                color: theme.textPrimary.withValues(alpha: 0.88),
                 fontSize: 12.5,
                 height: 1.35,
                 fontWeight: FontWeight.w600,
@@ -695,8 +708,11 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
           child: FilledButton(
             onPressed: onPrimary,
             style: FilledButton.styleFrom(
-              backgroundColor: theme.accent,
+              // v1.12.1 — filledAccent: white label ≥4.8:1.
+              backgroundColor: theme.filledAccent,
               foregroundColor: Colors.white,
+              disabledBackgroundColor: const Color(0xFF3A3F5C),
+              disabledForegroundColor: Colors.white70,
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(999),
@@ -754,7 +770,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                   padding: const EdgeInsets.symmetric(vertical: 9),
                   decoration: BoxDecoration(
                     color: options[i] == selected
-                        ? theme.accent
+                        ? theme.filledAccent
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(999),
                   ),
@@ -764,7 +780,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                     style: AppFonts.jakarta(
                       color: options[i] == selected
                           ? Colors.white
-                          : theme.textSecondary,
+                          : theme.textPrimary.withValues(alpha: 0.9),
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
                     ),

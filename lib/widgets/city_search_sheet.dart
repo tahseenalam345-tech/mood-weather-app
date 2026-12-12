@@ -54,8 +54,9 @@ class _CitySearchSheetState extends State<CitySearchSheet> {
     if (_query.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 400), () async {
       try {
-        final List<CityResult> results =
-            await widget.service.searchCities(_query);
+        final List<CityResult> results = await widget.service.searchCities(
+          _query,
+        );
         if (!mounted) return;
         setState(() {
           _results = results;
@@ -75,8 +76,9 @@ class _CitySearchSheetState extends State<CitySearchSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding:
-          EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         decoration: const BoxDecoration(
@@ -111,11 +113,13 @@ class _CitySearchSheetState extends State<CitySearchSheet> {
               controller: _controller,
               onChanged: _onQueryChanged,
               textInputAction: TextInputAction.search,
+              cursorColor: Colors.white,
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Search a Pakistani city…',
                 hintStyle: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5)),
+                  color: Colors.white.withValues(alpha: 0.72),
+                ),
                 prefixIcon: const Icon(Icons.search, color: Colors.white70),
                 filled: true,
                 fillColor: Colors.white.withValues(alpha: 0.12),

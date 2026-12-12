@@ -102,10 +102,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       vsync: this,
       duration: const Duration(milliseconds: 3600),
     )..repeat(reverse: true);
-    _float = CurvedAnimation(
-      parent: _floatController,
-      curve: Curves.easeInOut,
-    );
+    _float = CurvedAnimation(parent: _floatController, curve: Curves.easeInOut);
   }
 
   @override
@@ -151,8 +148,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
     setState(() => _searchingCity = true);
     try {
-      final List<CityResult> results =
-          await widget.weatherService.searchCities(trimmed);
+      final List<CityResult> results = await widget.weatherService.searchCities(
+        trimmed,
+      );
       if (!mounted) return;
       setState(() {
         _cityResults = results;
@@ -208,8 +206,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       if (!mounted) return;
       setState(() {
         _detectingLocation = false;
-        _locationError =
-            'Could not detect your city. Type it below, or continue with Kharian.';
+        _locationError = 'Could not detect your city. Type it below, or continue with Kharian.';
       });
     }
   }
@@ -217,12 +214,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   Future<void> _finish() async {
     final profile = widget.profileService;
     await profile.setName(_nameController.text.trim());
-    await profile.setAnswers(
-      q1: _q1 ?? '',
-      q2: _q2 ?? '',
-      q3: _q3 ?? '',
-    );
-    final CityResult city = _city ??
+    await profile.setAnswers(q1: _q1 ?? '', q2: _q2 ?? '', q3: _q3 ?? '');
+    final CityResult city =
+        _city ??
         const CityResult(
           name: WeatherService.kharianName,
           admin1: 'Punjab',
@@ -265,13 +259,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         child: RepaintBoundary(
           child: ImageFiltered(
             imageFilter: ui.ImageFilter.blur(sigmaX: 42, sigmaY: 42),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(colors: colors),
-            ),
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: colors),
+              ),
             ),
           ),
         ),
@@ -294,20 +288,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             borderRadius: BorderRadius.circular(4),
             gradient: active
                 ? const LinearGradient(
-                    colors: <Color>[
-                      Color(0xFFB79CFF),
-                      Color(0xFF7B61FF),
-                    ],
+                    colors: <Color>[Color(0xFFB79CFF), Color(0xFF7B61FF)],
                   )
                 : null,
-            color: active
-                ? null
-                : Colors.white.withValues(alpha: 0.25),
+            color: active ? null : Colors.white.withValues(alpha: 0.25),
             boxShadow: active
                 ? <BoxShadow>[
                     BoxShadow(
-                      color: const Color(0xFF7B61FF)
-                          .withValues(alpha: 0.55),
+                      color: const Color(0xFF7B61FF).withValues(alpha: 0.55),
                       blurRadius: 10,
                       spreadRadius: 1,
                     ),
@@ -385,8 +373,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           ),
           SafeArea(
             child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -401,8 +388,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                           : TextButton(
                               onPressed: _skipToSetup,
                               style: TextButton.styleFrom(
-                                foregroundColor:
-                                    Colors.white.withValues(alpha: 0.75),
+                                foregroundColor: Colors.white.withValues(
+                                  alpha: 0.88,
+                                ),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                   vertical: 8,
@@ -435,8 +423,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         ),
                         _IntroSlide(
                           eyebrow: 'Live Weather · Sound',
-                          title:
-                              'Live Atmospheric Worlds & Soundscapes',
+                          title: 'Live Atmospheric Worlds & Soundscapes',
                           body:
                               'Real weather for your city, living skies for '
                               'every mood, and calming nature audio — or '
@@ -445,8 +432,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         ),
                         _IntroSlide(
                           eyebrow: 'Insights · Journal',
-                          title:
-                              'Discover Your Mood & Weather Patterns',
+                          title: 'Discover Your Mood & Weather Patterns',
                           body:
                               'Log each day in seconds and watch your '
                               'patterns unfold — weekly insights and a '
@@ -633,32 +619,30 @@ class _LiquidOrbVisual extends StatelessWidget {
             width: 168,
             height: 168,
             fit: BoxFit.cover,
-            cacheWidth: (168 * MediaQuery.devicePixelRatioOf(context))
-                .round(),
-            cacheHeight: (168 * MediaQuery.devicePixelRatioOf(context))
-                .round(),
+            cacheWidth: (168 * MediaQuery.devicePixelRatioOf(context)).round(),
+            cacheHeight: (168 * MediaQuery.devicePixelRatioOf(context)).round(),
             filterQuality: FilterQuality.medium,
             errorBuilder:
                 (BuildContext context, Object error, StackTrace? stack) {
-              return Container(
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    center: Alignment(-0.3, -0.35),
-                    colors: <Color>[
-                      Color(0xFFFFFFFF),
-                      Color(0xFFFFD9EC),
-                      Color(0xFFB79CFF),
-                    ],
-                  ),
-                ),
-                child: const Icon(
-                  Icons.wb_sunny,
-                  color: Colors.white,
-                  size: 64,
-                ),
-              );
-            },
+                  return Container(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        center: Alignment(-0.3, -0.35),
+                        colors: <Color>[
+                          Color(0xFFFFFFFF),
+                          Color(0xFFFFD9EC),
+                          Color(0xFFB79CFF),
+                        ],
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.wb_sunny,
+                      color: Colors.white,
+                      size: 64,
+                    ),
+                  );
+                },
           ),
         ),
       ),
@@ -672,8 +656,7 @@ class _LiquidOrbVisual extends StatelessWidget {
 class _WorldsVisual extends StatelessWidget {
   const _WorldsVisual();
 
-  Widget _miniOrb(BuildContext context, String asset,
-      {bool raised = false}) {
+  Widget _miniOrb(BuildContext context, String asset, {bool raised = false}) {
     return Container(
       margin: EdgeInsets.only(top: raised ? 0 : 18),
       width: 78,
@@ -694,25 +677,20 @@ class _WorldsVisual extends StatelessWidget {
           width: 78,
           height: 78,
           fit: BoxFit.cover,
-          cacheWidth:
-              (78 * MediaQuery.devicePixelRatioOf(context)).round(),
-          cacheHeight:
-              (78 * MediaQuery.devicePixelRatioOf(context)).round(),
+          cacheWidth: (78 * MediaQuery.devicePixelRatioOf(context)).round(),
+          cacheHeight: (78 * MediaQuery.devicePixelRatioOf(context)).round(),
           filterQuality: FilterQuality.medium,
           errorBuilder:
               (BuildContext context, Object error, StackTrace? stack) {
-            return Container(
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: <Color>[
-                    Color(0xFFB79CFF),
-                    Color(0xFF7B61FF),
-                  ],
-                ),
-              ),
-            );
-          },
+                return Container(
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: <Color>[Color(0xFFB79CFF), Color(0xFF7B61FF)],
+                    ),
+                  ),
+                );
+              },
         ),
       ),
     );
@@ -724,9 +702,7 @@ class _WorldsVisual extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.22),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -810,9 +786,7 @@ class _PatternsVisual extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.22),
-            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -861,7 +835,7 @@ class _PatternsVisual extends StatelessWidget {
                       Text(
                         _weekDays[i],
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.6),
+                          color: Colors.white.withValues(alpha: 0.82),
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -879,9 +853,7 @@ class _PatternsVisual extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.22),
-            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
           ),
           child: const Row(
             children: [
@@ -984,15 +956,12 @@ class _SetupPage extends StatelessWidget {
             'A few quick answers and the app is yours.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.75),
+              color: Colors.white.withValues(alpha: 0.88),
               fontSize: 15,
               height: 1.5,
             ),
           ),
-          _NameStep(
-            controller: nameController,
-            onChanged: onNameChanged,
-          ),
+          _NameStep(controller: nameController, onChanged: onNameChanged),
           _QuestionStep(
             question: 'How do you usually feel during the day?',
             options: q1Options,
@@ -1022,10 +991,7 @@ class _SetupPage extends StatelessWidget {
             onDetect: onDetectLocation,
             onSelected: onCitySelected,
           ),
-          _AudioStep(
-            selected: audioChoice,
-            onSelected: onAudioSelected,
-          ),
+          _AudioStep(selected: audioChoice, onSelected: onAudioSelected),
           const SizedBox(height: 8),
         ],
       ),
@@ -1072,20 +1038,18 @@ class _PillButtonState extends State<_PillButton> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: <Color>[
-                      Color(0xFFB79CFF),
-                      Color(0xFF7B61FF),
+                      // v1.12.1 — deepened under the white label.
+                      Color(0xFF8B74F2),
+                      Color(0xFF6A4FE0),
                       Color(0xFF6C5CE7),
                     ],
                   )
                 : null,
-            color: enabled
-                ? null
-                : Colors.white.withValues(alpha: 0.12),
+            color: enabled ? null : Colors.white.withValues(alpha: 0.12),
             boxShadow: enabled
                 ? <BoxShadow>[
                     BoxShadow(
-                      color: const Color(0xFF7B61FF)
-                          .withValues(alpha: 0.5),
+                      color: const Color(0xFF7B61FF).withValues(alpha: 0.5),
                       blurRadius: 24,
                       spreadRadius: 2,
                       offset: const Offset(0, 8),
@@ -1095,8 +1059,8 @@ class _PillButtonState extends State<_PillButton> {
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(28),
-            onHighlightChanged:
-                (bool value) => setState(() => _pressed = value),
+            onHighlightChanged: (bool value) =>
+                setState(() => _pressed = value),
             onTap: enabled ? widget.onPressed : null,
             child: Center(
               child: Text(
@@ -1104,7 +1068,7 @@ class _PillButtonState extends State<_PillButton> {
                 style: TextStyle(
                   color: enabled
                       ? Colors.white
-                      : Colors.white.withValues(alpha: 0.45),
+                      : Colors.white.withValues(alpha: 0.7),
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.3,
@@ -1119,10 +1083,7 @@ class _PillButtonState extends State<_PillButton> {
 }
 
 class _NameStep extends StatelessWidget {
-  const _NameStep({
-    required this.controller,
-    required this.onChanged,
-  });
+  const _NameStep({required this.controller, required this.onChanged});
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
@@ -1145,11 +1106,7 @@ class _NameStep extends StatelessWidget {
         const SizedBox(height: 8),
         const Text(
           'The app greets you by name every time you open it.',
-          style: TextStyle(
-            color: Color(0xE6FFFFFF),
-            fontSize: 15,
-            height: 1.4,
-          ),
+          style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, height: 1.4),
         ),
         const SizedBox(height: 24),
         TextField(
@@ -1158,12 +1115,11 @@ class _NameStep extends StatelessWidget {
           // No autofocus: the keyboard would pop over the form
           // header before the user has seen the page.
           autofocus: false,
+          cursorColor: Colors.white,
           style: const TextStyle(color: Colors.white, fontSize: 18),
           decoration: InputDecoration(
             hintText: 'Your name',
-            hintStyle: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
-            ),
+            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.82)),
             filled: true,
             fillColor: Colors.white.withValues(alpha: 0.16),
             border: OutlineInputBorder(
@@ -1263,7 +1219,7 @@ class _OptionCard extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? const Color(0xFF7B61FF) : Colors.white,
+            color: selected ? const Color(0xFF5E43D6) : Colors.white,
             fontSize: 16,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           ),
@@ -1314,22 +1270,17 @@ class _CityStep extends StatelessWidget {
         const SizedBox(height: 8),
         const Text(
           'Type your city, or let the app detect it for live weather.',
-          style: TextStyle(
-            color: Color(0xE6FFFFFF),
-            fontSize: 15,
-            height: 1.4,
-          ),
+          style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, height: 1.4),
         ),
         const SizedBox(height: 24),
         TextField(
           controller: controller,
           onChanged: onQueryChanged,
+          cursorColor: Colors.white,
           style: const TextStyle(color: Colors.white, fontSize: 18),
           decoration: InputDecoration(
             hintText: 'Type your city',
-            hintStyle: TextStyle(
-              color: Colors.white.withValues(alpha: 0.55),
-            ),
+            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.82)),
             prefixIcon: const Icon(Icons.search, color: Colors.white),
             filled: true,
             fillColor: Colors.white.withValues(alpha: 0.16),
@@ -1372,9 +1323,7 @@ class _CityStep extends StatelessWidget {
             ),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
-              side: BorderSide(
-                color: Colors.white.withValues(alpha: 0.5),
-              ),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.65)),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -1394,9 +1343,7 @@ class _CityStep extends StatelessWidget {
         ],
         if (searching) ...[
           const SizedBox(height: 16),
-          const Center(
-            child: CircularProgressIndicator(color: Colors.white),
-          ),
+          const Center(child: CircularProgressIndicator(color: Colors.white)),
         ],
         if (results.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -1419,7 +1366,7 @@ class _CityStep extends StatelessWidget {
                       subtitle: Text(
                         city.country,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
+                          color: Colors.white.withValues(alpha: 0.88),
                         ),
                       ),
                       onTap: () => onSelected(city),
@@ -1435,8 +1382,7 @@ class _CityStep extends StatelessWidget {
             frosted: false,
             child: Row(
               children: [
-                const Icon(Icons.check_circle,
-                    color: Colors.white, size: 22),
+                const Icon(Icons.check_circle, color: Colors.white, size: 22),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -1458,10 +1404,7 @@ class _CityStep extends StatelessWidget {
 }
 
 class _AudioStep extends StatelessWidget {
-  const _AudioStep({
-    required this.selected,
-    required this.onSelected,
-  });
+  const _AudioStep({required this.selected, required this.onSelected});
 
   final AudioChoice selected;
   final ValueChanged<AudioChoice> onSelected;
@@ -1485,11 +1428,7 @@ class _AudioStep extends StatelessWidget {
         const Text(
           'Pick what plays in the background with each mood. '
           'You can change this anytime in Settings.',
-          style: TextStyle(
-            color: Color(0xE6FFFFFF),
-            fontSize: 15,
-            height: 1.4,
-          ),
+          style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, height: 1.4),
         ),
         const SizedBox(height: 24),
         _AudioCard(
@@ -1549,7 +1488,7 @@ class _AudioCard extends StatelessWidget {
           children: [
             Icon(
               icon,
-              color: selected ? const Color(0xFF7B61FF) : Colors.white,
+              color: selected ? const Color(0xFF5E43D6) : Colors.white,
               size: 28,
             ),
             const SizedBox(width: 14),
@@ -1560,9 +1499,7 @@ class _AudioCard extends StatelessWidget {
                   Text(
                     label,
                     style: TextStyle(
-                      color: selected
-                          ? const Color(0xFF7B61FF)
-                          : Colors.white,
+                      color: selected ? const Color(0xFF5E43D6) : Colors.white,
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
                     ),
@@ -1582,7 +1519,7 @@ class _AudioCard extends StatelessWidget {
               ),
             ),
             if (selected)
-              const Icon(Icons.check_circle, color: Color(0xFF7B61FF)),
+              const Icon(Icons.check_circle, color: Color(0xFF5E43D6)),
           ],
         ),
       ),

@@ -64,24 +64,30 @@ class GlassCard extends StatelessWidget {
     final Color? accent = this.accent;
     final MoodTheme? theme = this.theme;
 
-    // Fill gradient: theme's card fill fading to 35% of itself
-    // (light: white 0.28 → 0.10, as in the v3 reference; dark:
-    // black 0.25 → 0.09). Without a theme, the v3 white fill.
+    // Fill gradient: theme's card fill fading toward the
+    // bottom-right. v1.12.1 — the fade stops at 60% of the fill
+    // (was 35%): at 35% the bottom-right corner of every frosted
+    // card was nearly bare artwork, and small text there fell to
+    // ~2–3:1 over bright patches. Without a theme the fill is
+    // dark obsidian glass — the no-theme callers (Audio Studio
+    // banner, onboarding city card) put WHITE text on this card
+    // over dark surfaces, and the old white 0.30 fallback washed
+    // that text out to ~2.5:1.
     // Flat (non-frosted) cards boost the fill alpha and fade less,
     // so text contrast over the live scene matches the blurred
     // version without paying for the blur (v1.9.1).
     final Color baseFill =
-        theme?.cardFill ?? Colors.white.withValues(alpha: 0.30);
+        theme?.cardFill ?? const Color(0x8C14182E);
     final List<Color> fillColors = frosted
         ? <Color>[
             baseFill,
-            baseFill.withValues(alpha: baseFill.a * 0.35),
+            baseFill.withValues(alpha: baseFill.a * 0.60),
           ]
         : <Color>[
             baseFill.withValues(
-                alpha: (baseFill.a + 0.14).clamp(0.0, 0.88)),
+                alpha: (baseFill.a + 0.14).clamp(0.0, 0.92)),
             baseFill.withValues(
-                alpha: ((baseFill.a + 0.14) * 0.72).clamp(0.0, 0.88)),
+                alpha: ((baseFill.a + 0.14) * 0.85).clamp(0.0, 0.92)),
           ];
 
     // Border gradient: theme's card border fading to 35% of itself

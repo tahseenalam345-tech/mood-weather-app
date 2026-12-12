@@ -116,7 +116,85 @@ class MoodWeatherApp extends StatelessWidget {
     return MaterialApp(
       title: 'Mood Weather',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(useMaterial3: true, fontFamily: 'Roboto'),
+      // v1.12.1 — component themes so Material defaults can never
+      // leak the light theme onto the app's dark glass surfaces
+      // again. The entry-sheet tag chips rendered as near-white
+      // pills with white text because RawChip paints its
+      // translucent background over the light theme's canvas
+      // surface; disabled buttons vanished the same way
+      // (onSurface-38% text on a dark sheet ≈ 1:1). Every
+      // default below is an opaque obsidian-glass colour that
+      // stays readable on both dark and light mood scenes;
+      // screens still override with mood colours where they
+      // already do.
+      theme: ThemeData(
+        useMaterial3: true,
+        fontFamily: 'Roboto',
+        chipTheme: const ChipThemeData(
+          backgroundColor: Color(0xFF2A2F4A),
+          selectedColor: Color(0xFF5B4B8A),
+          checkmarkColor: Colors.white,
+          labelStyle: TextStyle(color: Colors.white),
+          side: BorderSide(color: Color(0x59FFFFFF)),
+        ),
+        snackBarTheme: const SnackBarThemeData(
+          backgroundColor: Color(0xFF1B1F32),
+          contentTextStyle: TextStyle(color: Colors.white),
+          actionTextColor: Color(0xFFC9B3EA),
+        ),
+        dialogTheme: const DialogThemeData(
+          backgroundColor: Color(0xFF1B1F32),
+          titleTextStyle: TextStyle(
+            color: Color(0xFFF5F7FA),
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+          contentTextStyle: TextStyle(color: Color(0xFFC6CCDE)),
+        ),
+        timePickerTheme: const TimePickerThemeData(
+          backgroundColor: Color(0xFF1B1F32),
+          hourMinuteTextColor: Colors.white,
+          hourMinuteColor: Color(0xFF2A2F4A),
+          dialBackgroundColor: Color(0xFF232946),
+          dialHandColor: Color(0xFFC9B3EA),
+          dialTextColor: Colors.white,
+          entryModeIconColor: Color(0xFFC6CCDE),
+          dayPeriodTextColor: Colors.white,
+          dayPeriodColor: Color(0xFF2A2F4A),
+          helpTextStyle: TextStyle(color: Color(0xFFC6CCDE)),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            disabledBackgroundColor: const Color(0xFF3A3F5C),
+            disabledForegroundColor: Colors.white70,
+          ),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            disabledBackgroundColor: const Color(0xFF3A3F5C),
+            disabledForegroundColor: Colors.white70,
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            disabledForegroundColor: const Color(0xFF8A90A6),
+          ),
+        ),
+        progressIndicatorTheme: const ProgressIndicatorThemeData(
+          color: Color(0xFFC9B3EA),
+        ),
+        textSelectionTheme: const TextSelectionThemeData(
+          selectionColor: Color(0x66C9B3EA),
+          selectionHandleColor: Color(0xFF8B6FC0),
+        ),
+        tooltipTheme: const TooltipThemeData(
+          decoration: BoxDecoration(
+            color: Color(0xFF1B1F32),
+            borderRadius: BorderRadius.all(Radius.circular(10)),
+          ),
+          textStyle: TextStyle(color: Colors.white),
+        ),
+      ),
       home: _Root(
         moodLogService: moodLogService,
         profileService: profileService,

@@ -104,10 +104,7 @@ class _AuthScreenState extends State<AuthScreen>
       vsync: this,
       duration: const Duration(milliseconds: 3600),
     )..repeat(reverse: true);
-    _float = CurvedAnimation(
-      parent: _floatController,
-      curve: Curves.easeInOut,
-    );
+    _float = CurvedAnimation(parent: _floatController, curve: Curves.easeInOut);
   }
 
   @override
@@ -261,13 +258,13 @@ class _AuthScreenState extends State<AuthScreen>
     }
 
     if (_mode == AuthMode.forgotPassword) {
-      final String? resetError =
-          await widget.authService.resetPassword(email);
+      final String? resetError = await widget.authService.resetPassword(email);
       if (!mounted) return;
       setState(() {
         _busy = false;
         if (resetError == null) {
-          _info = 'Reset link sent to $email. Open it on this phone '
+          _info =
+              'Reset link sent to $email. Open it on this phone '
               'to set a new password.';
         } else {
           _error = resetError;
@@ -277,8 +274,9 @@ class _AuthScreenState extends State<AuthScreen>
     }
 
     // setNewPassword.
-    final String? updateError =
-        await widget.authService.updatePassword(password);
+    final String? updateError = await widget.authService.updatePassword(
+      password,
+    );
     if (!mounted) return;
     if (updateError == null) {
       widget.onClose();
@@ -363,7 +361,7 @@ class _AuthScreenState extends State<AuthScreen>
         borderRadius: const BorderRadius.all(Radius.circular(16)),
         color: Colors.white.withValues(alpha: 0.10),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.35),
+          color: Colors.white.withValues(alpha: 0.55),
           width: 1.5,
         ),
       ),
@@ -406,30 +404,23 @@ class _AuthScreenState extends State<AuthScreen>
     return InputDecoration(
       hintText: hint,
       hintStyle: AppFonts.jakarta(
-        color: silver.withValues(alpha: 0.55),
+        color: silver.withValues(alpha: 0.85),
         fontSize: 15,
       ),
       filled: true,
       fillColor: Colors.white.withValues(alpha: 0.08),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 16,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       prefixIcon: prefix == null
           ? null
-          : Icon(prefix, color: silver.withValues(alpha: 0.8), size: 20),
+          : Icon(prefix, color: silver.withValues(alpha: 0.95), size: 20),
       suffixIcon: suffix,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: Colors.white.withValues(alpha: 0.20),
-        ),
+        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.35)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: Colors.white.withValues(alpha: 0.20),
-        ),
+        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.35)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -438,7 +429,7 @@ class _AuthScreenState extends State<AuthScreen>
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(
-          color: const Color(0xFFFF9E9E).withValues(alpha: 0.6),
+          color: const Color(0xFFFF9E9E).withValues(alpha: 0.85),
         ),
       ),
       focusedErrorBorder: OutlineInputBorder(
@@ -453,9 +444,7 @@ class _AuthScreenState extends State<AuthScreen>
   Widget _visibilityToggle(bool obscured, VoidCallback onToggle) {
     return IconButton(
       icon: Icon(
-        obscured
-            ? Icons.visibility_off_outlined
-            : Icons.visibility_outlined,
+        obscured ? Icons.visibility_off_outlined : Icons.visibility_outlined,
         color: const Color(0xFFD4CEE3),
         size: 22,
       ),
@@ -496,27 +485,25 @@ class _AuthScreenState extends State<AuthScreen>
             width: 88,
             height: 88,
             fit: BoxFit.cover,
-            cacheWidth:
-                (88 * MediaQuery.devicePixelRatioOf(context)).round(),
-            cacheHeight:
-                (88 * MediaQuery.devicePixelRatioOf(context)).round(),
+            cacheWidth: (88 * MediaQuery.devicePixelRatioOf(context)).round(),
+            cacheHeight: (88 * MediaQuery.devicePixelRatioOf(context)).round(),
             filterQuality: FilterQuality.medium,
             errorBuilder:
                 (BuildContext context, Object error, StackTrace? stack) {
-              return Container(
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    center: Alignment(-0.3, -0.35),
-                    colors: <Color>[
-                      Color(0xFFFFFFFF),
-                      Color(0xFFFFD9EC),
-                      Color(0xFFB79CFF),
-                    ],
-                  ),
-                ),
-              );
-            },
+                  return Container(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        center: Alignment(-0.3, -0.35),
+                        colors: <Color>[
+                          Color(0xFFFFFFFF),
+                          Color(0xFFFFD9EC),
+                          Color(0xFFB79CFF),
+                        ],
+                      ),
+                    ),
+                  );
+                },
           ),
         ),
       ),
@@ -548,13 +535,13 @@ class _AuthScreenState extends State<AuthScreen>
         child: RepaintBoundary(
           child: ImageFiltered(
             imageFilter: ui.ImageFilter.blur(sigmaX: 42, sigmaY: 42),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(colors: colors),
-            ),
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: colors),
+              ),
             ),
           ),
         ),
@@ -729,17 +716,19 @@ class _AuthScreenState extends State<AuthScreen>
                               if (_confirmationPending) ...[
                                 _TactileButton(
                                   height: 52,
-                                  onPressed: () =>
-                                      _switchMode(AuthMode.signIn),
+                                  onPressed: () => _switchMode(AuthMode.signIn),
                                   decoration: const BoxDecoration(
-                                    borderRadius:
-                                        BorderRadius.all(Radius.circular(16)),
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(16),
+                                    ),
                                     gradient: LinearGradient(
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
                                       colors: <Color>[
                                         Color(0xFF6C5CE7),
-                                        Color(0xFFA29BFE),
+                                        // v1.12.1 — deepened light
+                                        // end under the white label.
+                                        Color(0xFF7C6CF0),
                                       ],
                                     ),
                                     boxShadow: <BoxShadow>[
@@ -781,8 +770,7 @@ class _AuthScreenState extends State<AuthScreen>
                                 if (_mode != AuthMode.setNewPassword) ...[
                                   TextField(
                                     controller: _emailController,
-                                    keyboardType:
-                                        TextInputType.emailAddress,
+                                    keyboardType: TextInputType.emailAddress,
                                     textInputAction: TextInputAction.next,
                                     style: AppFonts.jakarta(
                                       color: white,
@@ -818,8 +806,7 @@ class _AuthScreenState extends State<AuthScreen>
                                       suffix: _visibilityToggle(
                                         _obscurePassword,
                                         () => setState(() {
-                                          _obscurePassword =
-                                              !_obscurePassword;
+                                          _obscurePassword = !_obscurePassword;
                                         }),
                                       ),
                                     ),
@@ -884,14 +871,17 @@ class _AuthScreenState extends State<AuthScreen>
                                       ? null
                                       : _submit,
                                   decoration: const BoxDecoration(
-                                    borderRadius:
-                                        BorderRadius.all(Radius.circular(16)),
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(16),
+                                    ),
                                     gradient: LinearGradient(
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
                                       colors: <Color>[
                                         Color(0xFF6C5CE7),
-                                        Color(0xFFA29BFE),
+                                        // v1.12.1 — deepened light
+                                        // end under the white label.
+                                        Color(0xFF7C6CF0),
                                       ],
                                     ),
                                     boxShadow: <BoxShadow>[
@@ -949,7 +939,7 @@ class _AuthScreenState extends State<AuthScreen>
                                       ),
                                       border: Border.all(
                                         color: Colors.white.withValues(
-                                          alpha: 0.35,
+                                          alpha: 0.55,
                                         ),
                                         width: 1.5,
                                       ),
@@ -1052,7 +1042,7 @@ class _AuthScreenState extends State<AuthScreen>
                           'Your moods stay private — only you can see them.',
                           textAlign: TextAlign.center,
                           style: AppFonts.jakarta(
-                            color: Colors.white.withValues(alpha: 0.75),
+                            color: Colors.white.withValues(alpha: 0.88),
                             fontSize: 12,
                           ),
                         ),
@@ -1120,8 +1110,8 @@ class _TactileButtonState extends State<_TactileButton> {
           decoration: widget.decoration,
           child: InkWell(
             borderRadius: const BorderRadius.all(Radius.circular(16)),
-            onHighlightChanged:
-                (bool value) => setState(() => _pressed = value),
+            onHighlightChanged: (bool value) =>
+                setState(() => _pressed = value),
             onTap: widget.onPressed,
             child: Center(child: widget.child),
           ),

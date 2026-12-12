@@ -31,7 +31,6 @@ class MoodOrb extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-
   /// Stagger for the floating animation (set by the grid position).
   final Duration floatDelay;
 
@@ -63,55 +62,55 @@ class MoodOrb extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedScale(
-            scale: selected ? 1.12 : 1.0,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOutBack,
-            // v1.8.0 perf: cached layer — the float/scale
-            // transforms composite instead of repainting.
-            child: RepaintBoundary(
-              child: Container(
-              // v4.5 — 70 px (was 84 px), so both rows of 3 orbs
-              // fit above the bottom nav with zero scrolling.
-              width: 70,
-              height: 70,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  if (selected)
-                    BoxShadow(
-                      color: orbTheme.orbGlow.withValues(alpha: 0.9),
-                      blurRadius: 28,
-                      spreadRadius: 4,
-                    )
-                  else
-                    // Soft drop shadow in the orb's own glow colour
-                    // (25% opacity, per the v3 spec).
-                    BoxShadow(
-                      color: orbTheme.orbGlow.withValues(alpha: 0.25),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
+                scale: selected ? 1.12 : 1.0,
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOutBack,
+                // v1.8.0 perf: cached layer — the float/scale
+                // transforms composite instead of repainting.
+                child: RepaintBoundary(
+                  child: Container(
+                    // v4.5 — 70 px (was 84 px), so both rows of 3 orbs
+                    // fit above the bottom nav with zero scrolling.
+                    width: 70,
+                    height: 70,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        if (selected)
+                          BoxShadow(
+                            color: orbTheme.orbGlow.withValues(alpha: 0.9),
+                            blurRadius: 28,
+                            spreadRadius: 4,
+                          )
+                        else
+                          // Soft drop shadow in the orb's own glow colour
+                          // (25% opacity, per the v3 spec).
+                          BoxShadow(
+                            color: orbTheme.orbGlow.withValues(alpha: 0.25),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-              child: Image.asset(
-                MoodOrb.assetFor(mood),
-                width: 70,
-                height: 70,
-                fit: BoxFit.contain,
-                // v1.8.0 perf: decode at exact display size
-                // (70 dp x device pixel ratio) — same pixels on
-                // screen, far less memory/decode work.
-                cacheWidth:
-                    (70 * MediaQuery.devicePixelRatioOf(context)).round(),
-                cacheHeight:
-                    (70 * MediaQuery.devicePixelRatioOf(context)).round(),
-                filterQuality: FilterQuality.medium,
-                  errorBuilder: (context, error, stackTrace) =>
-                      _FallbackOrb(mood: mood, orbTheme: orbTheme),
+                    child: Image.asset(
+                      MoodOrb.assetFor(mood),
+                      width: 70,
+                      height: 70,
+                      fit: BoxFit.contain,
+                      // v1.8.0 perf: decode at exact display size
+                      // (70 dp x device pixel ratio) — same pixels on
+                      // screen, far less memory/decode work.
+                      cacheWidth: (70 * MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                      cacheHeight: (70 * MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                      filterQuality: FilterQuality.medium,
+                      errorBuilder: (context, error, stackTrace) =>
+                          _FallbackOrb(mood: mood, orbTheme: orbTheme),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          )
+              )
               .animate(onPlay: (controller) => controller.repeat(reverse: true))
               .moveY(
                 begin: 0,
@@ -203,7 +202,16 @@ class _FallbackOrb extends StatelessWidget {
             ),
           ),
           Center(
-            child: Icon(mood.icon, color: Colors.white, size: 28),
+            // v1.12.1 — dark shadow so the white icon survives
+            // pale orbBase colours (Khush orange, Pur-Sukoon rose).
+            child: Icon(
+              mood.icon,
+              color: Colors.white,
+              size: 28,
+              shadows: const <Shadow>[
+                Shadow(color: Color(0x73000000), blurRadius: 6),
+              ],
+            ),
           ),
         ],
       ),

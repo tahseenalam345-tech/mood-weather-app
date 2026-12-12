@@ -87,10 +87,9 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
   String _breathPhase = 'Inhale…';
 
   static Future<ui.FragmentProgram?> _loadProgram() {
-    return _sharedProgramFuture ??=
-        ui.FragmentProgram.fromAsset('shaders/liquid_orb.frag')
-            .then<ui.FragmentProgram?>((p) => p)
-            .catchError((Object _) => null);
+    return _sharedProgramFuture ??= ui.FragmentProgram.fromAsset(
+      'shaders/liquid_orb.frag',
+    ).then<ui.FragmentProgram?>((p) => p).catchError((Object _) => null);
   }
 
   @override
@@ -102,17 +101,18 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
     );
     _breathScale = TweenSequence<double>(<TweenSequenceItem<double>>[
       TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 1.0, end: 1.18)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 1.18,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 4,
       ),
+      TweenSequenceItem<double>(tween: ConstantTween<double>(1.18), weight: 7),
       TweenSequenceItem<double>(
-        tween: ConstantTween<double>(1.18),
-        weight: 7,
-      ),
-      TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 1.18, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween<double>(
+          begin: 1.18,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 8,
       ),
     ]).animate(_breathController);
@@ -130,8 +130,11 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
   void _onBreathTick() {
     if (!widget.breathing) return;
     final double t = _breathController.value * _breathCycleSeconds;
-    final String phase =
-        t < 4 ? 'Inhale…' : t < 11 ? 'Hold…' : 'Exhale…';
+    final String phase = t < 4
+        ? 'Inhale…'
+        : t < 11
+        ? 'Hold…'
+        : 'Exhale…';
     if (phase == _breathPhase) return;
     _breathPhase = phase;
     if (phase == 'Inhale…') {
@@ -193,9 +196,10 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
         opacity: animation,
         child: ScaleTransition(
           scale: animation.drive(
-            Tween<double>(begin: 0.96, end: 1.0).chain(
-              CurveTween(curve: Curves.easeOut),
-            ),
+            Tween<double>(
+              begin: 0.96,
+              end: 1.0,
+            ).chain(CurveTween(curve: Curves.easeOut)),
           ),
           child: child,
         ),
@@ -216,32 +220,30 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
     final Widget orbMotion = widget.breathing
         ? AnimatedBuilder(
             animation: _breathScale,
-            builder: (context, child) => Transform.scale(
-              scale: _breathScale.value,
-              child: child,
-            ),
+            builder: (context, child) =>
+                Transform.scale(scale: _breathScale.value, child: child),
             child: orbView,
           )
         : orbView
-            .animate(onPlay: (controller) => controller.repeat(reverse: true))
-            .moveY(
-              begin: -6,
-              end: 6,
-              duration: 3500.ms,
-              curve: Curves.easeInOut,
-            )
-            .scaleXY(
-              begin: 0.97,
-              end: 1.03,
-              duration: 4000.ms,
-              curve: Curves.easeInOut,
-            )
-            .rotate(
-              begin: -0.0048,
-              end: 0.0048,
-              duration: 4000.ms,
-              curve: Curves.easeInOut,
-            );
+              .animate(onPlay: (controller) => controller.repeat(reverse: true))
+              .moveY(
+                begin: -6,
+                end: 6,
+                duration: 3500.ms,
+                curve: Curves.easeInOut,
+              )
+              .scaleXY(
+                begin: 0.97,
+                end: 1.03,
+                duration: 4000.ms,
+                curve: Curves.easeInOut,
+              )
+              .rotate(
+                begin: -0.0048,
+                end: 0.0048,
+                duration: 4000.ms,
+                curve: Curves.easeInOut,
+              );
 
     return SizedBox(
       width: 320,
@@ -277,9 +279,13 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
               top: 0,
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 6),
+                  horizontal: 14,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.35),
+                  color: Colors.black.withValues(
+                    alpha: 0.55,
+                  ), // v1.12.1: was 0.35
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.35),
@@ -299,11 +305,7 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
             ),
           // Live-weather chip overlapping the bottom-right.
           if (widget.chip != null)
-            Positioned(
-              right: 8,
-              bottom: 8,
-              child: widget.chip!,
-            ),
+            Positioned(right: 8, bottom: 8, child: widget.chip!),
         ],
       ),
     );
@@ -396,9 +398,8 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
     // v1.8.0 perf: decode the shader texture at display
     // height instead of full resolution — the shader samples
     // it at exactly this size, so pixels are identical.
-    final int decodeSize = (widget.targetHeight *
-            MediaQuery.devicePixelRatioOf(context))
-        .round();
+    final int decodeSize =
+        (widget.targetHeight * MediaQuery.devicePixelRatioOf(context)).round();
     final ImageStream stream = ResizeImage(
       AssetImage(assetPath),
       width: decodeSize,
@@ -480,9 +481,8 @@ class _ShaderOrbViewState extends State<_ShaderOrbView>
 
     // Fallback when shader hasn't compiled, failed on an older GPU, or
     // the PNG asset is missing.
-    final int decodeSize = (widget.targetHeight *
-            MediaQuery.devicePixelRatioOf(context))
-        .round();
+    final int decodeSize =
+        (widget.targetHeight * MediaQuery.devicePixelRatioOf(context)).round();
     return Image.asset(
       widget.mood.heroAsset,
       height: widget.targetHeight,

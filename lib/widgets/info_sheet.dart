@@ -27,19 +27,28 @@ class InfoButton extends StatelessWidget {
     super.key,
     required this.onPressed,
     required this.ink,
+    this.theme,
   });
 
   final VoidCallback onPressed;
   final Color ink;
 
+  /// Active mood's theme (v1.12.1) — chip glass fill/border.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
+    // v1.12.1 — theme chip glass boosted +0.30 (hardcoded white
+    // 0.35 washed out on dark scenes / bright artwork).
+    final Color chipBase =
+        theme?.chipFill ?? Colors.white.withValues(alpha: 0.35);
+    final double boosted = chipBase.a + 0.30;
     return Container(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: 0.35),
+        color: chipBase.withValues(alpha: boosted > 0.92 ? 0.92 : boosted),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.6),
+          color: theme?.chipBorder ?? Colors.white.withValues(alpha: 0.6),
         ),
       ),
       child: IconButton(
@@ -47,8 +56,7 @@ class InfoButton extends StatelessWidget {
         tooltip: 'How this works',
         iconSize: 20,
         padding: EdgeInsets.zero,
-        constraints:
-            const BoxConstraints.tightFor(width: 40, height: 40),
+        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
         icon: Icon(Icons.info_outline, color: ink),
       ),
     );
@@ -70,17 +78,14 @@ Future<void> showInfoSheet({
   final Color ink = theme?.textPrimary ?? MoodTheme.ink;
   final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
   final Color sheetAccent = accent ?? theme?.accent ?? MoodTheme.ink;
-  // Same fill math as GlassCard (theme card fill fading to 35%
-  // of itself; white frosted glass without a theme).
-  final List<Color> fillColors = theme == null
-      ? <Color>[
-          Colors.white.withValues(alpha: 0.30),
-          Colors.white.withValues(alpha: 0.10),
-        ]
-      : <Color>[
-          theme.cardFill,
-          theme.cardFill.withValues(alpha: theme.cardFill.a * 0.35),
-        ];
+  // v1.12.1 — section icons use the deepened filledAccent on a
+  // light scene (raw accent on its own 0.15 tint was ~2:1).
+  final Color iconAccent = (theme != null && !theme.isDarkScene)
+      ? theme.filledAccent
+      : sheetAccent;
+  // v1.12.1 — near-opaque sheetFill instead of the cardFill
+  // gradient (which faded to 35% of itself over bright artwork).
+  final Color sheetColor = theme?.sheetFill ?? const Color(0xF5FFFFFF);
 
   return showModalBottomSheet<void>(
     context: context,
@@ -93,13 +98,10 @@ Future<void> showInfoSheet({
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight:
-                MediaQuery.of(sheetContext).size.height * 0.85,
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.85,
           ),
           child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(28),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
               child: Container(
@@ -107,17 +109,12 @@ Future<void> showInfoSheet({
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(28),
                   ),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: fillColors,
-                  ),
+                  color: sheetColor,
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.35),
                   ),
                 ),
-                padding:
-                    const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -148,8 +145,7 @@ Future<void> showInfoSheet({
                           ),
                         ),
                         IconButton(
-                          onPressed: () =>
-                              Navigator.of(sheetContext).pop(),
+                          onPressed: () => Navigator.of(sheetContext).pop(),
                           tooltip: 'Close',
                           iconSize: 22,
                           padding: EdgeInsets.zero,
@@ -175,8 +171,7 @@ Future<void> showInfoSheet({
                     Flexible(
                       child: SingleChildScrollView(
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.stretch,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             for (int i = 0; i < sections.length; i++) ...[
                               if (i > 0) const SizedBox(height: 20),
@@ -184,7 +179,7 @@ Future<void> showInfoSheet({
                                 section: sections[i],
                                 ink: ink,
                                 inkSoft: inkSoft,
-                                accent: sheetAccent,
+                                accent: iconAccent,
                               ),
                             ],
                             const SizedBox(height: 8),
@@ -226,7 +221,7 @@ class _InfoSectionRow extends StatelessWidget {
           height: 40,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: accent.withValues(alpha: 0.15),
+            color: accent.withValues(alpha: 0.20),
           ),
           child: Icon(section.icon, color: accent, size: 20),
         ),

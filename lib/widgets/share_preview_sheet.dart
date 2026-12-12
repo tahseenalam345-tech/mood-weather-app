@@ -36,15 +36,13 @@ Future<void> showShareCardPreview({
 }) {
   final Color ink = theme?.textPrimary ?? MoodTheme.ink;
   final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
-  final List<Color> fillColors = theme == null
-      ? <Color>[
-          Colors.white.withValues(alpha: 0.30),
-          Colors.white.withValues(alpha: 0.10),
-        ]
-      : <Color>[
-          theme.cardFill,
-          theme.cardFill.withValues(alpha: theme.cardFill.a * 0.35),
-        ];
+  // v1.12.1 — near-opaque sheetFill (the old cardFill gradient
+  // faded to 35% of itself, washing sheet text out over bright
+  // Khush/Pur-Sukoon artwork); filledAccent under the white
+  // Share label, locally deepened when no theme was passed.
+  final Color sheetFill = theme?.sheetFill ?? const Color(0xF5FFFFFF);
+  final Color filledAccent =
+      theme?.filledAccent ?? Color.lerp(accent, Colors.black, 0.45)!;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -59,9 +57,7 @@ Future<void> showShareCardPreview({
             maxHeight: MediaQuery.of(sheetContext).size.height * 0.88,
           ),
           child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(28),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
               child: Container(
@@ -69,11 +65,7 @@ Future<void> showShareCardPreview({
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(28),
                   ),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: fillColors,
-                  ),
+                  color: sheetFill,
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.35),
                   ),
@@ -85,7 +77,7 @@ Future<void> showShareCardPreview({
                   fileName: fileName,
                   shareText: shareText,
                   subject: subject,
-                  accent: accent,
+                  accent: filledAccent,
                   ink: ink,
                   inkSoft: inkSoft,
                   title: title,
@@ -157,11 +149,7 @@ class _SharePreviewBodyState extends State<_SharePreviewBody> {
       final Uint8List png = await _renderCard();
       await Share.shareXFiles(
         <XFile>[
-          XFile.fromData(
-            png,
-            name: widget.fileName,
-            mimeType: 'image/png',
-          ),
+          XFile.fromData(png, name: widget.fileName, mimeType: 'image/png'),
         ],
         text: widget.shareText,
         subject: widget.subject,
@@ -186,9 +174,8 @@ class _SharePreviewBodyState extends State<_SharePreviewBody> {
         name: widget.fileName.replaceAll('.png', ''),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Saved to gallery.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Saved to gallery.')));
     } catch (e) {
       _showError('save', e);
     } finally {
@@ -208,7 +195,7 @@ class _SharePreviewBodyState extends State<_SharePreviewBody> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: widget.inkSoft.withValues(alpha: 0.35),
+              color: widget.inkSoft.withValues(alpha: 0.55),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -233,10 +220,7 @@ class _SharePreviewBodyState extends State<_SharePreviewBody> {
               tooltip: 'Close',
               iconSize: 22,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(
-                width: 40,
-                height: 40,
-              ),
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
               icon: Icon(Icons.close, color: widget.ink),
             ),
           ],
@@ -277,6 +261,8 @@ class _SharePreviewBodyState extends State<_SharePreviewBody> {
                 style: FilledButton.styleFrom(
                   backgroundColor: widget.accent,
                   foregroundColor: Colors.white,
+                  disabledBackgroundColor: const Color(0xFF3A3F5C),
+                  disabledForegroundColor: Colors.white70,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
@@ -311,9 +297,8 @@ class _SharePreviewBodyState extends State<_SharePreviewBody> {
                 ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: widget.ink,
-                  side: BorderSide(
-                    color: widget.ink.withValues(alpha: 0.35),
-                  ),
+                  disabledForegroundColor: widget.ink.withValues(alpha: 0.75),
+                  side: BorderSide(color: widget.ink.withValues(alpha: 0.55)),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),

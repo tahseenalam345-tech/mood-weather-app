@@ -73,6 +73,19 @@ class LogScreen extends StatefulWidget {
 /// from outside — the daily reminder notification tap lands
 /// straight in a new entry.
 class LogScreenState extends State<LogScreen> {
+  // v1.12.1 contrast: filled accent surfaces use the deepened
+  // filledAccent (white text ≥4.8:1); foreground accent marks on
+  // a light scene use it too, dark scenes keep the bright accent.
+  bool get _isDarkScene => widget.theme?.isDarkScene ?? false;
+  Color get _filledAccent => widget.theme?.filledAccent ?? widget.accent;
+  Color get _accentMark => _isDarkScene ? widget.accent : _filledAccent;
+  Color get _headerColor => widget.theme?.headerTextColor ?? MoodTheme.ink;
+  List<Shadow>? get _headerShadow => _isDarkScene
+      ? null
+      : <Shadow>[
+          Shadow(color: Colors.black.withValues(alpha: 0.40), blurRadius: 10),
+        ];
+
   static const List<String> _months = <String>[
     'Jan',
     'Feb',
@@ -278,6 +291,7 @@ class LogScreenState extends State<LogScreen> {
             final Color ink = widget.theme?.textPrimary ?? MoodTheme.ink;
             final Color inkSoft =
                 widget.theme?.textSecondary ?? MoodTheme.inkSoft;
+            final bool darkSheet = widget.theme?.isDarkScene == true;
             return Padding(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -388,7 +402,7 @@ class LogScreenState extends State<LogScreen> {
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: selected
-                                        ? moodTheme.orbBase
+                                        ? moodTheme.filledOrb
                                         : Colors.transparent,
                                     width: 2,
                                   ),
@@ -454,7 +468,10 @@ class LogScreenState extends State<LogScreen> {
                           min: 1,
                           max: 10,
                           divisions: 9,
-                          activeColor: MoodTheme.byMood[selectedMood]!.orbBase,
+                          activeColor:
+                              MoodTheme.byMood[selectedMood]!.filledOrb,
+                          inactiveColor: inkSoft.withValues(alpha: 0.28),
+                          thumbColor: MoodTheme.byMood[selectedMood]!.filledOrb,
                           onChanged: (v) => setSheetState(() => intensity = v),
                         ),
                         Row(
@@ -490,43 +507,29 @@ class LogScreenState extends State<LogScreen> {
                           runSpacing: 8,
                           children: [
                             for (final tag in MoodLogEntry.fixedTags)
-                              FilterChip(
-                                label: Text(tag),
+                              // v1.12.1 — custom chip, NOT FilterChip:
+                              // FilterChip's translucent background
+                              // painted over Material's light canvas
+                              // (#FEF7FF), never reaching the dark
+                              // sheet, so unselected chips were
+                              // near-white pills with white labels.
+                              // Opaque fills only: unselected sits
+                              // on the sheet colour, selected is the
+                              // deepened filledOrb + white label.
+                              _TagChip(
+                                label: tag,
                                 selected: tags.contains(tag),
-                                onSelected: (selected) => setSheetState(() {
-                                  if (selected) {
-                                    tags.add(tag);
-                                  } else {
+                                darkSheet: darkSheet,
+                                ink: ink,
+                                selectedColor:
+                                    MoodTheme.byMood[selectedMood]!.filledOrb,
+                                onTap: () => setSheetState(() {
+                                  if (tags.contains(tag)) {
                                     tags.remove(tag);
+                                  } else {
+                                    tags.add(tag);
                                   }
                                 }),
-                                // v1.2.1 — explicit chip colours: the
-                                // default FilterChip background is the
-                                // light theme surface, so on the dark
-                                // sheet unselected chips were solid
-                                // white boxes with a white label
-                                // (invisible). Unselected is now a dark
-                                // frosted glass with the sheet's ink
-                                // text; selected is a solid mood-accent
-                                // fill with white text + checkmark.
-                                backgroundColor: inkSoft.withValues(
-                                  alpha: 0.12,
-                                ),
-                                selectedColor:
-                                    MoodTheme.byMood[selectedMood]!.orbBase,
-                                checkmarkColor: Colors.white,
-                                side: BorderSide(
-                                  color: inkSoft.withValues(alpha: 0.25),
-                                ),
-                                labelStyle: AppFonts.jakarta(
-                                  color: tags.contains(tag)
-                                      ? Colors.white
-                                      : ink,
-                                  fontSize: 13,
-                                  fontWeight: tags.contains(tag)
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                ),
                               ),
                           ],
                         ),
@@ -543,6 +546,7 @@ class LogScreenState extends State<LogScreen> {
                         const SizedBox(height: 10),
                         TextField(
                           controller: noteController,
+                          cursorColor: ink,
                           maxLines: 4,
                           minLines: 3,
                           style: AppFonts.jakarta(color: ink, fontSize: 15),
@@ -576,7 +580,10 @@ class LogScreenState extends State<LogScreen> {
                           entryId: draftId,
                           initialPath: voiceNotePath,
                           initialSeconds: voiceNoteDurationSec,
-                          accent: MoodTheme.byMood[selectedMood]!.orbBase,
+                          accent: MoodTheme.byMood[selectedMood]!.filledOrb,
+                          danger:
+                              widget.theme?.dangerText ??
+                              const Color(0xFFC62828),
                           ink: ink,
                           inkSoft: inkSoft,
                           onChanged: (String? path, int seconds) {
@@ -686,7 +693,7 @@ class LogScreenState extends State<LogScreen> {
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor:
-                                  MoodTheme.byMood[selectedMood]!.orbBase,
+                                  MoodTheme.byMood[selectedMood]!.filledOrb,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 15),
                               shape: RoundedRectangleBorder(
@@ -709,14 +716,18 @@ class LogScreenState extends State<LogScreen> {
                               Navigator.of(sheetContext).pop();
                               await _deleteWithUndo(entry);
                             },
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.delete_outline,
-                              color: Colors.redAccent,
+                              color:
+                                  widget.theme?.dangerText ??
+                                  const Color(0xFFC62828),
                             ),
                             label: Text(
                               'Delete entry',
                               style: AppFonts.jakarta(
-                                color: Colors.redAccent,
+                                color:
+                                    widget.theme?.dangerText ??
+                                    const Color(0xFFC62828),
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -913,7 +924,7 @@ class LogScreenState extends State<LogScreen> {
             bottom: 24,
             child: FloatingActionButton.extended(
               onPressed: () => _openEntrySheet(),
-              backgroundColor: widget.accent,
+              backgroundColor: _filledAccent,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add),
               label: Text(
@@ -1005,13 +1016,14 @@ class LogScreenState extends State<LogScreen> {
             'Your Mood Log',
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
-              color: ink,
+              color: _headerColor,
               fontSize: 20,
               fontWeight: FontWeight.w700,
+              shadows: _headerShadow,
             ),
           ),
         ),
-        InfoButton(onPressed: _showLogInfo, ink: ink),
+        InfoButton(onPressed: _showLogInfo, ink: ink, theme: widget.theme),
       ],
     );
   }
@@ -1034,7 +1046,9 @@ class LogScreenState extends State<LogScreen> {
               Expanded(
                 child: _Stat(
                   icon: Icons.local_fire_department,
-                  iconColor: const Color(0xFFFF8A3C),
+                  iconColor: _isDarkScene
+                      ? const Color(0xFFFF8A3C)
+                      : const Color(0xFFC25E10),
                   label: 'Current Streak',
                   value: streak == 1 ? '1 Day' : '$streak Days',
                   ink: ink,
@@ -1044,7 +1058,7 @@ class LogScreenState extends State<LogScreen> {
               Expanded(
                 child: _Stat(
                   icon: Icons.history_outlined,
-                  iconColor: widget.accent,
+                  iconColor: _accentMark,
                   label: 'Total Entries',
                   value: '$total',
                   ink: ink,
@@ -1062,6 +1076,7 @@ class LogScreenState extends State<LogScreen> {
             ),
             child: TextField(
               controller: _searchController,
+              cursorColor: ink,
               onChanged: (v) => setState(() => _searchQuery = v),
               style: AppFonts.jakarta(color: ink, fontSize: 15),
               decoration: InputDecoration(
@@ -1163,16 +1178,17 @@ class LogScreenState extends State<LogScreen> {
               _displayMonth.month - 1,
             );
           }),
-          icon: Icon(Icons.chevron_left, color: ink),
+          icon: Icon(Icons.chevron_left, color: _headerColor),
         ),
         Expanded(
           child: Text(
             label,
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
-              color: ink,
+              color: _headerColor,
               fontSize: 17,
               fontWeight: FontWeight.w700,
+              shadows: _headerShadow,
             ),
           ),
         ),
@@ -1183,7 +1199,7 @@ class LogScreenState extends State<LogScreen> {
               _displayMonth.month + 1,
             );
           }),
-          icon: Icon(Icons.chevron_right, color: ink),
+          icon: Icon(Icons.chevron_right, color: _headerColor),
         ),
         if (_selectedDay != null)
           TextButton(
@@ -1191,7 +1207,8 @@ class LogScreenState extends State<LogScreen> {
             child: Text(
               'All dates',
               style: AppFonts.jakarta(
-                color: widget.accent,
+                color: _headerColor,
+                shadows: _headerShadow,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
@@ -1208,7 +1225,8 @@ class LogScreenState extends State<LogScreen> {
             child: Text(
               'Today',
               style: AppFonts.jakarta(
-                color: widget.accent,
+                color: _headerColor,
+                shadows: _headerShadow,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
@@ -1265,12 +1283,12 @@ class LogScreenState extends State<LogScreen> {
               padding: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? widget.accent
-                    : inkSoft.withValues(alpha: 0.08),
+                    ? _filledAccent
+                    : inkSoft.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: isToday && !isSelected
-                      ? widget.accent
+                      ? _accentMark
                       : Colors.transparent,
                   width: 1.5,
                 ),
@@ -1308,7 +1326,7 @@ class LogScreenState extends State<LogScreen> {
                             shape: BoxShape.circle,
                             color: isSelected
                                 ? Colors.white
-                                : MoodTheme.byMood[m]!.orbBase,
+                                : MoodTheme.byMood[m]!.filledOrb,
                           ),
                         ),
                       if (moods.isEmpty) const SizedBox(width: 6, height: 6),
@@ -1346,9 +1364,10 @@ class LogScreenState extends State<LogScreen> {
                           ? _moodFilter == null && !_notesOnly
                           : _moodFilter == chip.mood),
                 color: chip.mood == null
-                    ? widget.accent
-                    : MoodTheme.byMood[chip.mood]!.orbBase,
+                    ? _filledAccent
+                    : MoodTheme.byMood[chip.mood]!.filledOrb,
                 ink: ink,
+                theme: widget.theme,
                 onTap: () => setState(() {
                   if (chip.notesOnly) {
                     _notesOnly = !_notesOnly;
@@ -1360,6 +1379,80 @@ class LogScreenState extends State<LogScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Entry-sheet context tag chip (v1.12.1) — custom opaque chip
+/// replacing FilterChip, whose translucent background painted
+/// over Material's light canvas instead of the sheet (near-white
+/// pill + white label on the dark sheet). Same pill shape/size.
+class _TagChip extends StatelessWidget {
+  const _TagChip({
+    required this.label,
+    required this.selected,
+    required this.darkSheet,
+    required this.ink,
+    required this.selectedColor,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool darkSheet;
+  final Color ink;
+
+  /// Selected mood's filledOrb (white label ≥4.8:1).
+  final Color selectedColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color fill = selected
+        ? selectedColor
+        : darkSheet
+        ? const Color(0xFF323546)
+        : const Color(0xFFF0F0F1);
+    final Color labelColor = selected
+        ? Colors.white
+        : (darkSheet ? Colors.white : ink);
+    final Color border = selected
+        ? Colors.transparent
+        : darkSheet
+        ? Colors.white.withValues(alpha: 0.28)
+        : ink.withValues(alpha: 0.25);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: fill,
+        shape: StadiumBorder(side: BorderSide(color: border)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (selected) ...[
+                  const Icon(Icons.check, color: Colors.white, size: 16),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  label,
+                  style: AppFonts.jakarta(
+                    color: labelColor,
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1409,30 +1502,41 @@ class _FilterChip extends StatelessWidget {
     required this.selected,
     required this.color,
     required this.ink,
+    required this.theme,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+
+  /// Opaque deepened fill for the selected state (filledAccent /
+  /// filledOrb — white label ≥4.8:1, v1.12.1).
   final Color color;
   final Color ink;
+  final MoodTheme? theme;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    // Unselected: theme chip glass with alpha boosted +0.30 (the
+    // old hardcoded white 0.35 washed out on dark scenes and the
+    // ink label vanished on bright artwork).
+    final Color chipBase =
+        theme?.chipFill ?? Colors.white.withValues(alpha: 0.35);
+    final double boosted = chipBase.a + 0.30;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
           color: selected
-              ? color.withValues(alpha: 0.85)
-              : Colors.white.withValues(alpha: 0.35),
+              ? color
+              : chipBase.withValues(alpha: boosted > 0.92 ? 0.92 : boosted),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: selected
                 ? Colors.transparent
-                : Colors.white.withValues(alpha: 0.6),
+                : theme?.chipBorder ?? Colors.white.withValues(alpha: 0.6),
           ),
         ),
         child: Text(
@@ -1492,7 +1596,7 @@ class _MiniOrb extends StatelessWidget {
               width: 1.5,
             ),
           ),
-          child: Icon(mood.icon, color: Colors.white, size: size * 0.4),
+          child: Icon(mood.icon, color: orbTheme.filledOrb, size: size * 0.4),
         ),
       ),
     );
@@ -1574,7 +1678,7 @@ class _EntryCard extends StatelessWidget {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
         decoration: BoxDecoration(
-          color: Colors.redAccent.withValues(alpha: 0.85),
+          color: const Color(0xFFC62828),
           borderRadius: BorderRadius.circular(24),
         ),
         child: const Icon(Icons.delete_outline, color: Colors.white, size: 28),
@@ -1623,7 +1727,7 @@ class _EntryCard extends StatelessWidget {
                                 child: Text(
                                   'Sample',
                                   style: AppFonts.jakarta(
-                                    color: inkSoft,
+                                    color: ink,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -1745,7 +1849,7 @@ class _EntryCard extends StatelessWidget {
                   player: voicePlayer,
                   path: entry.voiceNotePath!,
                   seconds: entry.voiceNoteDurationSec ?? 0,
-                  accent: moodTheme.orbBase,
+                  accent: moodTheme.filledOrb,
                   ink: ink,
                   inkSoft: inkSoft,
                 ),
@@ -1788,6 +1892,7 @@ class _VoiceNoteRecorderRow extends StatefulWidget {
     required this.initialPath,
     required this.initialSeconds,
     required this.accent,
+    required this.danger,
     required this.ink,
     required this.inkSoft,
     required this.onChanged,
@@ -1797,7 +1902,14 @@ class _VoiceNoteRecorderRow extends StatefulWidget {
   final String entryId;
   final String? initialPath;
   final int initialSeconds;
+
+  /// Selected mood's filledOrb (v1.12.1) — mic circle fill,
+  /// soundwave bars, recorded-state icon.
   final Color accent;
+
+  /// Scene-aware danger colour (theme.dangerText) — recording
+  /// dot/stop + delete icon.
+  final Color danger;
   final Color ink;
   final Color inkSoft;
 
@@ -2030,9 +2142,9 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
         Container(
           width: 12,
           height: 12,
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.redAccent,
+            color: widget.danger,
           ),
         ),
         const SizedBox(width: 10),
@@ -2061,7 +2173,7 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
             height: 44,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.redAccent.withValues(alpha: 0.15),
+              color: widget.danger.withValues(alpha: 0.15),
             ),
             alignment: Alignment.center,
             child: Container(
@@ -2069,7 +2181,7 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
               height: 16,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(4),
-                color: Colors.redAccent,
+                color: widget.danger,
               ),
             ),
           ),
@@ -2121,7 +2233,7 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
         IconButton(
           onPressed: _clear,
           tooltip: 'Delete voice note',
-          icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+          icon: Icon(Icons.delete_outline, color: widget.danger),
         ),
       ],
     );

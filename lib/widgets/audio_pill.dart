@@ -97,131 +97,136 @@ class _AudioPillState extends State<AudioPill>
 
   @override
   Widget build(BuildContext context) {
-    final Color textColor = widget.theme.headerTextColor;
+    // v1.12.1 — textPrimary, not headerTextColor: the Khush
+    // header colour is ivory, invisible on this light glass pill.
+    final Color textColor = widget.theme.textPrimary;
     // v1.9.1 perf: flat translucent pill (no BackdropFilter on
     // this small always-visible bar); fill alpha boosted so it
     // reads exactly as frosted over the live scene.
     final Color pillFill = widget.theme.cardFill.withValues(
-        alpha: (widget.theme.cardFill.a + 0.16).clamp(0.0, 0.88));
+      alpha: (widget.theme.cardFill.a + 0.16).clamp(0.0, 0.88),
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(21),
       child: Container(
-          height: 42,
-          padding: const EdgeInsets.only(left: 12, right: 6),
-          decoration: BoxDecoration(
-            color: pillFill,
-            borderRadius: BorderRadius.circular(21),
-            border: Border.all(color: widget.theme.cardBorder, width: 1),
-          ),
-          child: ValueListenableBuilder<AudioPlaybackState>(
-            valueListenable: widget.coordinator.state,
-            builder: (context, audioState, _) {
-              return Row(
-                children: [
-                  _Equalizer(
-                    controller: _eqController,
-                    playing: audioState.playing,
-                    color: textColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: widget.onOpenStudio,
-                      behavior: HitTestBehavior.opaque,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            audioState.trackName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: textColor,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            _subtitle(audioState),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: textColor.withValues(alpha: 0.65),
-                              fontSize: 10.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => widget.coordinator.togglePill(),
-                    customBorder: const CircleBorder(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      // v1.3.1 — while a track is buffering and
-                      // nothing is audible yet, show a spinner
-                      // instead of a stale Play/Pause icon. When
-                      // the bed is already audible, the pause icon
-                      // stays (the music load shows as a spinner
-                      // on its sheet row instead).
-                      child: audioState.loading && !audioState.playing
-                          ? SizedBox(
-                              width: 26,
-                              height: 26,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: textColor,
-                              ),
-                            )
-                          : Icon(
-                              audioState.playing
-                                  ? Icons.pause_circle_filled
-                                  : Icons.play_circle_filled,
-                              color: textColor,
-                              size: 26,
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  InkWell(
+        height: 42,
+        padding: const EdgeInsets.only(left: 12, right: 6),
+        decoration: BoxDecoration(
+          color: pillFill,
+          borderRadius: BorderRadius.circular(21),
+          border: Border.all(color: widget.theme.cardBorder, width: 1),
+        ),
+        child: ValueListenableBuilder<AudioPlaybackState>(
+          valueListenable: widget.coordinator.state,
+          builder: (context, audioState, _) {
+            return Row(
+              children: [
+                _Equalizer(
+                  controller: _eqController,
+                  playing: audioState.playing,
+                  color: textColor,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: GestureDetector(
                     onTap: widget.onOpenStudio,
-                    borderRadius: BorderRadius.circular(14),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 6),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.library_music_outlined,
+                    behavior: HitTestBehavior.opaque,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          audioState.trackName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
                             color: textColor,
-                            size: 17,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            // v1.2.1 — short label: the full
-                            // 'Sounds & Tilawat' overflowed the pill
-                            // on narrow phones.
-                            'Sounds',
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: textColor,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        ),
+                        Text(
+                          _subtitle(audioState),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: textColor.withValues(alpha: 0.82),
+                            fontSize: 10.5,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              );
-            },
-          ),
+                ),
+                InkWell(
+                  onTap: () => widget.coordinator.togglePill(),
+                  customBorder: const CircleBorder(),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    // v1.3.1 — while a track is buffering and
+                    // nothing is audible yet, show a spinner
+                    // instead of a stale Play/Pause icon. When
+                    // the bed is already audible, the pause icon
+                    // stays (the music load shows as a spinner
+                    // on its sheet row instead).
+                    child: audioState.loading && !audioState.playing
+                        ? SizedBox(
+                            width: 26,
+                            height: 26,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: textColor,
+                            ),
+                          )
+                        : Icon(
+                            audioState.playing
+                                ? Icons.pause_circle_filled
+                                : Icons.play_circle_filled,
+                            color: textColor,
+                            size: 26,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                InkWell(
+                  onTap: widget.onOpenStudio,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.library_music_outlined,
+                          color: textColor,
+                          size: 17,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          // v1.2.1 — short label: the full
+                          // 'Sounds & Tilawat' overflowed the pill
+                          // on narrow phones.
+                          'Sounds',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: textColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -251,27 +256,27 @@ class _Equalizer extends StatelessWidget {
       // v1.8.0 perf: eq repaint isolated in its own layer.
       child: RepaintBoundary(
         child: AnimatedBuilder(
-        animation: controller,
-        builder: (context, _) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: List<Widget>.generate(4, (int i) {
-              final double phase = (controller.value + i * 0.22) % 1.0;
-              final double height = playing
-                  ? 4 + 12 * (0.5 + 0.5 * math.sin(phase * 2 * math.pi))
-                  : 4;
-              return Container(
-                width: 3,
-                height: height,
-                margin: EdgeInsets.only(right: i == 3 ? 0 : 2.5),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: playing ? 1.0 : 0.5),
-                  borderRadius: BorderRadius.circular(1.5),
-                ),
-              );
-            }),
-          );
-        },
+          animation: controller,
+          builder: (context, _) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List<Widget>.generate(4, (int i) {
+                final double phase = (controller.value + i * 0.22) % 1.0;
+                final double height = playing
+                    ? 4 + 12 * (0.5 + 0.5 * math.sin(phase * 2 * math.pi))
+                    : 4;
+                return Container(
+                  width: 3,
+                  height: height,
+                  margin: EdgeInsets.only(right: i == 3 ? 0 : 2.5),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: playing ? 1.0 : 0.7),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                );
+              }),
+            );
+          },
         ),
       ),
     );

@@ -195,13 +195,25 @@ class HomeScreen extends StatelessWidget {
                     color: theme.headerTextColor.withValues(alpha: 0.92),
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    shadows: const <Shadow>[
-                      Shadow(
-                        color: Color(0x40000000),
-                        blurRadius: 6,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
+                    // v1.12.1 — the Khush/Pur-Sukoon header colour
+                    // is ivory over a bright sky, so light scenes
+                    // get a strong shadow (black 0.45, blur 12);
+                    // dark scenes keep the subtle one.
+                    shadows: theme.isDarkScene
+                        ? const <Shadow>[
+                            Shadow(
+                              color: Color(0x40000000),
+                              blurRadius: 6,
+                              offset: Offset(0, 1),
+                            ),
+                          ]
+                        : const <Shadow>[
+                            Shadow(
+                              color: Color(0x73000000),
+                              blurRadius: 12,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
                   ),
                 ).animate().fadeIn(duration: 500.ms),
               ),
@@ -255,7 +267,9 @@ class HomeScreen extends StatelessWidget {
                             snapshot!.details,
                             textAlign: TextAlign.center,
                             style: AppFonts.jakarta(
-                              color: theme.textFaint,
+                              // v1.12.1 — direct on artwork: secondary,
+                              // not faint.
+                              color: theme.textSecondary,
                               fontSize: 12,
                               shadows: _textShadow,
                             ),
@@ -304,7 +318,8 @@ class HomeScreen extends StatelessWidget {
                   'Tap the quote for another one',
                   textAlign: TextAlign.center,
                   style: AppFonts.jakarta(
-                    color: theme.textFaint,
+                    // v1.12.1 — direct on artwork: secondary.
+                    color: theme.textSecondary,
                     fontSize: 12,
                     shadows: _textShadow,
                   ),
@@ -336,39 +351,42 @@ class HomeScreen extends StatelessWidget {
                 // the foreground; each orb already has its own
                 // boundary inside MoodOrb.
                 RepaintBoundary(
-                  child: GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            mainAxisSpacing: 10,
-                            crossAxisSpacing: 8,
-                            childAspectRatio: 0.92,
-                          ),
-                      itemCount: Mood.values.length,
-                      itemBuilder: (context, index) {
-                        final mood = Mood.values[index];
-                        // v1.9.0 — each orb cell absorbs its own
-                        // long-press, so holding an orb never triggers
-                        // admire mode; only empty space does. Taps are
-                        // untouched.
-                        return GestureDetector(
-                          behavior: HitTestBehavior.translucent,
-                          onLongPress: () {},
-                          child: MoodOrb(
-                            mood: mood,
-                            screenTheme: theme,
-                            selected: mood == selected,
-                            onTap: () => onSelectMood(mood),
-                            floatDelay: Duration(milliseconds: index * 200),
-                          ),
-                        );
-                      },
-                    )
-                    .animate()
-                    .fadeIn(delay: 200.ms)
-                    .slideY(begin: 0.05, end: 0, duration: 500.ms),
+                  child:
+                      GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 3,
+                                  mainAxisSpacing: 10,
+                                  crossAxisSpacing: 8,
+                                  childAspectRatio: 0.92,
+                                ),
+                            itemCount: Mood.values.length,
+                            itemBuilder: (context, index) {
+                              final mood = Mood.values[index];
+                              // v1.9.0 — each orb cell absorbs its own
+                              // long-press, so holding an orb never triggers
+                              // admire mode; only empty space does. Taps are
+                              // untouched.
+                              return GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onLongPress: () {},
+                                child: MoodOrb(
+                                  mood: mood,
+                                  screenTheme: theme,
+                                  selected: mood == selected,
+                                  onTap: () => onSelectMood(mood),
+                                  floatDelay: Duration(
+                                    milliseconds: index * 200,
+                                  ),
+                                ),
+                              );
+                            },
+                          )
+                          .animate()
+                          .fadeIn(delay: 200.ms)
+                          .slideY(begin: 0.05, end: 0, duration: 500.ms),
                 ),
               ),
               const SizedBox(height: 20),
@@ -433,7 +451,7 @@ class HomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           if (forecast != null && forecast!.isNotEmpty)
-            ForecastStrip(days: forecast!, accent: theme.accent)
+            ForecastStrip(days: forecast!, accent: theme.accent, theme: theme)
           else
             Text(
               'The 7-day forecast could not be loaded.',
@@ -540,12 +558,18 @@ class _BreathePill extends StatelessWidget {
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
+          // v1.12.1 — idle pill is theme glass (the old white
+          // 0.14 fill + white text was invisible on the light
+          // Khush/Pur-Sukoon scenes); breathing fills with the
+          // deepened accent so the white label stays readable.
           color: breathing
-              ? theme.accent.withValues(alpha: 0.85)
-              : Colors.white.withValues(alpha: 0.14),
+              ? theme.filledAccent
+              : theme.chipFill.withValues(
+                  alpha: (theme.chipFill.a + 0.25).clamp(0.0, 0.88),
+                ),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.35),
+            color: breathing ? theme.filledAccent : theme.chipBorder,
             width: 1,
           ),
         ),
@@ -554,14 +578,14 @@ class _BreathePill extends StatelessWidget {
           children: [
             Icon(
               breathing ? Icons.close : Icons.self_improvement_outlined,
-              color: Colors.white,
+              color: breathing ? Colors.white : theme.textPrimary,
               size: 15,
             ),
             const SizedBox(width: 6),
             Text(
               breathing ? 'Exit breathing' : 'Breathe · 4-7-8',
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: breathing ? Colors.white : theme.textPrimary,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
               ),
@@ -683,7 +707,9 @@ class _MoodRescueCard extends StatelessWidget {
                     label: '1-Min Breathing',
                     icon: Icons.self_improvement_outlined,
                     filled: true,
-                    accent: theme.accent,
+                    // v1.12.1 — deepened accent: white label on the
+                    // pale raw accent failed contrast.
+                    accent: theme.filledAccent,
                     onTap: onBreathe,
                   ),
                 ),
@@ -848,7 +874,7 @@ class _ShareButton extends StatelessWidget {
 /// Bright scenes (Khush, Pur-Sukoon) get warm white glass
 /// (white 0.45) with dark charcoal text (#1E1926); dark scenes
 /// (Udaas, Ghussa, Thaka Hua, Pareshan) get dark glass
-/// (black 0.38) with off-white text (#F8F6FC) — every word and
+/// (black 0.48) with off-white text (#F8F6FC) — every word and
 /// the author name stay 100% readable on every mood.
 ///
 /// ONE language only (v1.8.0): an Urdu couplet shows ONLY the
@@ -889,7 +915,7 @@ class _QuoteCard extends StatelessWidget {
         : const Color(0xFFF8F6FC);
     final Color fill = bright
         ? Colors.white.withValues(alpha: 0.45)
-        : Colors.black.withValues(alpha: 0.38);
+        : Colors.black.withValues(alpha: 0.48); // v1.12.1: was 0.38
     final Color border = bright
         ? Colors.white.withValues(alpha: 0.55)
         : Colors.white.withValues(alpha: 0.25);

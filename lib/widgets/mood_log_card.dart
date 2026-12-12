@@ -70,10 +70,7 @@ class MoodLogCard extends StatelessWidget {
           Text(
             '$loggedDays/${days.length} days logged',
             textAlign: TextAlign.center,
-            style: AppFonts.jakarta(
-              color: inkFaint,
-              fontSize: 12,
-            ),
+            style: AppFonts.jakarta(color: inkFaint, fontSize: 12),
           ),
           const SizedBox(height: 14),
           Row(
@@ -87,6 +84,7 @@ class MoodLogCard extends StatelessWidget {
                       day: day,
                       isToday: MoodLogService.dayOf(day.date) == today,
                       accent: accent,
+                      theme: theme,
                     ),
                   ),
                 ),
@@ -113,7 +111,12 @@ class MoodLogCard extends StatelessWidget {
 
 /// One white pill mini-card: coloured weather icon, weekday, date.
 class _DayPill extends StatelessWidget {
-  const _DayPill({required this.day, required this.isToday, required this.accent});
+  const _DayPill({
+    required this.day,
+    required this.isToday,
+    required this.accent,
+    required this.theme,
+  });
 
   final MoodLogDay day;
   final bool isToday;
@@ -121,21 +124,34 @@ class _DayPill extends StatelessWidget {
   /// Active mood's accent colour (v3.1) — today ring.
   final Color accent;
 
+  /// Active mood's theme (v1.12.1) — pill glass + ink colours.
+  final MoodTheme? theme;
+
   @override
   Widget build(BuildContext context) {
     final mood = day.mood;
-    final theme = mood != null ? MoodTheme.byMood[mood]! : null;
+    final MoodTheme? moodTheme = mood != null ? MoodTheme.byMood[mood]! : null;
     final weekday = MoodLogCard._weekdayLabels[day.date.weekday - 1];
+    final bool lightScene = !(theme?.isDarkScene ?? false);
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final Color inkSoft = theme?.textSecondary ?? MoodTheme.inkSoft;
+    final Color inkFaint = theme?.textFaint ?? MoodTheme.inkFaint;
+    // v1.12.1 — theme chip glass boosted +0.30 instead of the
+    // hardcoded white 0.55 (dark text on a white pill clashed
+    // with dark scenes; boosted glass matches the scene).
+    final Color chipBase =
+        theme?.chipFill ?? Colors.white.withValues(alpha: 0.55);
+    final double boosted = chipBase.a + 0.30;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.55),
+        color: chipBase.withValues(alpha: boosted > 0.92 ? 0.92 : boosted),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isToday
-              ? accent
-              : Colors.white.withValues(alpha: 0.6),
+              ? (lightScene ? (theme?.filledAccent ?? accent) : accent)
+              : theme?.chipBorder ?? Colors.white.withValues(alpha: 0.6),
           width: isToday ? 1.5 : 1,
         ),
         boxShadow: [
@@ -150,24 +166,25 @@ class _DayPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (mood != null)
-            Icon(mood.icon, color: theme!.orbBase, size: 20)
+            Icon(
+              mood.icon,
+              color: lightScene ? moodTheme!.filledOrb : moodTheme!.orbBase,
+              size: 20,
+            )
           else
             Container(
               width: 20,
               height: 20,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: MoodTheme.inkFaint,
-                  width: 1.5,
-                ),
+                border: Border.all(color: inkFaint, width: 1.5),
               ),
             ),
           const SizedBox(height: 5),
           Text(
             weekday,
             style: AppFonts.jakarta(
-              color: isToday ? MoodTheme.ink : MoodTheme.inkSoft,
+              color: isToday ? ink : inkSoft,
               fontSize: 11,
               fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
             ),
@@ -176,7 +193,7 @@ class _DayPill extends StatelessWidget {
           Text(
             '${day.date.day}',
             style: AppFonts.jakarta(
-              color: MoodTheme.ink,
+              color: ink,
               fontSize: 12,
               fontWeight: FontWeight.w800,
             ),

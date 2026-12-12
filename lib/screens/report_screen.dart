@@ -167,17 +167,17 @@ extension _WeatherBucketLabel on _WeatherBucket {
   }
 
   /// Bar colour: the mood accent that best matches the bucket.
-  Color get color {
-    switch (this) {
-      case _WeatherBucket.sunny:
-        return MoodTheme.byMood[Mood.khush]!.accent;
-      case _WeatherBucket.rainy:
-        return MoodTheme.byMood[Mood.udaas]!.accent;
-      case _WeatherBucket.cloudyFoggy:
-        return MoodTheme.byMood[Mood.pareshan]!.accent;
-      case _WeatherBucket.night:
-        return MoodTheme.byMood[Mood.thakaHua]!.accent;
-    }
+  /// v1.12.1 — on a LIGHT scene the deepened filledAccent cut is
+  /// used (raw pale accents washed out on light glass); dark
+  /// scenes keep the bright accent.
+  Color colorOn({required bool lightScene}) {
+    final MoodTheme theme = switch (this) {
+      _WeatherBucket.sunny => MoodTheme.byMood[Mood.khush]!,
+      _WeatherBucket.rainy => MoodTheme.byMood[Mood.udaas]!,
+      _WeatherBucket.cloudyFoggy => MoodTheme.byMood[Mood.pareshan]!,
+      _WeatherBucket.night => MoodTheme.byMood[Mood.thakaHua]!,
+    };
+    return lightScene ? theme.filledAccent : theme.accent;
   }
 }
 
@@ -241,13 +241,10 @@ _TimeSlot _slotFor(DateTime timestamp) {
   return _TimeSlot.night;
 }
 
-bool _isPositive(Mood mood) =>
-    mood == Mood.khush || mood == Mood.purSukoon;
+bool _isPositive(Mood mood) => mood == Mood.khush || mood == Mood.purSukoon;
 
 bool _isStressful(Mood mood) =>
-    mood == Mood.ghussa ||
-    mood == Mood.pareshan ||
-    mood == Mood.udaas;
+    mood == Mood.ghussa || mood == Mood.pareshan || mood == Mood.udaas;
 
 /// One day's average intensity, for the trend line.
 class _DayPoint {
@@ -327,9 +324,7 @@ class _ReportData {
 
 String _pct(double share) {
   final double value = share * 100;
-  return value % 1 == 0
-      ? value.toStringAsFixed(0)
-      : value.toStringAsFixed(1);
+  return value % 1 == 0 ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
 }
 
 double _mean(List<double> values) =>
@@ -388,31 +383,36 @@ _ReportData _compute(List<MoodLogEntry> entries) {
     byDay.putIfAbsent(key, () => <double>[]).add(e.intensity!.toDouble());
     dayOf[key] = MoodLogService.dayOf(e.timestamp);
   }
-  final List<_DayPoint> points = byDay.keys
-      .map((key) => _DayPoint(day: dayOf[key]!, average: _mean(byDay[key]!)))
-      .toList()
-    ..sort((a, b) => a.day.compareTo(b.day));
+  final List<_DayPoint> points =
+      byDay.keys
+          .map(
+            (key) => _DayPoint(day: dayOf[key]!, average: _mean(byDay[key]!)),
+          )
+          .toList()
+        ..sort((a, b) => a.day.compareTo(b.day));
   String? trend;
   if (points.length >= 4) {
     final int half = points.length ~/ 2;
     final double first = _mean(
-        points.sublist(0, half).map((p) => p.average).toList());
+      points.sublist(0, half).map((p) => p.average).toList(),
+    );
     final double second = _mean(
-        points.sublist(half).map((p) => p.average).toList());
+      points.sublist(half).map((p) => p.average).toList(),
+    );
     final double diff = second - first;
     trend = diff >= 0.5
         ? 'Rising'
         : diff <= -0.5
-            ? 'Falling'
-            : 'Stable';
+        ? 'Falling'
+        : 'Stable';
   }
 
   // --- Weather buckets. ---
   final Map<_WeatherBucket, List<MoodLogEntry>> buckets =
       <_WeatherBucket, List<MoodLogEntry>>{
-    for (final _WeatherBucket b in _WeatherBucket.values)
-      b: <MoodLogEntry>[],
-  };
+        for (final _WeatherBucket b in _WeatherBucket.values)
+          b: <MoodLogEntry>[],
+      };
   int noWeatherCount = 0;
   for (final MoodLogEntry e in entries) {
     final _WeatherBucket? bucket = _bucketFor(e);
@@ -432,11 +432,10 @@ _ReportData _compute(List<MoodLogEntry> entries) {
     final int hour = e.timestamp.hour;
     return temp >= 15 && temp <= 22 && hour >= 17 && hour < 21;
   }).toList();
-  final double overallCalmShare =
-      total > 0 ? counts[Mood.purSukoon]! / total : 0;
-  if (pleasantEvenings.length >= 5 &&
-      total >= 10 &&
-      overallCalmShare > 0) {
+  final double overallCalmShare = total > 0
+      ? counts[Mood.purSukoon]! / total
+      : 0;
+  if (pleasantEvenings.length >= 5 && total >= 10 && overallCalmShare > 0) {
     final int calmHere = pleasantEvenings
         .where((e) => e.mood == Mood.purSukoon)
         .length;
@@ -459,8 +458,7 @@ _ReportData _compute(List<MoodLogEntry> entries) {
   if (rainy.length >= 5) {
     final Mood? rainyDominant = _dominantOf(rainy);
     if (rainyDominant != null) {
-      final int n =
-          rainy.where((e) => e.mood == rainyDominant).length;
+      final int n = rainy.where((e) => e.mood == rainyDominant).length;
       final double share = n / rainy.length;
       if (share >= 0.4) {
         insights.add(
@@ -474,8 +472,7 @@ _ReportData _compute(List<MoodLogEntry> entries) {
   // 3. Sunny days: positive-mood share.
   final List<MoodLogEntry> sunny = buckets[_WeatherBucket.sunny]!;
   if (sunny.length >= 5) {
-    final int positive =
-        sunny.where((e) => _isPositive(e.mood)).length;
+    final int positive = sunny.where((e) => _isPositive(e.mood)).length;
     final double share = positive / sunny.length;
     if (share >= 0.6) {
       insights.add(
@@ -488,8 +485,8 @@ _ReportData _compute(List<MoodLogEntry> entries) {
   // 4. Brightest time slot (from the time-of-day breakdown).
   final Map<_TimeSlot, List<MoodLogEntry>> slots =
       <_TimeSlot, List<MoodLogEntry>>{
-    for (final _TimeSlot s in _TimeSlot.values) s: <MoodLogEntry>[],
-  };
+        for (final _TimeSlot s in _TimeSlot.values) s: <MoodLogEntry>[],
+      };
   for (final MoodLogEntry e in entries) {
     slots[_slotFor(e.timestamp)]!.add(e);
   }
@@ -549,8 +546,7 @@ _ReportData _compute(List<MoodLogEntry> entries) {
     final double stressShare =
         slot.where((e) => _isStressful(e.mood)).length / slot.length;
     final double avg = _avgIntensityOf(slot) ?? 0;
-    if (posShare > bestShare ||
-        (posShare == bestShare && avg > bestAvg)) {
+    if (posShare > bestShare || (posShare == bestShare && avg > bestAvg)) {
       bestShare = posShare;
       bestAvg = avg;
       best = s;
@@ -567,7 +563,8 @@ _ReportData _compute(List<MoodLogEntry> entries) {
         'You feel best in the ${best.label.toLowerCase()} — '
         '${_pct(bestShare)}% positive moods.';
     if (toughest != best && toughestShare > 0) {
-      bestSlotLine = '$bestPart Your ${toughest.label.toLowerCase()} '
+      bestSlotLine =
+          '$bestPart Your ${toughest.label.toLowerCase()} '
           'is the toughest slot — ${_pct(toughestShare)}% stressful moods.';
     } else {
       bestSlotLine = bestPart;
@@ -580,11 +577,13 @@ _ReportData _compute(List<MoodLogEntry> entries) {
   final List<ReportTopMood> topMoods = ranked
       .where((m) => counts[m]! > 0)
       .take(3)
-      .map((m) => ReportTopMood(
-            mood: m,
-            count: counts[m]!,
-            share: total > 0 ? counts[m]! / total : 0,
-          ))
+      .map(
+        (m) => ReportTopMood(
+          mood: m,
+          count: counts[m]!,
+          share: total > 0 ? counts[m]! / total : 0,
+        ),
+      )
       .toList();
 
   return _ReportData(
@@ -622,6 +621,25 @@ class _DonutArc {
 
 class _ReportScreenState extends State<ReportScreen>
     with SingleTickerProviderStateMixin {
+  // v1.12.1 contrast helpers: filled surfaces use filledAccent
+  // (white label ≥4.8:1); chart marks on a light scene use each
+  // mood's filledAccent, dark scenes keep the bright accent.
+  bool get _isDarkScene => widget.theme?.isDarkScene ?? false;
+  bool get _lightScene => !_isDarkScene;
+  Color get _filledAccent => widget.theme?.filledAccent ?? widget.accent;
+  Color get _accentMark => _isDarkScene ? widget.accent : _filledAccent;
+  Color _moodMark(Mood mood) {
+    final MoodTheme t = MoodTheme.byMood[mood]!;
+    return _lightScene ? t.filledAccent : t.accent;
+  }
+
+  Color get _headerColor => widget.theme?.headerTextColor ?? MoodTheme.ink;
+  List<Shadow>? get _headerShadow => _isDarkScene
+      ? null
+      : <Shadow>[
+          Shadow(color: Colors.black.withValues(alpha: 0.40), blurRadius: 10),
+        ];
+
   _ReportRange _range = _ReportRange.seven;
   Mood? _selectedMood;
   late final AnimationController _anim;
@@ -661,16 +679,13 @@ class _ReportScreenState extends State<ReportScreen>
     if (days == null) return all;
     final DateTime start = MoodLogService.dayOf(DateTime.now())
         .subtract(Duration(days: days - 1));
-    return all
-        .where((e) => !e.timestamp.isBefore(start))
-        .toList();
+    return all.where((e) => !e.timestamp.isBefore(start)).toList();
   }
 
   @override
   Widget build(BuildContext context) {
     final Color ink = widget.theme?.textPrimary ?? MoodTheme.ink;
-    final Color inkSoft =
-        widget.theme?.textSecondary ?? MoodTheme.inkSoft;
+    final Color inkSoft = widget.theme?.textSecondary ?? MoodTheme.inkSoft;
     final Color inkFaint = widget.theme?.textFaint ?? MoodTheme.inkFaint;
 
     if (widget.logService == null) {
@@ -688,7 +703,7 @@ class _ReportScreenState extends State<ReportScreen>
                 title: 'MOOD REPORT',
                 message: widget.logUnavailable
                     ? 'The report needs the mood log, which could not be '
-                        'opened on this device.'
+                          'opened on this device.'
                     : 'Opening your mood log…',
                 theme: widget.theme,
               ),
@@ -759,7 +774,8 @@ class _ReportScreenState extends State<ReportScreen>
         InfoSheetSection(
           icon: Icons.pie_chart_outline,
           heading: 'Ranges & the donut',
-          body: '7 Days, 30 Days and All Time recompute every chart '
+          body:
+              '7 Days, 30 Days and All Time recompute every chart '
               'below. The donut shows each mood’s share of the '
               'entries in range — tap a slice or a legend row to '
               'spotlight one mood. The dominant mood is the '
@@ -770,7 +786,8 @@ class _ReportScreenState extends State<ReportScreen>
         InfoSheetSection(
           icon: Icons.show_chart,
           heading: 'Intensity trend',
-          body: 'One point per day is that day’s average intensity '
+          body:
+              'One point per day is that day’s average intensity '
               '(1–10). Days without an intensity are skipped, never '
               'counted as 0. A trend needs at least 4 days with '
               'data: the second half of the range is compared with '
@@ -780,7 +797,8 @@ class _ReportScreenState extends State<ReportScreen>
         InfoSheetSection(
           icon: Icons.cloud_outlined,
           heading: 'Weather & mood',
-          body: 'Entries are grouped by the weather when they were '
+          body:
+              'Entries are grouped by the weather when they were '
               'logged: Sunny is clear or partly cloudy by day, '
               'Rainy is drizzle, rain, heavy rain or a storm, '
               'Cloudy–Foggy is cloudy, overcast, fog or snow, and '
@@ -791,7 +809,8 @@ class _ReportScreenState extends State<ReportScreen>
         InfoSheetSection(
           icon: Icons.auto_awesome,
           heading: 'When insights appear',
-          body: 'Insights only fire when the numbers support them '
+          body:
+              'Insights only fire when the numbers support them '
               '(at most 3). Pleasant evenings need at least 5 '
               'entries at 15–22°C between 5–9 PM, 10 entries '
               'overall, and Pur-Sukoon at least 10% more common '
@@ -805,7 +824,8 @@ class _ReportScreenState extends State<ReportScreen>
         InfoSheetSection(
           icon: Icons.schedule_outlined,
           heading: 'Triggers & time of day',
-          body: 'Positive moods are Khush and Pur-Sukoon; stressful '
+          body:
+              'Positive moods are Khush and Pur-Sukoon; stressful '
               'moods are Ghussa, Pareshan and Udaas; Thaka Hua is '
               'neutral and counted in neither column. Time slots '
               'are Morning 5–11 AM, Afternoon 11 AM–5 PM, Evening '
@@ -815,7 +835,8 @@ class _ReportScreenState extends State<ReportScreen>
         InfoSheetSection(
           icon: Icons.share_outlined,
           heading: 'Share & export',
-          body: 'Share a summary card image for the selected range, '
+          body:
+              'Share a summary card image for the selected range, '
               'or export all entries in range as a CSV spreadsheet.',
         ),
       ],
@@ -836,9 +857,10 @@ class _ReportScreenState extends State<ReportScreen>
                 'Mood Report',
                 textAlign: TextAlign.center,
                 style: AppFonts.jakarta(
-                  color: ink,
+                  color: _headerColor,
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
+                  shadows: _headerShadow,
                 ),
               ),
               const SizedBox(height: 6),
@@ -846,20 +868,18 @@ class _ReportScreenState extends State<ReportScreen>
                 data == null
                     ? 'Your moods, turned into patterns.'
                     : '${data.total} ${data.total == 1 ? 'entry' : 'entries'} · '
-                        '${_range.cardLabel}',
+                          '${_range.cardLabel}',
                 textAlign: TextAlign.center,
                 style: AppFonts.jakarta(
-                  color: inkSoft,
+                  color: _headerColor.withValues(alpha: 0.9),
                   fontSize: 13,
+                  shadows: _headerShadow,
                 ),
               ),
             ],
           ),
         ),
-        InfoButton(
-          onPressed: _showReportInfo,
-          ink: ink,
-        ),
+        InfoButton(onPressed: _showReportInfo, ink: ink, theme: widget.theme),
       ],
     );
   }
@@ -882,9 +902,7 @@ class _ReportScreenState extends State<ReportScreen>
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: selected
-                      ? widget.accent
-                      : Colors.transparent,
+                  color: selected ? _filledAccent : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
@@ -893,8 +911,7 @@ class _ReportScreenState extends State<ReportScreen>
                   style: AppFonts.jakarta(
                     color: selected ? Colors.white : inkSoft,
                     fontSize: 13,
-                    fontWeight:
-                        selected ? FontWeight.w700 : FontWeight.w600,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                   ),
                 ),
               ),
@@ -974,10 +991,7 @@ class _ReportScreenState extends State<ReportScreen>
             Text(
               label,
               textAlign: TextAlign.center,
-              style: AppFonts.jakarta(
-                color: inkSoft,
-                fontSize: 11,
-              ),
+              style: AppFonts.jakarta(color: inkSoft, fontSize: 11),
             ),
           ],
         ),
@@ -997,24 +1011,26 @@ class _ReportScreenState extends State<ReportScreen>
       // A hairline gap between slices (never a full gap — a 1-entry
       // slice in a small total still needs to read as a slice).
       final double gap = sweep > 0.12 ? 0.03 : 0.0;
-      arcs.add(_DonutArc(
-        mood: mood,
-        start: start + gap / 2,
-        sweep: sweep - gap,
-      ));
+      arcs.add(
+        _DonutArc(mood: mood, start: start + gap / 2, sweep: sweep - gap),
+      );
       start += sweep;
     }
     return arcs;
   }
 
   Widget _donutCard(
-      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+    _ReportData data,
+    Color ink,
+    Color inkSoft,
+    Color inkFaint,
+  ) {
     final List<_DonutArc> arcs = _donutArcs(data);
     final Mood? spotlight = _selectedMood ?? data.dominant;
-    final int spotlightCount =
-        spotlight == null ? 0 : data.counts[spotlight]!;
-    final double spotlightShare =
-        data.total > 0 ? spotlightCount / data.total : 0;
+    final int spotlightCount = spotlight == null ? 0 : data.counts[spotlight]!;
+    final double spotlightShare = data.total > 0
+        ? spotlightCount / data.total
+        : 0;
 
     return GlassCard(
       accent: widget.accent,
@@ -1037,15 +1053,12 @@ class _ReportScreenState extends State<ReportScreen>
                   // Only the ring itself is tappable (not the hole).
                   if (radius < 60 || radius > 112) return;
                   double angle =
-                      (math.atan2(d.dy, d.dx) + math.pi / 2) %
-                          (math.pi * 2);
+                      (math.atan2(d.dy, d.dx) + math.pi / 2) % (math.pi * 2);
                   for (final _DonutArc arc in arcs) {
                     final double end = arc.start + arc.sweep;
                     // Arcs are stored from -pi/2; normalise to 0..2pi.
-                    final double s =
-                        (arc.start + math.pi / 2) % (math.pi * 2);
-                    final double e =
-                        (end + math.pi / 2) % (math.pi * 2);
+                    final double s = (arc.start + math.pi / 2) % (math.pi * 2);
+                    final double e = (end + math.pi / 2) % (math.pi * 2);
                     final bool inside = s <= e
                         ? angle >= s && angle <= e
                         : angle >= s || angle <= e;
@@ -1070,6 +1083,7 @@ class _ReportScreenState extends State<ReportScreen>
                           arcs: arcs,
                           progress: _anim.value,
                           selected: _selectedMood,
+                          lightScene: _lightScene,
                         ),
                       ),
                     ),
@@ -1077,9 +1091,7 @@ class _ReportScreenState extends State<ReportScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          spotlight == null
-                              ? '—'
-                              : spotlight.labelRoman,
+                          spotlight == null ? '—' : spotlight.labelRoman,
                           style: AppFonts.jakarta(
                             color: ink,
                             fontSize: 17,
@@ -1091,11 +1103,8 @@ class _ReportScreenState extends State<ReportScreen>
                           spotlight == null
                               ? 'No entries'
                               : '${_pct(spotlightShare)}% · $spotlightCount '
-                                  '${spotlightCount == 1 ? 'entry' : 'entries'}',
-                          style: AppFonts.jakarta(
-                            color: inkSoft,
-                            fontSize: 12,
-                          ),
+                                    '${spotlightCount == 1 ? 'entry' : 'entries'}',
+                          style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -1119,19 +1128,16 @@ class _ReportScreenState extends State<ReportScreen>
           const SizedBox(height: 14),
           ...Mood.values.map((mood) {
             final int count = data.counts[mood]!;
-            final double share =
-                data.total > 0 ? count / data.total : 0;
-            final Color color = MoodTheme.byMood[mood]!.accent;
+            final double share = data.total > 0 ? count / data.total : 0;
+            final Color color = _moodMark(mood);
             final bool selected = _selectedMood == mood;
-            final bool dimmed =
-                _selectedMood != null && !selected;
+            final bool dimmed = _selectedMood != null && !selected;
             return GestureDetector(
               onTap: count == 0
                   ? null
                   : () => setState(() {
-                        _selectedMood =
-                            selected ? null : mood;
-                      }),
+                      _selectedMood = selected ? null : mood;
+                    }),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 5),
                 child: Row(
@@ -1141,9 +1147,8 @@ class _ReportScreenState extends State<ReportScreen>
                       height: 12,
                       decoration: BoxDecoration(
                         color: count == 0
-                            ? color.withValues(alpha: 0.25)
-                            : color.withValues(
-                                alpha: dimmed ? 0.4 : 1.0),
+                            ? color.withValues(alpha: 0.50)
+                            : color.withValues(alpha: dimmed ? 0.4 : 1.0),
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -1152,8 +1157,7 @@ class _ReportScreenState extends State<ReportScreen>
                       child: Text(
                         mood.labelRoman,
                         style: AppFonts.jakarta(
-                          color: ink.withValues(
-                              alpha: dimmed ? 0.45 : 1.0),
+                          color: ink.withValues(alpha: dimmed ? 0.68 : 1.0),
                           fontSize: 14,
                           fontWeight: selected
                               ? FontWeight.w700
@@ -1175,10 +1179,7 @@ class _ReportScreenState extends State<ReportScreen>
                       child: Text(
                         '${_pct(share)}%',
                         textAlign: TextAlign.right,
-                        style: AppFonts.jakarta(
-                          color: inkSoft,
-                          fontSize: 13,
-                        ),
+                        style: AppFonts.jakarta(color: inkSoft, fontSize: 13),
                       ),
                     ),
                   ],
@@ -1194,19 +1195,26 @@ class _ReportScreenState extends State<ReportScreen>
   // ----- Intensity trend line -----
 
   Widget _trendCard(
-      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+    _ReportData data,
+    Color ink,
+    Color inkSoft,
+    Color inkFaint,
+  ) {
     final List<_DayPoint> points = data.intensityPoints;
     final String note;
     if (points.isEmpty) {
-      note = 'No intensity logged in this range yet — add an '
+      note =
+          'No intensity logged in this range yet — add an '
           'intensity when you log a mood and the trend appears here.';
     } else if (data.trend == null) {
-      note = 'Average intensity '
+      note =
+          'Average intensity '
           '${data.averageIntensity!.toStringAsFixed(1)} / 10 across '
           '${points.length} ${points.length == 1 ? 'day' : 'days'} '
           'with intensity data. Log a few more days to see the trend direction.';
     } else {
-      note = 'Average intensity '
+      note =
+          'Average intensity '
           '${data.averageIntensity!.toStringAsFixed(1)} / 10 — trend '
           '${data.trend!.toLowerCase()} (second half of the range vs '
           'the first half).';
@@ -1235,8 +1243,9 @@ class _ReportScreenState extends State<ReportScreen>
                   painter: _TrendLinePainter(
                     points: points,
                     progress: _anim.value,
-                    lineColor: widget.accent,
+                    lineColor: _accentMark,
                     labelColor: inkFaint,
+                    ringColor: ink,
                   ),
                 ),
               ),
@@ -1252,8 +1261,7 @@ class _ReportScreenState extends State<ReportScreen>
                 if (points.length > 2)
                   Text(
                     _shortDate(points[points.length ~/ 2].day),
-                    style:
-                        AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                    style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
                   ),
                 Text(
                   _shortDate(points.last.day),
@@ -1265,24 +1273,23 @@ class _ReportScreenState extends State<ReportScreen>
           const SizedBox(height: 12),
           Text(
             note,
-            style: AppFonts.jakarta(
-              color: inkSoft,
-              fontSize: 13,
-              height: 1.45,
-            ),
+            style: AppFonts.jakarta(color: inkSoft, fontSize: 13, height: 1.45),
           ),
         ],
       ),
     );
   }
 
-  String _shortDate(DateTime day) =>
-      '${day.day} ${_monthShort[day.month - 1]}';
+  String _shortDate(DateTime day) => '${day.day} ${_monthShort[day.month - 1]}';
 
   // ----- Weather vs. mood correlation -----
 
   Widget _weatherCard(
-      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+    _ReportData data,
+    Color ink,
+    Color inkSoft,
+    Color inkFaint,
+  ) {
     final int maxBucket = _WeatherBucket.values
         .map((b) => data.buckets[b]!.length)
         .fold(0, math.max);
@@ -1301,9 +1308,10 @@ class _ReportScreenState extends State<ReportScreen>
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: (widget.theme?.cardFill ??
-                        Colors.white.withValues(alpha: 0.28))
-                    .withValues(alpha: 0.5),
+                color:
+                    (widget.theme?.cardFill ??
+                            Colors.white.withValues(alpha: 0.28))
+                        .withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Text(
@@ -1318,37 +1326,36 @@ class _ReportScreenState extends State<ReportScreen>
               ),
             )
           else
-            ...data.insights.map((line) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.auto_awesome,
-                        color: widget.accent,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          line,
-                          style: AppFonts.jakarta(
-                            color: ink,
-                            fontSize: 13,
-                            height: 1.45,
-                          ),
+            ...data.insights.map(
+              (line) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.auto_awesome, color: _accentMark, size: 18),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        line,
+                        style: AppFonts.jakarta(
+                          color: ink,
+                          fontSize: 13,
+                          height: 1.45,
                         ),
                       ),
-                    ],
-                  ),
-                )),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const SizedBox(height: 6),
           ..._WeatherBucket.values.map((bucket) {
             final List<MoodLogEntry> entries = data.buckets[bucket]!;
             final Mood? dominant = _dominantOf(entries);
             final double? avg = _avgIntensityOf(entries);
-            final double fraction =
-                maxBucket > 0 ? entries.length / maxBucket : 0;
+            final double fraction = maxBucket > 0
+                ? entries.length / maxBucket
+                : 0;
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 7),
               child: Column(
@@ -1356,7 +1363,11 @@ class _ReportScreenState extends State<ReportScreen>
                 children: [
                   Row(
                     children: [
-                      Icon(bucket.icon, color: bucket.color, size: 18),
+                      Icon(
+                        bucket.icon,
+                        color: bucket.colorOn(lightScene: _lightScene),
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -1372,12 +1383,9 @@ class _ReportScreenState extends State<ReportScreen>
                         dominant == null
                             ? '—'
                             : '${dominant.labelRoman} · ${entries.length} '
-                                '${entries.length == 1 ? 'entry' : 'entries'}'
-                                '${avg == null ? '' : ' · avg ${avg.toStringAsFixed(1)}'}',
-                        style: AppFonts.jakarta(
-                          color: inkSoft,
-                          fontSize: 12,
-                        ),
+                                  '${entries.length == 1 ? 'entry' : 'entries'}'
+                                  '${avg == null ? '' : ' · avg ${avg.toStringAsFixed(1)}'}',
+                        style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
                       ),
                     ],
                   ),
@@ -1387,10 +1395,10 @@ class _ReportScreenState extends State<ReportScreen>
                     child: LinearProgressIndicator(
                       value: fraction.clamp(0.0, 1.0),
                       minHeight: 7,
-                      backgroundColor:
-                          inkFaint.withValues(alpha: 0.25),
-                      valueColor:
-                          AlwaysStoppedAnimation<Color>(bucket.color),
+                      backgroundColor: inkFaint.withValues(alpha: 0.25),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        bucket.colorOn(lightScene: _lightScene),
+                      ),
                     ),
                   ),
                 ],
@@ -1402,14 +1410,10 @@ class _ReportScreenState extends State<ReportScreen>
             data.noWeatherCount == 0
                 ? 'Every entry in this range has a weather snapshot.'
                 : '${data.noWeatherCount} '
-                    '${data.noWeatherCount == 1 ? 'entry' : 'entries'} '
-                    'in this range had no weather snapshot and are '
-                    'excluded from this section.',
-            style: AppFonts.jakarta(
-              color: inkFaint,
-              fontSize: 12,
-              height: 1.4,
-            ),
+                      '${data.noWeatherCount == 1 ? 'entry' : 'entries'} '
+                      'in this range had no weather snapshot and are '
+                      'excluded from this section.',
+            style: AppFonts.jakarta(color: inkFaint, fontSize: 12, height: 1.4),
           ),
         ],
       ),
@@ -1418,8 +1422,7 @@ class _ReportScreenState extends State<ReportScreen>
 
   // ----- Top triggers & activity tags -----
 
-  Widget _tagsCard(
-      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+  Widget _tagsCard(_ReportData data, Color ink, Color inkSoft, Color inkFaint) {
     final bool hasTags =
         data.tagPositive.isNotEmpty || data.tagStressful.isNotEmpty;
     final List<MapEntry<String, int>> positive =
@@ -1456,7 +1459,7 @@ class _ReportScreenState extends State<ReportScreen>
                   child: _tagColumn(
                     'WITH POSITIVE MOODS',
                     positive,
-                    MoodTheme.byMood[Mood.khush]!.accent,
+                    _moodMark(Mood.khush),
                     ink,
                     inkSoft,
                   ),
@@ -1466,7 +1469,7 @@ class _ReportScreenState extends State<ReportScreen>
                   child: _tagColumn(
                     'WITH STRESSFUL MOODS',
                     stressful,
-                    MoodTheme.byMood[Mood.ghussa]!.accent,
+                    _moodMark(Mood.ghussa),
                     ink,
                     inkSoft,
                   ),
@@ -1491,8 +1494,13 @@ class _ReportScreenState extends State<ReportScreen>
     );
   }
 
-  Widget _tagColumn(String title, List<MapEntry<String, int>> rows,
-      Color color, Color ink, Color inkSoft) {
+  Widget _tagColumn(
+    String title,
+    List<MapEntry<String, int>> rows,
+    Color color,
+    Color ink,
+    Color inkSoft,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1507,36 +1515,37 @@ class _ReportScreenState extends State<ReportScreen>
         ),
         const SizedBox(height: 8),
         if (rows.isEmpty)
-          Text(
-            '—',
-            style: AppFonts.jakarta(color: inkSoft, fontSize: 13),
-          )
+          Text('—', style: AppFonts.jakarta(color: inkSoft, fontSize: 13))
         else
-          ...rows.take(5).map((row) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        row.key,
-                        style: AppFonts.jakarta(
-                          color: ink,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+          ...rows
+              .take(5)
+              .map(
+                (row) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          row.key,
+                          style: AppFonts.jakarta(
+                            color: ink,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                    Text(
-                      '×${row.value}',
-                      style: AppFonts.jakarta(
-                        color: inkSoft,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                      Text(
+                        '×${row.value}',
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              )),
+              ),
       ],
     );
   }
@@ -1544,7 +1553,11 @@ class _ReportScreenState extends State<ReportScreen>
   // ----- Time-of-day pattern -----
 
   Widget _timeOfDayCard(
-      _ReportData data, Color ink, Color inkSoft, Color inkFaint) {
+    _ReportData data,
+    Color ink,
+    Color inkSoft,
+    Color inkFaint,
+  ) {
     final int maxSlot = _TimeSlot.values
         .map((s) => data.slots[s]!.length)
         .fold(0, math.max);
@@ -1561,8 +1574,7 @@ class _ReportScreenState extends State<ReportScreen>
           ..._TimeSlot.values.map((slot) {
             final List<MoodLogEntry> entries = data.slots[slot]!;
             final Mood? dominant = _dominantOf(entries);
-            final double fraction =
-                maxSlot > 0 ? entries.length / maxSlot : 0;
+            final double fraction = maxSlot > 0 ? entries.length / maxSlot : 0;
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 7),
               child: Column(
@@ -1583,20 +1595,14 @@ class _ReportScreenState extends State<ReportScreen>
                       ),
                       Text(
                         slot.hours,
-                        style: AppFonts.jakarta(
-                          color: inkFaint,
-                          fontSize: 11,
-                        ),
+                        style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
                       ),
                       const Spacer(),
                       Text(
                         dominant == null
                             ? '—'
                             : '${dominant.labelRoman} · ${entries.length}',
-                        style: AppFonts.jakarta(
-                          color: inkSoft,
-                          fontSize: 12,
-                        ),
+                        style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
                       ),
                     ],
                   ),
@@ -1606,12 +1612,9 @@ class _ReportScreenState extends State<ReportScreen>
                     child: LinearProgressIndicator(
                       value: fraction.clamp(0.0, 1.0),
                       minHeight: 7,
-                      backgroundColor:
-                          inkFaint.withValues(alpha: 0.25),
+                      backgroundColor: inkFaint.withValues(alpha: 0.25),
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        dominant == null
-                            ? inkFaint
-                            : MoodTheme.byMood[dominant]!.accent,
+                        dominant == null ? inkFaint : _moodMark(dominant),
                       ),
                     ),
                   ),
@@ -1625,11 +1628,7 @@ class _ReportScreenState extends State<ReportScreen>
                 'Log a few more days to unlock this — the best vs '
                     'toughest time needs at least 3 entries in each '
                     'compared slot.',
-            style: AppFonts.jakarta(
-              color: inkSoft,
-              fontSize: 13,
-              height: 1.45,
-            ),
+            style: AppFonts.jakarta(color: inkSoft, fontSize: 13, height: 1.45),
           ),
         ],
       ),
@@ -1656,7 +1655,7 @@ class _ReportScreenState extends State<ReportScreen>
               style: AppFonts.jakarta(fontWeight: FontWeight.w700),
             ),
             style: FilledButton.styleFrom(
-              backgroundColor: widget.accent,
+              backgroundColor: _filledAccent,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
@@ -1668,10 +1667,13 @@ class _ReportScreenState extends State<ReportScreen>
           OutlinedButton.icon(
             onPressed: _exporting ? null : () => _exportCsv(data),
             icon: _exporting
-                ? const SizedBox(
+                ? SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: _accentMark,
+                    ),
                   )
                 : const Icon(Icons.download_outlined, size: 18),
             label: Text(
@@ -1680,7 +1682,7 @@ class _ReportScreenState extends State<ReportScreen>
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: ink,
-              side: BorderSide(color: ink.withValues(alpha: 0.35)),
+              side: BorderSide(color: ink.withValues(alpha: 0.55)),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -1749,7 +1751,8 @@ class _ReportScreenState extends State<ReportScreen>
       ),
       cardSize: const Size(kReportCardWidth, kReportCardHeight),
       fileName: fileName,
-      shareText: 'My mood report (${_range.cardLabel}): mostly '
+      shareText:
+          'My mood report (${_range.cardLabel}): mostly '
           '${dominant.labelRoman}, ${data.total} entries, '
           '${widget.logService!.currentStreak()}-day streak.',
       subject: 'Mood Weather report',
@@ -1762,24 +1765,21 @@ class _ReportScreenState extends State<ReportScreen>
     setState(() => _exporting = true);
     try {
       final String csv = _buildCsv(data.entries);
-      final String fileName =
-          'mood-weather-report-${_range.fileTag}.csv';
-      final File file =
-          File('${Directory.systemTemp.path}/$fileName');
+      final String fileName = 'mood-weather-report-${_range.fileTag}.csv';
+      final File file = File('${Directory.systemTemp.path}/$fileName');
       await file.writeAsString(csv);
       await Share.shareXFiles(
         <XFile>[XFile(file.path)],
         subject: 'Mood Weather report (${_range.cardLabel})',
-        text: 'My mood entries — ${_range.cardLabel} '
+        text:
+            'My mood entries — ${_range.cardLabel} '
             '(${data.total} entries).',
         fileNameOverrides: <String>[fileName],
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not export the CSV. Try again.'),
-        ),
+        SnackBar(content: Text('Could not export the CSV. Try again.')),
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -1789,9 +1789,7 @@ class _ReportScreenState extends State<ReportScreen>
   String _buildCsv(List<MoodLogEntry> entries) {
     String cell(Object? value) {
       final String text = value?.toString() ?? '';
-      if (text.contains(',') ||
-          text.contains('"') ||
-          text.contains('\n')) {
+      if (text.contains(',') || text.contains('"') || text.contains('\n')) {
         return '"${text.replaceAll('"', '""')}"';
       }
       return text;
@@ -1799,31 +1797,37 @@ class _ReportScreenState extends State<ReportScreen>
 
     final StringBuffer out = StringBuffer();
     out.writeln(
-        'Date,Time,Mood,Intensity (1-10),Tags,Note,Weather condition,'
-        'Temperature (C),Humidity (%),Wind (km/h),City,Day or Night,Sample');
+      'Date,Time,Mood,Intensity (1-10),Tags,Note,Weather condition,'
+      'Temperature (C),Humidity (%),Wind (km/h),City,Day or Night,Sample',
+    );
     // Oldest first — a spreadsheet reads top to bottom.
     for (final MoodLogEntry e in entries.reversed) {
       final DateTime ts = e.timestamp;
-      out.writeln([
-        cell(MoodLogService.dateKey(ts)),
-        cell(
-            '${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}'),
-        cell(e.mood.labelRoman),
-        cell(e.intensity),
-        cell(e.tags.join('; ')),
-        cell(e.note),
-        cell(e.weatherCondition?.label),
-        cell(e.temperatureC),
-        cell(e.humidity),
-        cell(e.windKmh),
-        cell(e.city),
-        cell(e.isDay == null
-            ? ''
-            : e.isDay!
+      out.writeln(
+        [
+          cell(MoodLogService.dateKey(ts)),
+          cell(
+            '${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}',
+          ),
+          cell(e.mood.labelRoman),
+          cell(e.intensity),
+          cell(e.tags.join('; ')),
+          cell(e.note),
+          cell(e.weatherCondition?.label),
+          cell(e.temperatureC),
+          cell(e.humidity),
+          cell(e.windKmh),
+          cell(e.city),
+          cell(
+            e.isDay == null
+                ? ''
+                : e.isDay!
                 ? 'Day'
-                : 'Night'),
-        cell(e.isSample ? 'Yes' : 'No'),
-      ].join(','));
+                : 'Night',
+          ),
+          cell(e.isSample ? 'Yes' : 'No'),
+        ].join(','),
+      );
     }
     return out.toString();
   }
@@ -1853,11 +1857,15 @@ class _DonutPainter extends CustomPainter {
     required this.arcs,
     required this.progress,
     required this.selected,
+    required this.lightScene,
   });
 
   final List<_DonutArc> arcs;
   final double progress;
   final Mood? selected;
+
+  /// v1.12.1 — light scene arcs use each mood's filledAccent.
+  final bool lightScene;
 
   /// Pre-allocated (v1.9.1): no Paint() per arc per frame.
   final Paint _paint = Paint()
@@ -1871,8 +1879,9 @@ class _DonutPainter extends CustomPainter {
     for (final _DonutArc arc in arcs) {
       final bool isSelected = selected == arc.mood;
       final bool dimmed = selected != null && !isSelected;
+      final MoodTheme arcTheme = MoodTheme.byMood[arc.mood]!;
       _paint
-        ..color = MoodTheme.byMood[arc.mood]!.accent
+        ..color = (lightScene ? arcTheme.filledAccent : arcTheme.accent)
             .withValues(alpha: dimmed ? 0.35 : 1.0)
         ..strokeWidth = isSelected ? 34 : 26;
       canvas.drawArc(
@@ -1889,7 +1898,8 @@ class _DonutPainter extends CustomPainter {
   bool shouldRepaint(covariant _DonutPainter old) =>
       old.arcs != arcs ||
       old.progress != progress ||
-      old.selected != selected;
+      old.selected != selected ||
+      old.lightScene != lightScene;
 }
 
 /// Smooth intensity trend line: one point per day (that day's
@@ -1902,12 +1912,17 @@ class _TrendLinePainter extends CustomPainter {
     required this.progress,
     required this.lineColor,
     required this.labelColor,
+    required this.ringColor,
   });
 
   final List<_DayPoint> points;
   final double progress;
   final Color lineColor;
   final Color labelColor;
+
+  /// v1.12.1 — dot ring in the scene ink (was white, invisible
+  /// on light glass).
+  final Color ringColor;
 
   /// Pre-allocated paints + cached area gradient / grid labels
   /// (v1.9.1): the draw-in animation repaints every frame, so
@@ -1921,7 +1936,6 @@ class _TrendLinePainter extends CustomPainter {
     ..strokeJoin = StrokeJoin.round;
   final Paint _dotPaint = Paint();
   final Paint _dotRingPaint = Paint()
-    ..color = Colors.white
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1.5;
   final Path _linePath = Path();
@@ -1952,11 +1966,10 @@ class _TrendLinePainter extends CustomPainter {
     final double plotHeight = size.height - topPad - bottomPad;
     final double plotWidth = size.width - sidePad * 2;
 
-    double yFor(double value) =>
-        topPad + (1 - (value - 1) / 9) * plotHeight;
+    double yFor(double value) => topPad + (1 - (value - 1) / 9) * plotHeight;
 
     // Gridlines at 1 / 5 / 10 with tiny labels.
-    _gridPaint.color = labelColor.withValues(alpha: 0.35);
+    _gridPaint.color = labelColor.withValues(alpha: 0.55);
     for (final double level in <double>[1, 5, 10]) {
       final double y = yFor(level);
       canvas.drawLine(
@@ -1981,8 +1994,9 @@ class _TrendLinePainter extends CustomPainter {
       final Offset p0 = pointAt(i == 0 ? 0 : i - 1);
       final Offset p1 = pointAt(i);
       final Offset p2 = pointAt(i + 1);
-      final Offset p3 =
-          pointAt(i + 2 < points.length ? i + 2 : points.length - 1);
+      final Offset p3 = pointAt(
+        i + 2 < points.length ? i + 2 : points.length - 1,
+      );
       linePath.cubicTo(
         p1.dx + (p2.dx - p0.dx) / 6,
         p1.dy + (p2.dy - p0.dy) / 6,
@@ -2005,8 +2019,7 @@ class _TrendLinePainter extends CustomPainter {
       ..lineTo(pointAt(points.length - 1).dx, size.height - bottomPad)
       ..lineTo(pointAt(0).dx, size.height - bottomPad)
       ..close();
-    final Rect gradientRect =
-        Rect.fromLTWH(0, topPad, size.width, plotHeight);
+    final Rect gradientRect = Rect.fromLTWH(0, topPad, size.width, plotHeight);
     if (_gradientRect != gradientRect || _gradientColor != lineColor) {
       _gradientRect = gradientRect;
       _gradientColor = lineColor;
@@ -2023,6 +2036,7 @@ class _TrendLinePainter extends CustomPainter {
     _linePaint.color = lineColor;
     canvas.drawPath(linePath, _linePaint);
     _dotPaint.color = lineColor;
+    _dotRingPaint.color = ringColor;
     for (int i = 0; i < points.length; i++) {
       final Offset p = pointAt(i);
       canvas.drawCircle(p, 4.5, _dotPaint);
@@ -2035,5 +2049,7 @@ class _TrendLinePainter extends CustomPainter {
   bool shouldRepaint(covariant _TrendLinePainter old) =>
       old.points != points ||
       old.progress != progress ||
-      old.lineColor != lineColor;
+      old.lineColor != lineColor ||
+      old.labelColor != labelColor ||
+      old.ringColor != ringColor;
 }

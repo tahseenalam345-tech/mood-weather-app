@@ -92,13 +92,13 @@ class MoodTheme {
   /// charcoal, as in the reference image. These are the light
   /// scene values; the dark scene (Thaka Hua) uses white.
   static const Color ink = Color(0xFF2D2638);
-  static const Color inkSoft = Color(0xB32D2638);
-  static const Color inkFaint = Color(0x8C2D2638);
+  static const Color inkSoft = Color(0xCC2D2638);
+  static const Color inkFaint = Color(0xB82D2638);
 
   /// White text for the dark Thaka Hua scene.
   static const Color paper = Color(0xFFFFFFFF);
   static const Color paperSoft = Color(0xFFF5F3F7);
-  static const Color paperFaint = Color(0xB3FFFFFF);
+  static const Color paperFaint = Color(0xB8FFFFFF);
 
   const MoodTheme({
     required this.meshColors,
@@ -225,6 +225,51 @@ class MoodTheme {
   /// apply. False for the four bright pastel scenes.
   final bool isDarkScene;
 
+  /// v1.12.1 — [accent] deepened until WHITE text on it reaches
+  /// ≥4.8:1. The raw accents are pale foreground-on-dark colours
+  /// (Pareshan lavender, Thaka lilac…); using them as filled
+  /// button/chip backgrounds with white labels gave 1.9–2.8:1.
+  /// Every filled accent surface (buttons, selected chips,
+  /// FAB, switcher, calendar day) must use this, never [accent]
+  /// directly. Also the right cut for chart marks drawn on a
+  /// LIGHT scene's glass.
+  Color get filledAccent => _deepenForWhiteText(accent);
+
+  /// v1.12.1 — [orbBase] deepened the same way, for filled
+  /// surfaces keyed to a mood's orb colour (Save button,
+  /// selected tag chips, mic/play circles). Raw orbBase with
+  /// white text was 2.44:1 on Khush orange.
+  Color get filledOrb => _deepenForWhiteText(orbBase);
+
+  /// v1.12.1 — destructive-action text that stays readable on
+  /// both sheet colours (redAccent was 3.19:1 on the white
+  /// light-scene sheet).
+  Color get dangerText =>
+      isDarkScene ? const Color(0xFFFF8A80) : const Color(0xFFC62828);
+
+  /// v1.12.1 — near-opaque sheet surface for modal sheets that
+  /// sit over artwork (info, share preview). The old cardFill
+  /// gradient faded to 35% of itself, so Khush/Pur-Sukoon sheet
+  /// text fell to ~2:1 over bright artwork patches.
+  Color get sheetFill =>
+      isDarkScene ? const Color(0xF21B1F32) : const Color(0xF5FFFFFF);
+
+  static Color _deepenForWhiteText(Color color) {
+    Color out = color;
+    while (_contrastRatio(Colors.white, out) < 4.8) {
+      out = Color.lerp(out, Colors.black, 0.08)!;
+    }
+    return out;
+  }
+
+  static double _contrastRatio(Color a, Color b) {
+    final double la = a.computeLuminance();
+    final double lb = b.computeLuminance();
+    final double hi = la > lb ? la : lb;
+    final double lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
   /// Interpolates between two themes. Used by the 600 ms screen
   /// morph (mesh colours, glows, accents) and by the weather
   /// particle canvas.
@@ -296,7 +341,7 @@ class MoodTheme {
       blobTwo: Color(0xFFD98A7A),
       orbBase: Color(0xFFF28C3C),
       orbGlow: Color(0xFFFFC46B),
-      accent: Color(0xFFC96A1B),
+      accent: Color(0xFFA85A12),
       // v4.13 — no sun PNG and no gradient sun: the sunrise
       // is the full-screen bg_khush.webp artwork.
       ambientOverlay: null,
@@ -308,7 +353,7 @@ class MoodTheme {
       // textured meadow, crisp and readable.
       textPrimary: Color(0xFF241B18),
       textSecondary: Color(0xCC241B18),
-      textFaint: Color(0x8C241B18),
+      textFaint: Color(0xB8241B18),
       // v4.10.1 — the dawn sky is warm lavender-rose at the
       // top, so the header text stays soft warm ivory; the
       // rest of the screen keeps dark charcoal on the light
@@ -367,8 +412,8 @@ class MoodTheme {
       // valley, with a subtle dark drop shadow (home_screen /
       // mood_orb add the shadow).
       textPrimary: Color(0xFFF2F6FA),
-      textSecondary: Color(0xC2F2F6FA),
-      textFaint: Color(0x8CF2F6FA),
+      textSecondary: Color(0xD9F2F6FA),
+      textFaint: Color(0xB8F2F6FA),
       headerTextColor: Color(0xFFF2F6FA),
       // v4.12 — dark frosted nav (black 0.45) so the storm
       // valley shines through cleanly.
@@ -478,8 +523,8 @@ class MoodTheme {
       chipFill: Color(0x73000000),
       chipBorder: Color(0x38FFFFFF),
       textPrimary: Color(0xFFF5F3FA),
-      textSecondary: Color(0xC0F5F3FA),
-      textFaint: Color(0x8CF5F3FA),
+      textSecondary: Color(0xD9F5F3FA),
+      textFaint: Color(0xB8F5F3FA),
       headerTextColor: Color(0xFFF5F3FA),
       navFill: Color(0x73000000),
       navBorder: Color(0x38FFFFFF),
@@ -511,8 +556,8 @@ class MoodTheme {
       chipFill: Color(0x66000000),
       chipBorder: Color(0x38FFFFFF),
       textPrimary: Color(0xFFF4F1FA),
-      textSecondary: Color(0xC0F4F1FA),
-      textFaint: Color(0x8CF4F1FA),
+      textSecondary: Color(0xD9F4F1FA),
+      textFaint: Color(0xB8F4F1FA),
       headerTextColor: Color(0xFFF4F1FA),
       navFill: Color(0x66000000),
       navBorder: Color(0x38FFFFFF),
@@ -536,7 +581,7 @@ class MoodTheme {
       blobTwo: Color(0xFFBFA8D6),
       orbBase: Color(0xFFC97B96),
       orbGlow: Color(0xFFE8B4C4),
-      accent: Color(0xFFA85A70),
+      accent: Color(0xFF8F4359),
       ambientOverlay: 'assets/overlays/sakura_branch.png',
       ambientSprite: 'assets/overlays/sprite_petal.png',
       cardFill: Color(0x47FFFFFF),

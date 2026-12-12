@@ -92,8 +92,7 @@ class ReportSummaryCard extends StatelessWidget {
       theme: theme,
       cityName: cityName ?? 'Kharian',
       height: kReportCardHeight,
-      weatherPill: topWeatherLabel == null ||
-              topWeatherCondition == null
+      weatherPill: topWeatherLabel == null || topWeatherCondition == null
           ? null
           : ShareWeatherPill(
               condition: topWeatherCondition!,
@@ -124,11 +123,7 @@ class ReportSummaryCard extends StatelessWidget {
                   dark: dark,
                 ),
                 const SizedBox(width: 26),
-                _Stat(
-                  value: '$streak',
-                  label: 'day streak',
-                  dark: dark,
-                ),
+                _Stat(value: '$streak', label: 'day streak', dark: dark),
                 const SizedBox(width: 26),
                 _Stat(
                   value: averageIntensity == null
@@ -165,10 +160,7 @@ class ReportSummaryCard extends StatelessWidget {
                         ),
                         Text(
                           '$pct% · ${top.count}',
-                          style: AppFonts.jakarta(
-                            fontSize: 13,
-                            color: soft,
-                          ),
+                          style: AppFonts.jakarta(fontSize: 13, color: soft),
                         ),
                       ],
                     ),
@@ -178,10 +170,15 @@ class ReportSummaryCard extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: top.share.clamp(0.0, 1.0),
                         minHeight: 7,
-                        backgroundColor:
-                            Colors.white.withValues(alpha: 0.25),
+                        // v1.12.1 — light panel: ink track +
+                        // deepened filledAccent bar (white 0.25
+                        // track / raw accent washed out); dark
+                        // panel keeps white track + bright accent.
+                        backgroundColor: dark
+                            ? Colors.white.withValues(alpha: 0.25)
+                            : ink.withValues(alpha: 0.15),
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          moodTheme.accent,
+                          dark ? moodTheme.accent : moodTheme.filledAccent,
                         ),
                       ),
                     ),
@@ -200,11 +197,7 @@ class ReportSummaryCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            ShareQuoteBlock(
-              quote: quote,
-              dark: dark,
-              maxLines: 2,
-            ),
+            ShareQuoteBlock(quote: quote, dark: dark, maxLines: 2),
           ],
         ),
       ),
@@ -213,11 +206,7 @@ class ReportSummaryCard extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({
-    required this.value,
-    required this.label,
-    required this.dark,
-  });
+  const _Stat({required this.value, required this.label, required this.dark});
 
   final String value;
   final String label;
@@ -238,13 +227,7 @@ class _Stat extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        Text(
-          label,
-          style: AppFonts.jakarta(
-            fontSize: 11,
-            color: soft,
-          ),
-        ),
+        Text(label, style: AppFonts.jakarta(fontSize: 11, color: soft)),
       ],
     );
   }

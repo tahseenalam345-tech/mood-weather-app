@@ -67,7 +67,7 @@ class WeatherChip extends StatelessWidget {
           ),
           if (snapshot.isLive) ...[
             const SizedBox(width: 8),
-            const _LiveBadge(),
+            _LiveBadge(theme: theme),
           ],
         ],
       ),
@@ -77,26 +77,30 @@ class WeatherChip extends StatelessWidget {
 
 /// Small green "live" marker — only rendered for real API data.
 class _LiveBadge extends StatelessWidget {
-  const _LiveBadge();
+  const _LiveBadge({this.theme});
+
+  final MoodTheme? theme;
 
   @override
   Widget build(BuildContext context) {
+    // v1.12.1 — scene-aware green: the old #22A35C failed on
+    // light glass; dark scenes keep a brighter cut.
+    final Color green = (theme?.isDarkScene ?? false)
+        ? const Color(0xFF2FBF71)
+        : const Color(0xFF147A43);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 7,
           height: 7,
-          decoration: const BoxDecoration(
-            color: Color(0xFF22A35C),
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: green, shape: BoxShape.circle),
         ),
         const SizedBox(width: 4),
         Text(
           'LIVE',
           style: AppFonts.jakarta(
-            color: const Color(0xFF22A35C),
+            color: green,
             fontSize: 11,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.5,
@@ -205,8 +209,9 @@ class _FrostedPill extends StatelessWidget {
         : theme.chipFill;
     // v1.9.1: no backdrop blur on this small pill — boost the
     // fill alpha so contrast over the live scene is unchanged.
-    final Color fill =
-        baseFill.withValues(alpha: (baseFill.a + 0.16).clamp(0.0, 0.88));
+    final Color fill = baseFill.withValues(
+      alpha: (baseFill.a + 0.16).clamp(0.0, 0.88),
+    );
     final Color borderTop = theme == null
         ? Colors.white.withValues(alpha: 0.75)
         : theme.chipBorder;
@@ -216,24 +221,23 @@ class _FrostedPill extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [borderTop, borderBottom],
+          ),
+        ),
+        child: Container(
+          margin: const EdgeInsets.all(1.2),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [borderTop, borderBottom],
-            ),
+            borderRadius: BorderRadius.circular(18),
+            color: fill,
           ),
-          child: Container(
-            margin: const EdgeInsets.all(1.2),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              color: fill,
-            ),
-            child: child,
-          ),
+          child: child,
+        ),
       ),
     );
   }

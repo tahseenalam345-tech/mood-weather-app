@@ -309,6 +309,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 16),
           TextField(
             controller: _nameController,
+            cursorColor: Colors.white70,
             textCapitalization: TextCapitalization.words,
             style: AppFonts.jakarta(color: _kTitle, fontSize: 16),
             decoration: InputDecoration(
@@ -638,6 +639,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 16),
           TextField(
             controller: _apiKeyController,
+            cursorColor: Colors.white70,
             obscureText: !_showApiKey,
             enableSuggestions: false,
             autocorrect: false,
@@ -1121,7 +1123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               gradient: const LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
-                                colors: [Color(0xFF8B9BD6), Color(0xFF5B6BA8)],
+                                colors: [Color(0xFF6E7FC0), Color(0xFF5B6BA8)],
                               ),
                             ),
                             alignment: Alignment.center,
@@ -1300,7 +1302,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   activeTrackColor: const Color(0xFF4A5578),
                                   inactiveThumbColor: const Color(0xFF9AA3B8),
                                   inactiveTrackColor: Colors.white.withValues(
-                                    alpha: 0.12,
+                                    alpha: 0.28,
                                   ),
                                 ),
                               ),
@@ -1320,7 +1322,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 data: SliderTheme.of(context).copyWith(
                                   activeTrackColor: const Color(0xFF8B9BD6),
                                   inactiveTrackColor: Colors.white.withValues(
-                                    alpha: 0.15,
+                                    alpha: 0.28,
                                   ),
                                   thumbColor: const Color(0xFFB7C3F5),
                                   overlayColor: const Color(0x338B9BD6),
@@ -1371,7 +1373,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           activeTrackColor: const Color(0xFF4A5578),
                           inactiveThumbColor: const Color(0xFF9AA3B8),
                           inactiveTrackColor: Colors.white.withValues(
-                            alpha: 0.12,
+                            alpha: 0.28,
                           ),
                         ),
                       ),
@@ -1453,7 +1455,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             activeTrackColor: const Color(0xFF4A5578),
                             inactiveThumbColor: const Color(0xFF9AA3B8),
                             inactiveTrackColor: Colors.white.withValues(
-                              alpha: 0.12,
+                              alpha: 0.28,
                             ),
                           ),
                         ),
@@ -1581,7 +1583,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       activeThumbColor: const Color(0xFFB7C3F5),
                       activeTrackColor: const Color(0xFF4A5578),
                       inactiveThumbColor: const Color(0xFF9AA3B8),
-                      inactiveTrackColor: Colors.white.withValues(alpha: 0.12),
+                      inactiveTrackColor: Colors.white.withValues(alpha: 0.28),
                     ),
                   ),
                 ),
@@ -1789,7 +1791,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 /// subtitles, faint text for the footer.
 const Color _kTitle = Color(0xFFF5F7FA);
 const Color _kSubtitle = Color(0xFF9AA3B8);
-const Color _kFaint = Color(0xFF6E7890);
+// v1.12.1 — raised from 0xFF6E7890 (faint tier was ~3.9:1).
+const Color _kFaint = Color(0xFF8B94AC);
 
 /// The screen's OWN static background: a smooth deep serene
 /// liquid-silk / frosted twilight-slate gradient with two
@@ -1896,7 +1899,7 @@ class _SectionHeader extends StatelessWidget {
     return Text(
       text.toUpperCase(),
       style: AppFonts.jakarta(
-        color: const Color(0xFF7C86A0),
+        color: const Color(0xFF93A0BC),
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 1.4,
@@ -2025,7 +2028,7 @@ class _SegmentedControl<T> extends StatelessWidget {
                   style: AppFonts.jakarta(
                     color: options[i] == selected
                         ? const Color(0xFF11131F)
-                        : _kSubtitle,
+                        : const Color(0xFFB9C1D6),
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
@@ -2112,7 +2115,7 @@ class _SheetButton extends StatelessWidget {
               : Colors.white.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(14),
           border: outlined
-              ? Border.all(color: Colors.white.withValues(alpha: 0.35))
+              ? Border.all(color: Colors.white.withValues(alpha: 0.55))
               : null,
         ),
         alignment: Alignment.center,

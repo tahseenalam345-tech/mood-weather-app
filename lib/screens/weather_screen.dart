@@ -311,13 +311,18 @@ class _WeatherScreenState extends State<WeatherScreen> {
     // background behind them.
     final MoodTheme theme = MoodTheme.byMood[_weatherMoodMode]!;
     final Color ink = theme.textPrimary;
-    final Color inkFaint = theme.textFaint;
+    // v1.12.1 — the source line sits direct on artwork:
+    // secondary, not faint.
+    final Color inkSoft = theme.textSecondary;
 
     return SafeArea(
       top: false,
       child: RefreshIndicator(
         onRefresh: _refresh,
-        color: theme.accent,
+        // v1.12.1 — white spinner on a dark disc: readable on
+        // every scene (the accent spinner vanished on light ones).
+        color: Colors.white,
+        backgroundColor: const Color(0xFF1B1F32),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
@@ -331,7 +336,18 @@ class _WeatherScreenState extends State<WeatherScreen> {
                   color: theme.headerTextColor,
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
-                  shadows: _textShadow(theme),
+                  // v1.12.1 — ivory title over the bright light
+                  // scenes gets a strong shadow; dark scenes keep
+                  // the subtle one.
+                  shadows: theme.isDarkScene
+                      ? _textShadow(theme)
+                      : const <Shadow>[
+                          Shadow(
+                            color: Color(0x73000000),
+                            blurRadius: 12,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
                 ),
               ),
               const SizedBox(height: 14),
@@ -362,7 +378,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                       : 'Live · Open-Meteo',
                   textAlign: TextAlign.center,
                   style: AppFonts.jakarta(
-                    color: inkFaint,
+                    color: inkSoft,
                     fontSize: 11,
                     shadows: _textShadow(theme),
                   ),
@@ -404,7 +420,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
   Widget _searchBar(MoodTheme theme) {
     final Color ink = theme.textPrimary;
-    final Color inkFaint = theme.textFaint;
+    // v1.12.1 — hint + icons at secondary strength, not faint.
+    final Color inkSoft = theme.textSecondary;
     return GlassCard(
       frosted: false,
       theme: theme,
@@ -415,14 +432,15 @@ class _WeatherScreenState extends State<WeatherScreen> {
         onChanged: _onQueryChanged,
         textInputAction: TextInputAction.search,
         style: AppFonts.jakarta(color: ink, fontSize: 15),
+        cursorColor: ink,
         decoration: InputDecoration(
           hintText: 'Search any city…',
-          hintStyle: AppFonts.jakarta(color: inkFaint, fontSize: 15),
-          prefixIcon: Icon(Icons.search, color: inkFaint, size: 22),
+          hintStyle: AppFonts.jakarta(color: inkSoft, fontSize: 15),
+          prefixIcon: Icon(Icons.search, color: inkSoft, size: 22),
           suffixIcon: _query.isEmpty
               ? null
               : IconButton(
-                  icon: Icon(Icons.clear, color: inkFaint, size: 20),
+                  icon: Icon(Icons.clear, color: inkSoft, size: 20),
                   onPressed: () {
                     _searchController.clear();
                     _onQueryChanged('');
@@ -567,12 +585,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: selected
-                ? theme.accent.withValues(alpha: 0.85)
-                : theme.cardFill,
+            // v1.12.1 — opaque deepened accent under the white
+            // label (raw accent at 0.85 failed contrast).
+            color: selected ? theme.filledAccent : theme.cardFill,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: selected ? theme.accent : theme.cardBorder,
+              color: selected ? theme.filledAccent : theme.cardBorder,
               width: selected ? 1.5 : 1,
             ),
           ),
@@ -809,8 +827,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
       margin: const EdgeInsets.only(right: 8),
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
       decoration: BoxDecoration(
+        // v1.12.1 — dark scenes: deepened accent at 0.38 so the
+        // white text keeps contrast; light scenes keep the tint.
         color: index == 0
-            ? theme.accent.withValues(alpha: 0.25)
+            ? (theme.isDarkScene
+                  ? theme.filledAccent.withValues(alpha: 0.38)
+                  : theme.accent.withValues(alpha: 0.25))
             : theme.cardFill.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: index == 0 ? theme.accent : theme.cardBorder),
@@ -838,7 +860,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
           Text(
             h.precipProbability > 0 ? '${h.precipProbability}%' : '—',
             style: AppFonts.jakarta(
-              color: const Color(0xFF7FB8FF),
+              // v1.12.1 — light blue only on dark scenes.
+              color: theme.isDarkScene
+                  ? const Color(0xFF7FB8FF)
+                  : const Color(0xFF1663B8),
               fontSize: 11,
               fontWeight: FontWeight.w600,
               shadows: _textShadow(theme),
@@ -872,7 +897,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
       margin: const EdgeInsets.only(right: 8),
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
       decoration: BoxDecoration(
-        color: theme.accent.withValues(alpha: 0.25),
+        // v1.12.1 — same Now-card rule for the sun-event card.
+        color: theme.isDarkScene
+            ? theme.filledAccent.withValues(alpha: 0.38)
+            : theme.accent.withValues(alpha: 0.25),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: theme.accent),
       ),
@@ -981,15 +1009,21 @@ class _WeatherScreenState extends State<WeatherScreen> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF3B82F6)
-                                  .withValues(alpha: 0.25),
+                              // v1.12.1 — scene-aware blue pill.
+                              color: theme.isDarkScene
+                                  ? const Color(0xFF3B82F6)
+                                        .withValues(alpha: 0.25)
+                                  : const Color(0xFF1663B8)
+                                        .withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               '${days[i].precipProbability}%',
                               textAlign: TextAlign.center,
                               style: AppFonts.jakarta(
-                                color: const Color(0xFF9CC8FF),
+                                color: theme.isDarkScene
+                                    ? const Color(0xFF9CC8FF)
+                                    : const Color(0xFF1663B8),
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -1024,6 +1058,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                       max: days[i].tempMaxC,
                       weekMin: weekMin,
                       weekMax: weekMax,
+                      theme: theme,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1046,7 +1081,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
             if (i != days.length - 1)
               Divider(
                 height: 1,
-                color: theme.cardBorder.withValues(alpha: 0.4),
+                // v1.12.1 — scene-aware ink (cardBorder at 0.4 was
+                // near-invisible on both scene types).
+                color: theme.isDarkScene
+                    ? Colors.white.withValues(alpha: 0.35)
+                    : theme.textPrimary.withValues(alpha: 0.35),
               ),
           ],
         ],
@@ -1250,7 +1289,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
               height: 28,
               child: CircularProgressIndicator(
                 strokeWidth: 2.5,
-                color: theme.accent,
+                // v1.12.1 — deepened accent on light scenes.
+                color: theme.isDarkScene ? theme.accent : theme.filledAccent,
               ),
             ),
             const SizedBox(height: 14),
@@ -1296,7 +1336,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               decoration: BoxDecoration(
-                color: theme.accent,
+                // v1.12.1 — deepened accent under the white label.
+                color: theme.filledAccent,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
@@ -1446,12 +1487,16 @@ class _TempRangeBar extends StatelessWidget {
     required this.max,
     required this.weekMin,
     required this.weekMax,
+    this.theme,
   });
 
   final double min;
   final double max;
   final double weekMin;
   final double weekMax;
+
+  /// Scene theme (v1.12.1) — track ink follows the scene.
+  final MoodTheme? theme;
 
   @override
   Widget build(BuildContext context) {
@@ -1466,7 +1511,12 @@ class _TempRangeBar extends StatelessWidget {
         return Container(
           height: 6,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.25),
+            // v1.12.1 — white track vanished on light glass.
+            color: theme == null
+                ? Colors.white.withValues(alpha: 0.25)
+                : (theme!.isDarkScene
+                      ? Colors.white.withValues(alpha: 0.35)
+                      : theme!.textPrimary.withValues(alpha: 0.35)),
             borderRadius: BorderRadius.circular(3),
           ),
           child: Stack(
@@ -1579,7 +1629,13 @@ class _SunArc extends StatelessWidget {
           height: 34,
           width: double.infinity,
           child: CustomPaint(
-            painter: _SunArcPainter(progress: progress, color: ink),
+            painter: _SunArcPainter(
+              progress: progress,
+              // v1.12.1 — scene-aware track ink + darker gold
+              // ring around the sun dot on light scenes.
+              color: theme.isDarkScene ? Colors.white : ink,
+              lightScene: !theme.isDarkScene,
+            ),
           ),
         ),
         Row(
@@ -1607,12 +1663,20 @@ class _SunArc extends StatelessWidget {
 }
 
 class _SunArcPainter extends CustomPainter {
-  _SunArcPainter({required this.progress, required this.color});
+  _SunArcPainter({
+    required this.progress,
+    required this.color,
+    this.lightScene = false,
+  });
 
   /// 0..1 along the arc, or null when the sun times are unknown
   /// (arc only, no dot).
   final double? progress;
   final Color color;
+
+  /// Light scene (v1.12.1): the gold dot gets a darker ring so
+  /// it survives bright glass.
+  final bool lightScene;
 
   /// Pre-allocated (v1.9.1): no Paint() allocation in paint().
   final Paint _trackPaint = Paint()
@@ -1622,12 +1686,16 @@ class _SunArcPainter extends CustomPainter {
   final Paint _glowPaint = Paint()
     ..color = const Color(0xFFFFC46B).withValues(alpha: 0.35);
   final Paint _dotPaint = Paint()..color = const Color(0xFFFFC46B);
+  final Paint _dotRingPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5
+    ..color = const Color(0xFF8A5A00);
 
   @override
   void paint(Canvas canvas, Size size) {
     final double r = math.min(size.width / 2 - 6, size.height - 6);
     final Offset center = Offset(size.width / 2, size.height - 2);
-    _trackPaint.color = color.withValues(alpha: 0.3);
+    _trackPaint.color = color.withValues(alpha: 0.35);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: r),
       math.pi,
@@ -1641,10 +1709,13 @@ class _SunArcPainter extends CustomPainter {
           center + Offset(math.cos(theta) * r, -math.sin(theta) * r);
       canvas.drawCircle(pos, 9, _glowPaint);
       canvas.drawCircle(pos, 4.5, _dotPaint);
+      if (lightScene) canvas.drawCircle(pos, 4.5, _dotRingPaint);
     }
   }
 
   @override
   bool shouldRepaint(covariant _SunArcPainter old) =>
-      old.progress != progress || old.color != color;
+      old.progress != progress ||
+      old.color != color ||
+      old.lightScene != lightScene;
 }

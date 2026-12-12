@@ -72,10 +72,7 @@ class WeeklyReportCard extends StatelessWidget {
           Text(
             '${report.loggedDays} of ${report.days.length} days logged',
             textAlign: TextAlign.center,
-            style: AppFonts.jakarta(
-              color: inkFaint,
-              fontSize: 12,
-            ),
+            style: AppFonts.jakarta(color: inkFaint, fontSize: 12),
           ),
           const SizedBox(height: 12),
           if (report.isEmpty)
@@ -141,15 +138,22 @@ class _MoodShareRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = MoodTheme.byMood[mood]!;
+    final MoodTheme moodTheme = MoodTheme.byMood[mood]!;
     final pct = (share * 100).round();
-    final Color ink = this.theme?.textPrimary ?? MoodTheme.ink;
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    // v1.12.1 — deepened cuts: white % inside the capsule needs
+    // filledAccent→filledOrb; the row icon deepens on light glass.
+    final bool lightScene = !(theme?.isDarkScene ?? false);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
-          Icon(mood.icon, color: theme.orbBase, size: 22),
+          Icon(
+            mood.icon,
+            color: lightScene ? moodTheme.filledOrb : moodTheme.orbBase,
+            size: 22,
+          ),
           const SizedBox(width: 8),
           SizedBox(
             width: 88,
@@ -167,9 +171,12 @@ class _MoodShareRow extends StatelessWidget {
           Expanded(
             child: _CapsuleBar(
               share: share,
-              gradientColors: [accent, theme.orbBase],
+              gradientColors: [
+                theme?.filledAccent ?? accent,
+                moodTheme.filledOrb,
+              ],
               percentText: '$pct%',
-              theme: this.theme,
+              theme: theme,
             ),
           ),
         ],
@@ -203,11 +210,13 @@ class _CapsuleBar extends StatelessWidget {
     // wide enough; for tiny shares it sits outside in ink.
     final bool inside = share >= 0.18;
 
+    final Color ink = theme?.textPrimary ?? MoodTheme.ink;
     final Widget bar = ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: Container(
         height: 20,
-        color: Colors.white.withValues(alpha: 0.35),
+        // v1.12.1 — ink track (white 0.35 vanished on light glass).
+        color: ink.withValues(alpha: 0.18),
         child: Align(
           alignment: Alignment.centerLeft,
           child: FractionallySizedBox(
@@ -215,9 +224,7 @@ class _CapsuleBar extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
-                gradient: LinearGradient(
-                  colors: gradientColors,
-                ),
+                gradient: LinearGradient(colors: gradientColors),
               ),
               child: Stack(
                 children: [
