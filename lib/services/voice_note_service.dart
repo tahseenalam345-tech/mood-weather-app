@@ -135,11 +135,21 @@ class VoiceNoteRecorder {
   /// own, go and collect it".
   VoidCallback? onAutoStop;
 
+  bool _starting = false;
+  bool _stopping = false;
+  bool _disposed = false;
+
   /// Starts a take for [entryId]. Returns [VoiceNoteStart.denied]
-  /// when the mic permission is off — the caller shows a plain
-  /// message and nothing crashes. Never throws.
+  /// when the mic permission is off and [VoiceNoteStart.error]
+  /// when the mic cannot start (busy in a call, no mic, platform
+  /// error) — the caller shows a plain message and nothing
+  /// crashes. Never throws.
   Future<VoiceNoteStart> start(String entryId) async {
     if (recording.value) return VoiceNoteStart.started;
+    // v1.10.4 — a double-tap must not race two native starts:
+    // the second one used to throw into a half-started recorder.
+    if (_starting || _stopping || _disposed) return VoiceNoteStart.error;
+    _starting = true;
     try {
       final bool allowed = await _recorder.hasPermission();
       if (!allowed) return VoiceNoteStart.denied;
@@ -163,6 +173,17 @@ class VoiceNoteRecorder {
         ),
         path: path,
       );
+      // Sheet closed while the native start was in flight: the
+      // notifiers are disposed, so stop the take we just started
+      // and bail out without touching them.
+      if (_disposed) {
+        try {
+          await _recorder.cancel();
+        } catch (_) {
+          // Already idle.
+        }
+        return VoiceNoteStart.error;
+      }
       _path = path;
       _startedAt = DateTime.now();
       final DateTime startedAt = _startedAt!;
@@ -185,17 +206,43 @@ class VoiceNoteRecorder {
         onAutoStop?.call();
       });
       return VoiceNoteStart.started;
-    } catch (_) {
+    } catch (e) {
+      // Mic busy (e.g. a WhatsApp call holds it), encoder or
+      // platform failure: reset the native recorder so the next
+      // tap starts from a clean state, and report honestly.
+      debugPrint('Voice note start failed: $e');
       await _cleanupTimers();
-      recording.value = false;
+      if (!_disposed) {
+        recording.value = false;
+        elapsed.value = Duration.zero;
+        level.value = 0;
+      }
+      _path = null;
+      _startedAt = null;
+      try {
+        await _recorder.cancel();
+      } catch (_) {
+        // Already idle — nothing to reset.
+      }
       return VoiceNoteStart.error;
+    } finally {
+      _starting = false;
     }
   }
 
   /// Stops the take and returns where it landed + how long it ran.
   /// Returns null when nothing was recording. Never throws.
   Future<VoiceNoteResult?> stop() async {
-    if (!recording.value) return null;
+    if (!recording.value || _stopping) return null;
+    _stopping = true;
+    try {
+      return await _stopTake();
+    } finally {
+      _stopping = false;
+    }
+  }
+
+  Future<VoiceNoteResult?> _stopTake() async {
     await _cleanupTimers();
     recording.value = false;
     level.value = 0;
@@ -231,14 +278,21 @@ class VoiceNoteRecorder {
         return null;
       }
       return VoiceNoteResult(path: path, seconds: seconds);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Voice note stop failed: $e');
+      _path = null;
+      _startedAt = null;
+      try {
+        await _recorder.cancel();
+      } catch (_) {
+        // Already idle.
+      }
       return null;
     }
   }
 
   /// Discards the take in progress (and its file). Never throws.
   Future<void> cancel() async {
-    if (!recording.value) return;
     await _cleanupTimers();
     recording.value = false;
     level.value = 0;
@@ -261,6 +315,11 @@ class VoiceNoteRecorder {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    // Detach first: no auto-stop callback may fire into a sheet
+    // that is being torn down.
+    onAutoStop = null;
     await cancel();
     elapsed.dispose();
     recording.dispose();
