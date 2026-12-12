@@ -6,10 +6,20 @@ import 'package:flutter/services.dart';
 import '../models/mood.dart';
 import 'user_profile_service.dart';
 
-/// Outcome of one wallpaper attempt (v1.10.0). Every failure is a
+/// Outcome of one wallpaper attempt (v1.10.1). Every failure is a
 /// plain, friendly [message] for a snackbar — never a raw
-/// exception, never a crash.
-enum WallpaperOutcome { success, missingArtwork, unsupported, failed }
+/// exception, never a crash. The distinct outcomes keep the
+/// real cause diagnosable in logs.
+enum WallpaperOutcome {
+  success,
+  partialHome,
+  partialLock,
+  missingArtwork,
+  decodeFailed,
+  systemRejected,
+  unsupported,
+  failed,
+}
 
 class WallpaperResult {
   const WallpaperResult(this.outcome, this.message);
@@ -17,7 +27,10 @@ class WallpaperResult {
   final WallpaperOutcome outcome;
   final String message;
 
-  bool get isSuccess => outcome == WallpaperOutcome.success;
+  bool get isSuccess =>
+      outcome == WallpaperOutcome.success ||
+      outcome == WallpaperOutcome.partialHome ||
+      outcome == WallpaperOutcome.partialLock;
 }
 
 /// Sets a mood's background artwork as the phone wallpaper
@@ -61,36 +74,74 @@ class WallpaperService {
     try {
       final ByteData data = await rootBundle.load(mood.backgroundAsset);
       bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    } catch (_) {
+    } catch (error, stackTrace) {
       // The bg_*.webp artwork is delivered by ZIP, not pushed to
       // GitHub — on a fresh pull it may not be placed yet.
+      debugPrint(
+        'Wallpaper artwork missing: ${mood.backgroundAsset} '
+        '($error)\n$stackTrace',
+      );
       return const WallpaperResult(
         WallpaperOutcome.missingArtwork,
-        'Mood artwork not found on this device yet — '
-        'wallpaper was not changed.',
+        'Mood artwork file is missing — wallpaper was not changed.',
       );
     }
     try {
-      final bool? ok = await _channel.invokeMethod<bool>(
-        'setWallpaper',
-        <String, Object>{'bytes': bytes, 'target': target.id},
-      );
-      if (ok == true) {
-        return const WallpaperResult(
+      final Map<Object?, Object?>? reply = await _channel
+          .invokeMapMethod<Object?, Object?>('setWallpaper', <String, Object>{
+            'bytes': bytes,
+            'target': target.id,
+          });
+      final String outcome = reply?['outcome'] as String? ?? 'failed';
+      debugPrint('Wallpaper native outcome: $outcome');
+      return switch (outcome) {
+        'success' => const WallpaperResult(
           WallpaperOutcome.success,
           'Wallpaper updated',
-        );
-      }
-      return const WallpaperResult(
-        WallpaperOutcome.failed,
-        'Could not set the wallpaper. Please try again.',
-      );
-    } on MissingPluginException {
+        ),
+        'partial_home' => const WallpaperResult(
+          WallpaperOutcome.partialHome,
+          'Home wallpaper updated — lock screen is not supported '
+          'on this phone.',
+        ),
+        'partial_lock' => const WallpaperResult(
+          WallpaperOutcome.partialLock,
+          'Lock wallpaper updated — home screen could not be changed.',
+        ),
+        'decode_failed' => const WallpaperResult(
+          WallpaperOutcome.decodeFailed,
+          'Could not read the mood artwork. Please try again.',
+        ),
+        'not_allowed' => const WallpaperResult(
+          WallpaperOutcome.unsupported,
+          'This phone does not allow apps to change the wallpaper.',
+        ),
+        'system_rejected' => const WallpaperResult(
+          WallpaperOutcome.systemRejected,
+          'Could not set the wallpaper. Please try again.',
+        ),
+        _ => const WallpaperResult(
+          WallpaperOutcome.failed,
+          'Could not set the wallpaper. Please try again.',
+        ),
+      };
+    } on MissingPluginException catch (error, stackTrace) {
+      debugPrint('Wallpaper plugin missing: $error\n$stackTrace');
       return const WallpaperResult(
         WallpaperOutcome.unsupported,
         'Wallpaper sync is only available on Android.',
       );
-    } catch (_) {
+    } on PlatformException catch (error, stackTrace) {
+      debugPrint(
+        'Wallpaper platform error: ${error.code} ${error.message} '
+        '${error.details}\n$stackTrace',
+      );
+      return const WallpaperResult(
+        WallpaperOutcome.systemRejected,
+        'Could not set the wallpaper. Please try again.',
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Wallpaper call failed: $error\n$stackTrace');
       return const WallpaperResult(
         WallpaperOutcome.failed,
         'Could not set the wallpaper. Please try again.',
