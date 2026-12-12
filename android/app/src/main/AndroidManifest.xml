@@ -43,6 +43,14 @@
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
+    <!-- Internet (v1.7.1): Supabase login, live weather and streamed
+         Tilawat/music all need it. This was missing from the MAIN
+         manifest (only debug/profile had it), so release APKs had
+         no internet at all and login failed with a host-lookup
+         error. ACCESS_NETWORK_STATE lets plugins check
+         connectivity before making requests. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Device location for the live-weather city (Phase 3). -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

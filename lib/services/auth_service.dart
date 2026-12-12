@@ -333,6 +333,24 @@ class AuthService {
         lower.contains('too many requests')) {
       return 'Too many attempts. Wait a few minutes and try again.';
     }
+    // Network failures arrive wrapped in an AuthException whose
+    // message is the raw ClientException/SocketException dump
+    // ("Failed host lookup: ...supabase.co (errno = 7)") — never
+    // show that to the user.
+    if (lower.contains('failed host lookup') ||
+        lower.contains('socketexception') ||
+        lower.contains('clientexception') ||
+        lower.contains('connection') ||
+        lower.contains('network') ||
+        lower.contains('timed out') ||
+        lower.contains('timeout')) {
+      return 'No internet connection. Check your connection and try again.';
+    }
+    // Any other technical-looking dump gets a plain message too;
+    // short plain-language Supabase messages pass through as-is.
+    if (lower.contains('exception') || message.length > 120) {
+      return 'Something went wrong. Check your connection and try again.';
+    }
     return message;
   }
 }
