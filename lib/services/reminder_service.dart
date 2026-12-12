@@ -10,7 +10,8 @@ import 'weather_service.dart';
 ///
 /// A REAL daily local notification, scheduled on-device with
 /// flutter_local_notifications: every day at the time picked in
-/// Settings the phone shows a check-in — tapping it opens the app.
+/// Settings the phone shows a check-in — tapping it opens
+/// the Mood Log entry sheet (v1.11.0).
 /// No server, no account, nothing leaves the device.
 ///
 /// v1.6.0 — weather-aware copy: the title + body are composed from
@@ -52,6 +53,39 @@ class ReminderService {
   static const String _channelDescription =
       'Daily reminder to check in with your mood.';
 
+  /// Payload carried by the daily reminder (v1.11.0): tapping
+  /// the notification opens the app straight into the Mood Log
+  /// entry sheet instead of just landing on Home.
+  static const String payloadOpenLog = 'mood_log';
+
+  /// Set by the app shell while it is mounted: called when the
+  /// user taps the reminder notification. Null before the shell
+  /// exists (cold start, login gate, onboarding, app lock) —
+  /// the tap is then remembered in [_pendingLogTap] and the
+  /// shell consumes it once it mounts, so the sheet opens only
+  /// after unlock / sign-in, never behind them.
+  static void Function()? onLogTapRequested;
+
+  static bool _pendingLogTap = false;
+
+  /// True once when a reminder tap arrived before the shell
+  /// could handle it. Consuming clears it.
+  static bool consumePendingLogTap() {
+    final bool pending = _pendingLogTap;
+    _pendingLogTap = false;
+    return pending;
+  }
+
+  static void _handleNotificationResponse(NotificationResponse response) {
+    if (response.payload != payloadOpenLog) return;
+    final void Function()? handler = onLogTapRequested;
+    if (handler != null) {
+      handler();
+    } else {
+      _pendingLogTap = true;
+    }
+  }
+
   /// Composes the reminder's title + body from the latest known
   /// weather at schedule time (v1.6.0). [snapshot] is the last
   /// live snapshot the app loaded (or null when none was ever
@@ -66,7 +100,8 @@ class ReminderService {
     TimeOfDay time,
   ) {
     const String fallbackTitle = 'How are you feeling?';
-    const String fallbackBody = 'Take a quiet moment — open Mood '
+    const String fallbackBody =
+        'Take a quiet moment — open Mood '
         'Weather and let your mood paint the sky.';
     if (snapshot == null || !snapshot.isLive) {
       return (title: fallbackTitle, body: fallbackBody);
@@ -91,52 +126,54 @@ class ReminderService {
       case WeatherCondition.rain:
       case WeatherCondition.heavyRain:
         return (
-          title: 'Rainy $part in $city',
+          title: 'Rainy $part in $city 🌧️',
           body: 'Take 10 seconds to log how you’re feeling.',
         );
       case WeatherCondition.drizzle:
         return (
-          title: 'Drizzly $part in $city',
+          title: 'Drizzly $part in $city 🌦️',
           body: 'Take 10 seconds to log how you’re feeling.',
         );
       case WeatherCondition.thunderstorm:
         return (
-          title: 'Stormy $part in $city',
-          body: 'Take shelter in a quiet moment — log how you’re '
+          title: 'Stormy $part in $city ⛈️',
+          body:
+              'Take shelter in a quiet moment — log how you’re '
               'feeling.',
         );
       case WeatherCondition.snow:
         return (
-          title: 'Snowy $part in $city',
+          title: 'Snowy $part in $city ❄️',
           body: 'Take a quiet moment to log how you’re feeling.',
         );
       case WeatherCondition.fog:
         return (
-          title: 'Foggy $part in $city',
+          title: 'Foggy $part in $city 🌫️',
           body: 'Take a quiet moment to log how you’re feeling.',
         );
       case WeatherCondition.cloudy:
       case WeatherCondition.overcast:
         return (
-          title: 'Grey skies over $city',
-          body: 'Check in with your inner weather — log how '
+          title: 'Grey skies over $city ☁️',
+          body:
+              'Check in with your inner weather — log how '
               'you’re feeling.',
         );
       case WeatherCondition.partlyCloudy:
         return (
-          title: 'Soft clouds over $city',
+          title: 'Soft clouds over $city ⛅',
           body: 'Take a quiet moment — how are you feeling?',
         );
       case WeatherCondition.clear:
         if (night) {
           return (
-            title: 'Calm night in $city',
+            title: 'Calm night in $city 🌙',
             body: 'Reflect on your day in Mood Weather.',
           );
         }
         return (
-          title: 'Sunny $part in $city',
-          body: 'How are you feeling right now?',
+          title: 'Golden $part in $city ☀️',
+          body: 'Set your mood for today — how are you feeling?',
         );
     }
   }
@@ -158,17 +195,34 @@ class ReminderService {
           AndroidInitializationSettings('@mipmap/ic_launcher');
       const DarwinInitializationSettings iosSettings =
           DarwinInitializationSettings(
-        requestAlertPermission: false,
-        requestBadgePermission: false,
-        requestSoundPermission: false,
-      );
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          );
       await _plugin.initialize(
         const InitializationSettings(
           android: androidSettings,
           iOS: iosSettings,
         ),
+        // v1.11.0 — tapping the reminder opens the Mood Log
+        // entry sheet (see [payloadOpenLog]).
+        onDidReceiveNotificationResponse: _handleNotificationResponse,
       );
       _initialized = true;
+      // Cold start: the app was launched by tapping the
+      // reminder. Remember it — the shell opens the entry
+      // sheet once it mounts (after app lock / login gate).
+      try {
+        final NotificationAppLaunchDetails? launch = await _plugin
+            .getNotificationAppLaunchDetails();
+        if (launch != null &&
+            launch.didNotificationLaunchApp &&
+            launch.notificationResponse?.payload == payloadOpenLog) {
+          _pendingLogTap = true;
+        }
+      } catch (_) {
+        // Launch details unavailable: the app just opens normally.
+      }
     } catch (_) {
       // Notifications unavailable on this platform (e.g. web):
       // the app runs without reminders.
@@ -181,17 +235,18 @@ class ReminderService {
   /// throws — a failure reads as "not granted".
   static Future<bool> requestPermission() async {
     try {
-      final AndroidFlutterLocalNotificationsPlugin? android =
-          _plugin.resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
+      final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       if (android != null) {
-        final bool? granted =
-            await android.requestNotificationsPermission();
+        final bool? granted = await android.requestNotificationsPermission();
         return granted ?? false;
       }
-      final IOSFlutterLocalNotificationsPlugin? ios =
-          _plugin.resolvePlatformSpecificImplementation<
-              IOSFlutterLocalNotificationsPlugin>();
+      final IOSFlutterLocalNotificationsPlugin? ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
       if (ios != null) {
         final bool? granted = await ios.requestPermissions(
           alert: true,
@@ -232,8 +287,10 @@ class ReminderService {
       if (scheduled.isBefore(now)) {
         scheduled = scheduled.add(const Duration(days: 1));
       }
-      final ({String title, String body}) copy =
-          composeReminder(snapshot, time);
+      final ({String title, String body}) copy = composeReminder(
+        snapshot,
+        time,
+      );
       await _plugin.zonedSchedule(
         notificationId,
         copy.title,
@@ -251,6 +308,8 @@ class ReminderService {
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         matchDateTimeComponents: DateTimeComponents.time,
+        // v1.11.0 — tap opens the Mood Log entry sheet.
+        payload: payloadOpenLog,
       );
       return true;
     } catch (_) {

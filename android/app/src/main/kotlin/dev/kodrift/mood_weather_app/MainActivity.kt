@@ -5,14 +5,19 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Log
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-class MainActivity : FlutterActivity() {
+// FlutterFragmentActivity (not plain FlutterActivity): the
+// local_auth biometric prompt requires a FragmentActivity —
+// with a plain Activity its authenticate() throws
+// notFragmentActivity, so App Lock (v1.6.0) could never turn on
+// or unlock on Android. Fixed in v1.11.0.
+class MainActivity : FlutterFragmentActivity() {
 
     // Wallpaper Sync (v1.10.0): decode + set run on this single
     // background thread, never the UI thread, so a mood tap

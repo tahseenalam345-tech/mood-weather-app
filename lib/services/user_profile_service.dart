@@ -186,7 +186,8 @@ class UserProfileService {
 
   /// Wallpaper Sync (v1.10.0): 'true' when changing mood also
   /// sets that mood's background artwork as the phone wallpaper.
-  /// Off by default.
+  /// ON by default since v1.11.0 (his order): an unset value
+  /// means on; only an explicitly stored 'false' turns it off.
   static const String _kWallpaperSyncEnabled = 'wallpaperSyncEnabled';
 
   /// Wallpaper Sync target (v1.10.0): 'home', 'lock' or 'both'
@@ -480,10 +481,11 @@ class UserProfileService {
     await _box.put(_kHoldHintDone, 'true');
   }
 
-  /// Wallpaper Sync enabled (v1.10.0). Off by default; read
-  /// fresh on every mood change, so flipping the Settings
-  /// toggle takes effect on the very next mood tap.
-  bool get wallpaperSyncEnabled => _box.get(_kWallpaperSyncEnabled) == 'true';
+  /// Wallpaper Sync enabled (v1.10.0, default ON since
+  /// v1.11.0). Read fresh on every mood change, so flipping
+  /// the Settings toggle takes effect on the very next mood
+  /// tap. An explicitly stored OFF is always respected.
+  bool get wallpaperSyncEnabled => _box.get(_kWallpaperSyncEnabled) != 'false';
 
   Future<void> setWallpaperSyncEnabled(bool enabled) async {
     await _box.put(_kWallpaperSyncEnabled, enabled ? 'true' : 'false');

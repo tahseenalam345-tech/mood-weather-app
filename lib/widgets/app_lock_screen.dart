@@ -78,11 +78,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFF11131F),
-            Color(0xFF1B1F32),
-            Color(0xFF151828),
-          ],
+          colors: [Color(0xFF11131F), Color(0xFF1B1F32), Color(0xFF151828)],
           stops: [0.0, 0.55, 1.0],
         ),
       ),
@@ -93,6 +89,10 @@ class _AppLockScreenState extends State<AppLockScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // v1.11.0 — the real 3D liquid-orb logo on the
+                // frosted tile (decoded at display size, per the
+                // v1.9.1 perf rules); the lock glyph remains as
+                // the fallback if the asset is ever missing.
                 ClipRRect(
                   borderRadius: BorderRadius.circular(32),
                   child: BackdropFilter(
@@ -105,17 +105,26 @@ class _AppLockScreenState extends State<AppLockScreen> {
                         borderRadius: BorderRadius.circular(32),
                       ),
                       alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.lock_outline,
-                        color: Color(0xFFB7C3F5),
-                        size: 40,
+                      child: Image.asset(
+                        'assets/icon/app_icon.png',
+                        width: 72,
+                        height: 72,
+                        cacheWidth: 216,
+                        cacheHeight: 216,
+                        filterQuality: FilterQuality.medium,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Icon(
+                              Icons.lock_outline,
+                              color: Color(0xFFB7C3F5),
+                              size: 40,
+                            ),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 28),
                 Text(
-                  'Mood Weather is locked',
+                  'Mood Weather is Locked',
                   textAlign: TextAlign.center,
                   style: AppFonts.jakarta(
                     color: const Color(0xFFF5F7FA),
@@ -150,8 +159,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    onPressed:
-                        _authenticating ? null : _authenticate,
+                    onPressed: _authenticating ? null : _authenticate,
                     icon: _authenticating
                         ? const SizedBox(
                             width: 18,
@@ -166,15 +174,16 @@ class _AppLockScreenState extends State<AppLockScreen> {
                             color: Color(0xFF11131F),
                           ),
                     label: Text(
-                      _authenticating ? 'Waiting for unlock…' : 'Unlock',
+                      _authenticating
+                          ? 'Waiting for unlock…'
+                          : 'Unlock with Biometrics',
                       style: AppFonts.jakarta(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor:
-                          Colors.white.withValues(alpha: 0.92),
+                      backgroundColor: Colors.white.withValues(alpha: 0.92),
                       foregroundColor: const Color(0xFF11131F),
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(
