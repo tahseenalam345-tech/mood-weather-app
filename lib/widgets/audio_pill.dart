@@ -114,8 +114,12 @@ class _AudioPillState extends State<AudioPill>
     return ClipRRect(
       borderRadius: BorderRadius.circular(21),
       child: Container(
-        height: 42,
-        padding: const EdgeInsets.only(left: 12, right: 6),
+        // v1.14.0: min-height, not fixed — the pill can grow
+        // with text instead of clipping it. At the capped
+        // 1.15 scale the content still fits the 54 px AppBar
+        // bottom row exactly as before.
+        constraints: const BoxConstraints(minHeight: 42),
+        padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
         decoration: BoxDecoration(
           color: pillFill,
           borderRadius: BorderRadius.circular(21),

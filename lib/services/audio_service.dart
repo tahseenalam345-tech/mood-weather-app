@@ -71,20 +71,17 @@ class AudioService {
   static const Map<Mood, AudioTrack> musicTracks = {
     Mood.khush: AudioTrack(
       assetPath: 'assets/audio/khush.mp3',
-      remoteUrl:
-          'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_bright_v1.mp3',
+      remoteUrl: 'https://archive.org/download/winaaa-bgm-cc0/winaaa_bgm_bright_v1.mp3',
       streamFirst: true,
     ),
     Mood.udaas: AudioTrack(
       assetPath: 'assets/audio/udaas.mp3',
-      remoteUrl:
-          'https://archive.org/download/rain-sounds-gentle-rain-thunderstorms/gentle-rainfall-16960.mp3',
+      remoteUrl: 'https://archive.org/download/rain-sounds-gentle-rain-thunderstorms/gentle-rainfall-16960.mp3',
       streamFirst: true,
     ),
     Mood.ghussa: AudioTrack(
       assetPath: 'assets/audio/ghussa.mp3',
-      remoteUrl:
-          'https://archive.org/download/CubeDronebeginning/cube%20drone%20%28beginning%29.mp3',
+      remoteUrl: 'https://archive.org/download/CubeDronebeginning/cube%20drone%20%28beginning%29.mp3',
       streamFirst: true,
     ),
     Mood.thakaHua: AudioTrack(
@@ -114,6 +111,14 @@ class AudioService {
   );
 
   AudioChoice _choice = AudioChoice.music;
+
+  /// v1.14.0 — absolute speaker mute. The AppBar speaker used to
+  /// mute ONLY the ambient bed, so Music/Tilawat kept playing
+  /// under a muted icon. While true this player never starts:
+  /// explicit picks load paused and play on unmute instead.
+  bool _muted = false;
+  bool get isMuted => _muted;
+
   Mood? _mood;
   AudioTrack? _current;
   bool _started = false;
@@ -163,7 +168,8 @@ class AudioService {
   /// Pause while the player is actually stopped.
   void _onPlayerState(PlayerState state) {
     playing.value = state.playing;
-    loading.value = state.processingState == ProcessingState.loading ||
+    loading.value =
+        state.processingState == ProcessingState.loading ||
         state.processingState == ProcessingState.buffering;
     if (state.processingState == ProcessingState.completed) {
       completedCount.value++;
@@ -188,7 +194,7 @@ class AudioService {
     if (!_started || _specificTrack != null) return;
     final AudioTrack wanted = trackFor(mood);
     if (wanted == _current && playing.value) return;
-    await _load(wanted, autoplay: playing.value);
+    await _load(wanted, autoplay: playing.value && !_muted);
   }
 
   /// Switches between Music and Tilawat. Reloads the track for the
@@ -200,7 +206,7 @@ class AudioService {
     _choice = choice;
     _specificTrack = null;
     if (!_started || _mood == null) return;
-    await _load(trackFor(_mood!), autoplay: playing.value);
+    await _load(trackFor(_mood!), autoplay: playing.value && !_muted);
   }
 
   /// Plays one explicit track from the Audio Studio sheet
@@ -217,7 +223,7 @@ class AudioService {
       await _resumeCurrent();
       return;
     }
-    await _load(track, autoplay: true);
+    await _load(track, autoplay: !_muted);
   }
 
   /// Starts playback (loads the current mood's track first, or
@@ -227,14 +233,34 @@ class AudioService {
   /// playback resumes in place instead of reloading from the top.
   Future<void> play() async {
     _started = true;
-    final AudioTrack track = _specificTrack ??
+    final AudioTrack track =
+        _specificTrack ??
         (_mood != null ? trackFor(_mood!) : musicTracks[Mood.khush]!);
     if (_current == track) {
       if (playing.value) return;
       await _resumeCurrent();
       return;
     }
-    await _load(track, autoplay: true);
+    await _load(track, autoplay: !_muted);
+  }
+
+  /// Absolute mute (v1.14.0): pausing + volume-zeroing this
+  /// player too, not just the ambient bed. Unmuting restores the
+  /// volume; the coordinator decides whether playback resumes
+  /// (only when it was playing before the mute, or was picked
+  /// explicitly while muted).
+  Future<void> setMuted(bool muted) async {
+    _muted = muted;
+    try {
+      if (muted) {
+        await _player.setVolume(0.0);
+        await _player.pause();
+      } else {
+        await _player.setVolume(0.5);
+      }
+    } catch (_) {
+      // Audio is best-effort.
+    }
   }
 
   /// Pauses playback (keeps the track loaded). The stream reports
@@ -260,6 +286,7 @@ class AudioService {
   /// keeps the position across pause(), so a paused Yaseen resumes
   /// where it stopped instead of restarting from the top.
   Future<void> _resumeCurrent() async {
+    if (_muted) return;
     try {
       await _player.play();
     } catch (_) {
@@ -281,7 +308,7 @@ class AudioService {
     _current = track;
     try {
       await _player.setLoopMode(LoopMode.all);
-      await _player.setVolume(0.5);
+      await _player.setVolume(_muted ? 0.0 : 0.5);
     } catch (_) {
       // Loop/volume are best-effort.
     }
@@ -326,7 +353,9 @@ class AudioService {
       _current = null;
       return;
     }
-    if (autoplay) {
+    // Re-check mute after the async load: a mute pressed while
+    // the track was streaming in must still win.
+    if (autoplay && !_muted) {
       try {
         await _player.play();
       } catch (_) {

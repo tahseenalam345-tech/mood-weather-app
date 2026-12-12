@@ -65,132 +65,155 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      decoration: const BoxDecoration(
-        color: Color(0xFF1E1B3A),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final double usableHeight = (screenSize.height - keyboardInset).clamp(
+      0.0,
+      screenSize.height,
+    );
+    final double maxHeight = usableHeight * 0.92 < screenSize.height * 0.75
+        ? usableHeight * 0.92
+        : screenSize.height * 0.75;
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          decoration: const BoxDecoration(
+            color: Color(0xFF1E1B3A),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Sounds & Tilawat',
+          child: SafeArea(
+            top: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Sounds & Tilawat',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () {
+                        // v1.5.0 — one light pulse per button press.
+                        unawaited(HapticFeedback.lightImpact());
+                        Navigator.of(context).pop();
+                      },
+                      customBorder: const CircleBorder(),
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Icon(
+                          Icons.close,
+                          color: Colors.white.withValues(alpha: 0.7),
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Mood sounds, recitation & calm music',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+                    color: Colors.white.withValues(alpha: 0.82),
+                    fontSize: 12.5,
                   ),
                 ),
-              ),
-              InkWell(
-                onTap: () {
-                  // v1.5.0 — one light pulse per button press.
-                  unawaited(HapticFeedback.lightImpact());
-                  Navigator.of(context).pop();
-                },
-                customBorder: const CircleBorder(),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    Icons.close,
-                    color: Colors.white.withValues(alpha: 0.7),
-                    size: 20,
+                const SizedBox(height: 14),
+                _RecommendationBanner(coordinator: _coordinator),
+                const SizedBox(height: 14),
+                _SegmentedTabs(
+                  labels: _tabLabels,
+                  selected: _tab,
+                  // v1.12.1 — filledAccent under the white selected label.
+                  accent: widget.theme.filledAccent,
+                  onSelected: (int index) => setState(() => _tab = index),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: ValueListenableBuilder<AudioPlaybackState>(
+                    valueListenable: _coordinator.state,
+                    builder: (context, audioState, _) {
+                      final List<LibraryTrack> entries;
+                      final IconData icon;
+                      final Future<void> Function(LibraryTrack) onTap;
+                      switch (_tab) {
+                        case 1:
+                          entries = AudioLibrary.tilawatLibrary;
+                          icon = Icons.menu_book_outlined;
+                          onTap = (LibraryTrack entry) => _coordinator
+                              .playLibraryTrack(entry, AudioSource.tilawat);
+                        case 2:
+                          entries = AudioLibrary.calmMusicLibrary;
+                          icon = Icons.music_note_outlined;
+                          onTap = (LibraryTrack entry) => _coordinator
+                              .playLibraryTrack(entry, AudioSource.music);
+                        case 0:
+                        default:
+                          entries = AudioLibrary.ambientLibrary;
+                          icon = Icons.waves_outlined;
+                          onTap = _coordinator.playAmbientTrack;
+                      }
+                      return ListView.builder(
+                        physics: kLightScrollPhysics,
+                        itemCount: entries.length,
+                        itemBuilder: (context, index) {
+                          final LibraryTrack entry = entries[index];
+                          return _TrackRow(
+                            entry: entry,
+                            icon: icon,
+                            isPlaying: _isPlayingRow(audioState, entry),
+                            isLoading: _isLoadingRow(audioState, entry),
+                            // v1.12.1 — playing glyph: deepened on light
+                            // scenes, raw accent on dark ones.
+                            accent: widget.theme.isDarkScene
+                                ? widget.theme.accent
+                                : widget.theme.filledAccent,
+                            onTap: () => onTap(entry),
+                          );
+                        },
+                      );
+                    },
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Mood sounds, recitation & calm music',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.82),
-              fontSize: 12.5,
+                const SizedBox(height: 8),
+                Text(
+                  'Music & Tilawat play only when you tap — they never auto-start.',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.68),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 14),
-          _RecommendationBanner(coordinator: _coordinator),
-          const SizedBox(height: 14),
-          _SegmentedTabs(
-            labels: _tabLabels,
-            selected: _tab,
-            // v1.12.1 — filledAccent under the white selected label.
-            accent: widget.theme.filledAccent,
-            onSelected: (int index) => setState(() => _tab = index),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: ValueListenableBuilder<AudioPlaybackState>(
-              valueListenable: _coordinator.state,
-              builder: (context, audioState, _) {
-                final List<LibraryTrack> entries;
-                final IconData icon;
-                final Future<void> Function(LibraryTrack) onTap;
-                switch (_tab) {
-                  case 1:
-                    entries = AudioLibrary.tilawatLibrary;
-                    icon = Icons.menu_book_outlined;
-                    onTap = (LibraryTrack entry) => _coordinator
-                        .playLibraryTrack(entry, AudioSource.tilawat);
-                  case 2:
-                    entries = AudioLibrary.calmMusicLibrary;
-                    icon = Icons.music_note_outlined;
-                    onTap = (LibraryTrack entry) =>
-                        _coordinator.playLibraryTrack(entry, AudioSource.music);
-                  case 0:
-                  default:
-                    entries = AudioLibrary.ambientLibrary;
-                    icon = Icons.waves_outlined;
-                    onTap = _coordinator.playAmbientTrack;
-                }
-                return ListView.builder(
-                  physics: kLightScrollPhysics,
-                  itemCount: entries.length,
-                  itemBuilder: (context, index) {
-                    final LibraryTrack entry = entries[index];
-                    return _TrackRow(
-                      entry: entry,
-                      icon: icon,
-                      isPlaying: _isPlayingRow(audioState, entry),
-                      isLoading: _isLoadingRow(audioState, entry),
-                      // v1.12.1 — playing glyph: deepened on light
-                      // scenes, raw accent on dark ones.
-                      accent: widget.theme.isDarkScene
-                          ? widget.theme.accent
-                          : widget.theme.filledAccent,
-                      onTap: () => onTap(entry),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Music & Tilawat play only when you tap — they never auto-start.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.68),
-              fontSize: 11,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -223,6 +246,8 @@ class _RecommendationBanner extends StatelessWidget {
                 children: [
                   Text(
                     'Recommended for ${mood.labelRoman}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.85),
                       fontSize: 11.5,
@@ -319,11 +344,17 @@ class _BannerPick extends StatelessWidget {
                 ),
               ),
             ),
-            Text(
-              detail,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.85),
-                fontSize: 11.5,
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                detail,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.85),
+                  fontSize: 11.5,
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -387,13 +418,15 @@ class _SegmentedTabs extends StatelessWidget {
               },
               borderRadius: BorderRadius.circular(9),
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 decoration: BoxDecoration(
                   color: isSelected ? accent : Colors.transparent,
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Text(
                   labels[index],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: isSelected
@@ -496,6 +529,8 @@ class _TrackRow extends StatelessWidget {
               ),
               Text(
                 entry.durationLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.8),
                   fontSize: 12,

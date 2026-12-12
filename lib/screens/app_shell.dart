@@ -239,8 +239,10 @@ class _AppShellState extends State<AppShell>
   static const List<String> _tourTexts = <String>[
     'Tap here to explore 6 Mood Soundscapes, Calm Music & '
         'Tilawat-e-Quran.',
-    'Tap a mood orb to transform the atmosphere, or long-press '
-        'the center orb for 4-7-8 Guided Breathing.',
+    'Tap a mood orb to transform the atmosphere, long-press '
+        'the center orb for 4-7-8 Guided Breathing, or press & '
+        'hold the eye icon (top-right) to view the full '
+        'atmosphere.',
     'Check detailed hourly & daily forecasts with live '
         'weather-synced atmospheres.',
     'Track your daily mood journal, voice notes, and discover '
@@ -984,6 +986,7 @@ class _AppShellState extends State<AppShell>
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
+        useSafeArea: true,
         backgroundColor: Colors.transparent,
         builder: (context) => FirstRunSetupSheet(
           profile: profile,
@@ -1299,6 +1302,7 @@ class _AppShellState extends State<AppShell>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) => CitySearchSheet(
         service: _weatherService,
@@ -1328,19 +1332,22 @@ class _AppShellState extends State<AppShell>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) =>
           AudioStudioSheet(coordinator: _coordinator, theme: theme),
     );
   }
 
-  /// Flips the ambient-soundscape mute (v4.10) and persists it.
-  /// The AppBar button rebuilds itself from the service's
-  /// [ValueNotifier], so no setState is needed here.
+  /// Flips the speaker mute (v4.10; absolute since v1.14.0) and
+  /// persists it. The coordinator silences every layer — ambient,
+  /// thunder, Music, Tilawat — so the icon can never show OFF
+  /// while sound keeps playing. The AppBar button rebuilds
+  /// itself from the service's [ValueNotifier].
   Future<void> _toggleAmbientMuted() async {
     final bool muted = !_ambientService.isMuted;
     await widget.profileService?.setAmbientMuted(muted);
-    await _ambientService.setMuted(muted);
+    await _coordinator.setMuted(muted);
   }
 
   /// Temperature unit picked in Settings (v1.0.0): persist it and
@@ -1411,24 +1418,29 @@ class _AppShellState extends State<AppShell>
               backgroundColor: Colors.transparent,
               elevation: 0,
               centerTitle: true,
-              title: Text(
-                'Mood Weather',
-                style: AppFonts.jakarta(
-                  color: appBarTheme.headerTextColor,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  // v4.9 — a subtle drop shadow keeps the header
-                  // crisp over the richer Khush dawn sky (and
-                  // the dark-topped Udaas / Thaka / Ghussa
-                  // scenes); on the light scenes it is
-                  // invisible under the dark ink.
-                  shadows: const <Shadow>[
-                    Shadow(
-                      color: Color(0x40000000),
-                      blurRadius: 6,
-                      offset: Offset(0, 1),
-                    ),
-                  ],
+              title: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Mood Weather',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: AppFonts.jakarta(
+                    color: appBarTheme.headerTextColor,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    // v4.9 — a subtle drop shadow keeps the header
+                    // crisp over the richer Khush dawn sky (and
+                    // the dark-topped Udaas / Thaka / Ghussa
+                    // scenes); on the light scenes it is
+                    // invisible under the dark ink.
+                    shadows: const <Shadow>[
+                      Shadow(
+                        color: Color(0x40000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               actions: [
@@ -1661,29 +1673,36 @@ class _AppShellState extends State<AppShell>
                 child: AnimatedOpacity(
                   opacity: _hintVisible && !_admire ? 1.0 : 0.0,
                   duration: const Duration(milliseconds: 400),
-                  child: Center(
-                    // v1.11.1 — transparent Material: sibling of the
-                    // Scaffold in this Stack, so the pill Text needs
-                    // a Material ancestor or debug builds underline
-                    // it yellow (same fix as the tour tooltip).
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: GlassCard(
-                        frosted: false,
-                        accent: theme.accent,
-                        theme: theme,
-                        borderRadius: 999,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 9,
-                        ),
-                        child: Text(
-                          '✨ Press & hold the eye icon to view full '
-                          'atmosphere',
-                          style: AppFonts.jakarta(
-                            color: theme.textPrimary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Center(
+                      // v1.11.1 — transparent Material: sibling of
+                      // the Scaffold in this Stack, so the pill
+                      // Text needs a Material ancestor or debug
+                      // builds underline it yellow (same fix as
+                      // the tour tooltip).
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: GlassCard(
+                          frosted: false,
+                          accent: theme.accent,
+                          theme: theme,
+                          borderRadius: 999,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 9,
+                          ),
+                          child: Text(
+                            '✨ Press & hold the eye icon to view '
+                            'full atmosphere',
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.jakarta(
+                              color: theme.textPrimary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
@@ -1838,48 +1857,95 @@ class _BottomNav extends StatelessWidget {
         top: false,
         bottom: true,
         minimum: const EdgeInsets.only(bottom: 4),
-        child: BottomNavigationBar(
-          currentIndex: currentIndex,
-          onTap: onTap,
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          selectedItemColor: accent,
-          unselectedItemColor: theme.textPrimary.withValues(alpha: 0.78),
-          selectedFontSize: 10.5,
-          unselectedFontSize: 10.5,
-          selectedLabelStyle: AppFonts.jakarta(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
+        // v1.14.0: custom equal-fifth row (same gradient,
+        // border, icons, colours and 10.5 pt labels) so every
+        // label can use Flexible + FittedBox(scaleDown) and can
+        // never cut off or wrap on a 320 px phone. Equal
+        // Expanded fifths keep the tour spotlight measurement
+        // identical to the old BottomNavigationBar.
+        child: Material(
+          type: MaterialType.transparency,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Row(
+              children: [
+                for (final (
+                      int index,
+                      IconData icon,
+                      IconData activeIcon,
+                      String label,
+                    )
+                    in const <(int, IconData, IconData, String)>[
+                      (0, Icons.home_outlined, Icons.home, 'Home'),
+                      (1, Icons.cloud_outlined, Icons.cloud, 'Weather'),
+                      (
+                        2,
+                        Icons.calendar_month_outlined,
+                        Icons.calendar_month,
+                        'Log',
+                      ),
+                      (3, Icons.bar_chart_outlined, Icons.bar_chart, 'Report'),
+                      (4, Icons.settings_outlined, Icons.settings, 'Settings'),
+                    ])
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: index == currentIndex,
+                      label: label,
+                      child: InkWell(
+                        onTap: () => onTap(index),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 2,
+                            vertical: 6,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                index == currentIndex ? activeIcon : icon,
+                                color: index == currentIndex
+                                    ? accent
+                                    : theme.textPrimary.withValues(alpha: 0.78),
+                                size: 24,
+                              ),
+                              const SizedBox(height: 2),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: AppFonts.jakarta(
+                                          color: index == currentIndex
+                                              ? accent
+                                              : theme.textPrimary.withValues(
+                                                  alpha: 0.78,
+                                                ),
+                                          fontSize: 10.5,
+                                          fontWeight: index == currentIndex
+                                              ? FontWeight.w700
+                                              : FontWeight.w400,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-          unselectedLabelStyle: AppFonts.jakarta(fontSize: 10.5),
-          items: [
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.home_outlined),
-              activeIcon: Icon(Icons.home, color: accent),
-              label: 'Home',
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.cloud_outlined),
-              activeIcon: Icon(Icons.cloud, color: accent),
-              label: 'Weather',
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.calendar_month_outlined),
-              activeIcon: Icon(Icons.calendar_month, color: accent),
-              label: 'Log',
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.bar_chart_outlined),
-              activeIcon: Icon(Icons.bar_chart, color: accent),
-              label: 'Report',
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.settings_outlined),
-              activeIcon: Icon(Icons.settings, color: accent),
-              label: 'Settings',
-            ),
-          ],
         ),
       ),
     );

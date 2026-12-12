@@ -45,16 +45,22 @@ Future<void> showShareCardPreview({
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (BuildContext sheetContext) {
+      final Size screenSize = MediaQuery.sizeOf(sheetContext);
+      final double keyboardInset = MediaQuery.viewInsetsOf(sheetContext).bottom;
+      final double usableHeight = (screenSize.height - keyboardInset).clamp(
+        0.0,
+        screenSize.height,
+      );
+      final double maxHeight = usableHeight * 0.92 < screenSize.height * 0.88
+          ? usableHeight * 0.92
+          : screenSize.height * 0.88;
       return Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
-        ),
+        padding: EdgeInsets.only(bottom: keyboardInset),
         child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheetContext).size.height * 0.88,
-          ),
+          constraints: BoxConstraints(maxHeight: maxHeight),
           child: ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             // v1.13.0 faux glass: sheetFill is near-opaque, so
@@ -68,16 +74,19 @@ Future<void> showShareCardPreview({
                 border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
               ),
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              child: _SharePreviewBody(
-                card: card,
-                cardSize: cardSize,
-                fileName: fileName,
-                shareText: shareText,
-                subject: subject,
-                accent: filledAccent,
-                ink: ink,
-                inkSoft: inkSoft,
-                title: title,
+              child: SafeArea(
+                top: false,
+                child: _SharePreviewBody(
+                  card: card,
+                  cardSize: cardSize,
+                  fileName: fileName,
+                  shareText: shareText,
+                  subject: subject,
+                  accent: filledAccent,
+                  ink: ink,
+                  inkSoft: inkSoft,
+                  title: title,
+                ),
               ),
             ),
           ),
@@ -182,129 +191,144 @@ class _SharePreviewBodyState extends State<_SharePreviewBody> {
   @override
   Widget build(BuildContext context) {
     final bool busy = _busy != _Busy.none;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Center(
-          child: Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: widget.inkSoft.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            const SizedBox(width: 40),
-            Expanded(
-              child: Text(
-                widget.title,
-                textAlign: TextAlign.center,
-                style: AppFonts.jakarta(
-                  color: widget.ink,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                ),
+    final double previewHeight = (MediaQuery.sizeOf(context).height * 0.52)
+        .clamp(300.0, 420.0);
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: widget.inkSoft.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-            IconButton(
-              onPressed: () => Navigator.of(context).pop(),
-              tooltip: 'Close',
-              iconSize: 22,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-              icon: Icon(Icons.close, color: widget.ink),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        // Live preview: the exact card, scaled to fit.
-        SizedBox(
-          height: 420,
-          child: FittedBox(
-            fit: BoxFit.contain,
-            child: SizedBox(
-              width: widget.cardSize.width,
-              height: widget.cardSize.height,
-              child: widget.card,
-            ),
           ),
-        ),
-        const SizedBox(height: 18),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: busy ? null : _shareImage,
-                icon: _busy == _Busy.share
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.share_outlined, size: 18),
-                label: Text(
-                  _busy == _Busy.share ? 'Making your card…' : 'Share Image',
-                  style: AppFonts.jakarta(fontWeight: FontWeight.w700),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: widget.accent,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: const Color(0xFF3A3F5C),
-                  disabledForegroundColor: Colors.white70,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const SizedBox(width: 40),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(
+                    color: widget.ink,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                tooltip: 'Close',
+                iconSize: 22,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 40,
+                  height: 40,
+                ),
+                icon: Icon(Icons.close, color: widget.ink),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Live preview: the exact card, scaled to fit.
+          SizedBox(
+            height: previewHeight,
+            child: FittedBox(
+              fit: BoxFit.contain,
+              child: SizedBox(
+                width: widget.cardSize.width,
+                height: widget.cardSize.height,
+                child: widget.card,
+              ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: busy ? null : _saveToGallery,
-                icon: _busy == _Busy.save
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: busy ? null : _shareImage,
+                  icon: _busy == _Busy.share
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.share_outlined, size: 18),
+                  label: Text(
+                    _busy == _Busy.share ? 'Making your card…' : 'Share Image',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppFonts.jakarta(fontWeight: FontWeight.w700),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: widget.accent,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFF3A3F5C),
+                    disabledForegroundColor: Colors.white70,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : _saveToGallery,
+                  icon: _busy == _Busy.save
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: widget.ink,
+                          ),
+                        )
+                      : Icon(
+                          Icons.download_outlined,
+                          size: 18,
                           color: widget.ink,
                         ),
-                      )
-                    : Icon(
-                        Icons.download_outlined,
-                        size: 18,
-                        color: widget.ink,
-                      ),
-                label: Text(
-                  _busy == _Busy.save ? 'Saving…' : 'Save to Gallery',
-                  style: AppFonts.jakarta(
-                    fontWeight: FontWeight.w700,
-                    color: widget.ink,
+                  label: Text(
+                    _busy == _Busy.save ? 'Saving…' : 'Save to Gallery',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppFonts.jakarta(
+                      fontWeight: FontWeight.w700,
+                      color: widget.ink,
+                    ),
                   ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: widget.ink,
-                  disabledForegroundColor: widget.ink.withValues(alpha: 0.75),
-                  side: BorderSide(color: widget.ink.withValues(alpha: 0.55)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: widget.ink,
+                    disabledForegroundColor: widget.ink.withValues(alpha: 0.75),
+                    side: BorderSide(color: widget.ink.withValues(alpha: 0.55)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

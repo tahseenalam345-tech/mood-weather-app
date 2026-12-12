@@ -15,21 +15,13 @@ import '../theme/app_fonts.dart';
 ///
 /// The prompt opens once, automatically, when the screen first
 /// appears; the Unlock button re-opens it after a failure or a
-/// cancel. [onAuthStarted] / [onAuthEnded] bracket the system
-/// prompt so the launch gate knows an auth is in flight (the
-/// device-credential fallback briefly backgrounds the app, and
-/// the gate must not re-lock underneath it).
+/// cancel. The shared [AppLockService] lifecycle guard covers
+/// the prompt and its dismissal so the launch gate never
+/// re-locks underneath a successful unlock.
 class AppLockScreen extends StatefulWidget {
-  const AppLockScreen({
-    super.key,
-    required this.onUnlocked,
-    this.onAuthStarted,
-    this.onAuthEnded,
-  });
+  const AppLockScreen({super.key, required this.onUnlocked});
 
   final VoidCallback onUnlocked;
-  final VoidCallback? onAuthStarted;
-  final VoidCallback? onAuthEnded;
 
   @override
   State<AppLockScreen> createState() => _AppLockScreenState();
@@ -57,9 +49,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
       _authenticating = true;
       _failed = false;
     });
-    widget.onAuthStarted?.call();
     final bool ok = await AppLockService.authenticate();
-    widget.onAuthEnded?.call();
     if (!mounted) return;
     setState(() => _authenticating = false);
     if (ok) {
@@ -89,8 +79,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
         ),
         child: SafeArea(
           child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -130,6 +120,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   const SizedBox(height: 28),
                   Text(
                     'Mood Weather is Locked',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: AppFonts.jakarta(
                       color: const Color(0xFFF5F7FA),
@@ -141,6 +133,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   Text(
                     'Your mood journal and voice notes are private. '
                     'Unlock with your fingerprint, face or device PIN.',
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: AppFonts.jakarta(
                       color: const Color(0xFF9AA3B8),
@@ -152,6 +146,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                     const SizedBox(height: 16),
                     Text(
                       'Couldn’t unlock — try again.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: AppFonts.jakarta(
                         color: const Color(0xFFFF9AA2),
@@ -184,6 +180,9 @@ class _AppLockScreenState extends State<AppLockScreen> {
                         _authenticating
                             ? 'Waiting for unlock…'
                             : 'Unlock with Biometrics',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
                         style: AppFonts.jakarta(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -194,7 +193,10 @@ class _AppLockScreenState extends State<AppLockScreen> {
                         foregroundColor: const Color(0xFF11131F),
                         disabledBackgroundColor: const Color(0xFF3A3F5C),
                         disabledForegroundColor: Colors.white70,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 15,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),

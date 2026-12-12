@@ -285,6 +285,7 @@ class LogScreenState extends State<LogScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         return StatefulBuilder(
@@ -293,19 +294,24 @@ class LogScreenState extends State<LogScreen> {
             final Color inkSoft =
                 widget.theme?.textSecondary ?? MoodTheme.inkSoft;
             final bool darkSheet = widget.theme?.isDarkScene == true;
+            final Size screenSize = MediaQuery.sizeOf(context);
+            final double keyboardInset = MediaQuery.viewInsetsOf(context)
+                .bottom;
+            final double usableHeight = (screenSize.height - keyboardInset)
+                .clamp(0.0, screenSize.height);
+            // v1.14.0 — keep the normal ~55% design cap, but when
+            // the keyboard is open also cap by the space actually
+            // left above it. The internal scroll view then keeps
+            // every field plus Save/Delete reachable instead of
+            // the sheet extending behind the keyboard.
+            final double sheetMaxHeight =
+                usableHeight * 0.92 < screenSize.height * 0.55
+                ? usableHeight * 0.92
+                : screenSize.height * 0.55;
             return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom,
-              ),
-              // v1.2.1 — the sheet is capped at ~55% of the screen
-              // height (it was full-screen) and the content scrolls
-              // internally, so every field plus Save/Delete stays
-              // reachable without the sheet covering the whole
-              // screen.
+              padding: EdgeInsets.only(bottom: keyboardInset),
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(context).size.height * 0.55,
-                ),
+                constraints: BoxConstraints(maxHeight: sheetMaxHeight),
                 child: Container(
                   decoration: BoxDecoration(
                     color: widget.theme?.isDarkScene == true
@@ -316,427 +322,485 @@ class LogScreenState extends State<LogScreen> {
                     ),
                   ),
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                  child: SingleChildScrollView(
-                    physics: kLightScrollPhysics,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: inkSoft.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(2),
+                  child: SafeArea(
+                    top: false,
+                    child: SingleChildScrollView(
+                      physics: kLightScrollPhysics,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 40,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: inkSoft.withValues(alpha: 0.35),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        // v1.2.1 — header row with a close (X) button
-                        // at the top-right; the 40px spacer on the
-                        // left keeps the title visually centred.
-                        Row(
-                          children: [
-                            const SizedBox(width: 40),
-                            Expanded(
-                              child: Text(
-                                isEdit ? 'Edit Entry' : 'Log Mood Entry',
-                                textAlign: TextAlign.center,
-                                style: AppFonts.jakarta(
-                                  color: ink,
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () => Navigator.of(context).pop(),
-                              tooltip: 'Close',
-                              iconSize: 22,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 40,
-                                height: 40,
-                              ),
-                              icon: Icon(Icons.close, color: ink),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        _sheetWeatherRow(entry, liveAvailable),
-                        const SizedBox(height: 20),
-                        Text(
-                          'HOW ARE YOU FEELING?',
-                          style: AppFonts.jakarta(
-                            color: inkSoft,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                mainAxisSpacing: 12,
-                                crossAxisSpacing: 8,
-                                childAspectRatio: 1.15,
-                              ),
-                          itemCount: Mood.values.length,
-                          itemBuilder: (context, i) {
-                            final Mood mood = Mood.values[i];
-                            final bool selected = mood == selectedMood;
-                            final MoodTheme moodTheme = MoodTheme.byMood[mood]!;
-                            return GestureDetector(
-                              onTap: () =>
-                                  setSheetState(() => selectedMood = mood),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? moodTheme.orbBase.withValues(
-                                          alpha: 0.18,
-                                        )
-                                      : inkSoft.withValues(alpha: 0.06),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: selected
-                                        ? moodTheme.filledOrb
-                                        : Colors.transparent,
-                                    width: 2,
+                          const SizedBox(height: 16),
+                          // v1.2.1 — header row with a close (X) button
+                          // at the top-right; the 40px spacer on the
+                          // left keeps the title visually centred.
+                          Row(
+                            children: [
+                              const SizedBox(width: 40),
+                              Expanded(
+                                child: Text(
+                                  isEdit ? 'Edit Entry' : 'Log Mood Entry',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: AppFonts.jakarta(
+                                    color: ink,
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    _MiniOrb(mood: mood, size: 44),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      mood.labelRoman,
-                                      style: AppFonts.jakarta(
-                                        color: ink,
-                                        fontSize: 12,
-                                        fontWeight: selected
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                      ),
+                              ),
+                              IconButton(
+                                onPressed: () => Navigator.of(context).pop(),
+                                tooltip: 'Close',
+                                iconSize: 22,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 40,
+                                  height: 40,
+                                ),
+                                icon: Icon(Icons.close, color: ink),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          _sheetWeatherRow(entry, liveAvailable),
+                          const SizedBox(height: 20),
+                          Text(
+                            'HOW ARE YOU FEELING?',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.jakarta(
+                              color: inkSoft,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 3,
+                                  mainAxisSpacing: 12,
+                                  crossAxisSpacing: 8,
+                                  // Intrinsic row height for the 44px
+                                  // orb + label; an aspect ratio made
+                                  // the cell too short on narrow
+                                  // phones at large font scales.
+                                  mainAxisExtent: 80,
+                                ),
+                            itemCount: Mood.values.length,
+                            itemBuilder: (context, i) {
+                              final Mood mood = Mood.values[i];
+                              final bool selected = mood == selectedMood;
+                              final MoodTheme moodTheme =
+                                  MoodTheme.byMood[mood]!;
+                              return GestureDetector(
+                                onTap: () =>
+                                    setSheetState(() => selectedMood = mood),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? moodTheme.orbBase.withValues(
+                                            alpha: 0.18,
+                                          )
+                                        : inkSoft.withValues(alpha: 0.06),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: selected
+                                          ? moodTheme.filledOrb
+                                          : Colors.transparent,
+                                      width: 2,
                                     ),
-                                  ],
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      _MiniOrb(mood: mood, size: 44),
+                                      const SizedBox(height: 6),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
+                                        child: Text(
+                                          mood.labelRoman,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: AppFonts.jakarta(
+                                            color: ink,
+                                            fontSize: 12,
+                                            fontWeight: selected
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 20),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'INTENSITY',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppFonts.jakarta(
+                                    color: inkSoft,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.2,
+                                  ),
                                 ),
                               ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 20),
-                        Row(
-                          children: [
-                            Text(
-                              'INTENSITY',
-                              style: AppFonts.jakarta(
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: MoodTheme
+                                        .byMood[selectedMood]!
+                                        .orbBase
+                                        .withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    '${intensity.round()}/10 • '
+                                    '${MoodLogEntry.intensityLabel(intensity.round())}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppFonts.jakarta(
+                                      color: ink,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Slider(
+                            value: intensity,
+                            min: 1,
+                            max: 10,
+                            divisions: 9,
+                            activeColor:
+                                MoodTheme.byMood[selectedMood]!.filledOrb,
+                            inactiveColor: inkSoft.withValues(alpha: 0.28),
+                            thumbColor:
+                                MoodTheme.byMood[selectedMood]!.filledOrb,
+                            onChanged: (v) =>
+                                setSheetState(() => intensity = v),
+                          ),
+                          Row(
+                            children: [
+                              for (final (int index, String label) in <String>[
+                                'Mild 1–3',
+                                'Moderate 4–7',
+                                'Intense 8–10',
+                              ].indexed)
+                                Expanded(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: index == 0
+                                        ? Alignment.centerLeft
+                                        : index == 1
+                                        ? Alignment.center
+                                        : Alignment.centerRight,
+                                    child: Text(
+                                      label,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: AppFonts.jakarta(
+                                        color: inkSoft,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                          Text(
+                            'CONTEXT / ACTIVITY',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.jakarta(
+                              color: inkSoft,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final tag in MoodLogEntry.fixedTags)
+                                // v1.12.1 — custom chip, NOT FilterChip:
+                                // FilterChip's translucent background
+                                // painted over Material's light canvas
+                                // (#FEF7FF), never reaching the dark
+                                // sheet, so unselected chips were
+                                // near-white pills with white labels.
+                                // Opaque fills only: unselected sits
+                                // on the sheet colour, selected is the
+                                // deepened filledOrb + white label.
+                                _TagChip(
+                                  label: tag,
+                                  selected: tags.contains(tag),
+                                  darkSheet: darkSheet,
+                                  ink: ink,
+                                  selectedColor:
+                                      MoodTheme.byMood[selectedMood]!.filledOrb,
+                                  onTap: () => setSheetState(() {
+                                    if (tags.contains(tag)) {
+                                      tags.remove(tag);
+                                    } else {
+                                      tags.add(tag);
+                                    }
+                                  }),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 20),
+                          Text(
+                            'JOURNAL NOTE',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.jakarta(
+                              color: inkSoft,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: noteController,
+                            cursorColor: ink,
+                            maxLines: 4,
+                            minLines: 3,
+                            style: AppFonts.jakarta(color: ink, fontSize: 15),
+                            decoration: InputDecoration(
+                              hintText: "What's on your mind?",
+                              hintStyle: AppFonts.jakarta(
                                 color: inkSoft,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.2,
+                                fontSize: 15,
+                              ),
+                              filled: true,
+                              fillColor: inkSoft.withValues(alpha: 0.07),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide.none,
                               ),
                             ),
-                            const Spacer(),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: MoodTheme.byMood[selectedMood]!.orbBase
-                                    .withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(20),
+                          ),
+                          const SizedBox(height: 20),
+                          Text(
+                            'VOICE NOTE (UP TO 30S)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.jakarta(
+                              color: inkSoft,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          _VoiceNoteRecorderRow(
+                            controller: recorderController,
+                            entryId: draftId,
+                            initialPath: voiceNotePath,
+                            initialSeconds: voiceNoteDurationSec,
+                            accent: MoodTheme.byMood[selectedMood]!.filledOrb,
+                            danger:
+                                widget.theme?.dangerText ??
+                                const Color(0xFFC62828),
+                            ink: ink,
+                            inkSoft: inkSoft,
+                            onChanged: (String? path, int seconds) {
+                              if (!sheetAlive) return;
+                              setSheetState(() {
+                                voiceNotePath = path;
+                                voiceNoteDurationSec = seconds;
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 24),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed: () async {
+                                // v1.10.4 — one save at a time: a
+                                // double-tap must not collect/pop
+                                // twice while the first save runs.
+                                if (saving) return;
+                                saving = true;
+                                final NavigatorState sheetNavigator =
+                                    Navigator.of(sheetContext);
+                                // v1.10.2 — if a take is still
+                                // recording, stop and collect it
+                                // first so the saved entry actually
+                                // carries its voice note.
+                                await recorderController.stopIfRecording();
+                                final String note = noteController.text.trim();
+                                final MoodLogEntry savedEntry;
+                                if (isEdit) {
+                                  savedEntry = entry.copyWith(
+                                    mood: selectedMood,
+                                    intensity: intensity.round(),
+                                    tags: tags.toList(),
+                                    note: note,
+                                    voiceNotePath: voiceNotePath,
+                                    clearVoiceNote: voiceNotePath == null,
+                                    voiceNoteDurationSec: voiceNoteDurationSec,
+                                  );
+                                } else {
+                                  final WeatherSnapshot? snap = liveAvailable
+                                      ? live
+                                      : null;
+                                  savedEntry =
+                                      MoodLogEntry.fromSnapshot(
+                                        id: draftId,
+                                        mood: selectedMood,
+                                        timestamp: DateTime.now(),
+                                        snapshot: snap,
+                                      ).copyWith(
+                                        intensity: intensity.round(),
+                                        tags: tags.toList(),
+                                        note: note,
+                                        voiceNotePath: voiceNotePath,
+                                        voiceNoteDurationSec:
+                                            voiceNoteDurationSec,
+                                      );
+                                }
+                                try {
+                                  if (isEdit) {
+                                    await widget.logService?.updateEntry(
+                                      savedEntry,
+                                    );
+                                  } else {
+                                    await widget.logService?.addEntry(
+                                      savedEntry,
+                                    );
+                                  }
+                                } catch (_) {
+                                  // Never close on a failed save and
+                                  // pretend it worked — keep the sheet
+                                  // (and the draft) open and say so.
+                                  if (sheetContext.mounted) {
+                                    ScaffoldMessenger.of(sheetContext)
+                                        .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Could not save the entry. '
+                                              'Please try again.',
+                                            ),
+                                          ),
+                                        );
+                                  }
+                                  saving = false;
+                                  return;
+                                }
+                                if (!mounted) return;
+                                setState(() {
+                                  // v1.10.2 — a just-saved entry must
+                                  // be visible: if an active mood /
+                                  // notes / day / search filter would
+                                  // hide it (e.g. its mood was edited
+                                  // away from the filtered mood),
+                                  // clear the filters instead of
+                                  // letting it silently vanish.
+                                  final bool visible = _filteredEntries.any(
+                                    (e) => e.id == savedEntry.id,
+                                  );
+                                  if (!visible) {
+                                    _moodFilter = null;
+                                    _notesOnly = false;
+                                    _selectedDay = null;
+                                    _searchQuery = '';
+                                    _searchController.clear();
+                                  }
+                                });
+                                _notifyChanged(savedEntry.mood);
+                                sheetNavigator.pop();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor:
+                                    MoodTheme.byMood[selectedMood]!.filledOrb,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 15,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
                               ),
                               child: Text(
-                                '${intensity.round()}/10 • '
-                                '${MoodLogEntry.intensityLabel(intensity.round())}',
+                                isEdit ? 'Save Changes' : 'Save Entry',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
                                 style: AppFonts.jakarta(
-                                  color: ink,
-                                  fontSize: 12,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                        Slider(
-                          value: intensity,
-                          min: 1,
-                          max: 10,
-                          divisions: 9,
-                          activeColor:
-                              MoodTheme.byMood[selectedMood]!.filledOrb,
-                          inactiveColor: inkSoft.withValues(alpha: 0.28),
-                          thumbColor: MoodTheme.byMood[selectedMood]!.filledOrb,
-                          onChanged: (v) => setSheetState(() => intensity = v),
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            for (final label in <String>[
-                              'Mild 1–3',
-                              'Moderate 4–7',
-                              'Intense 8–10',
-                            ])
-                              Text(
-                                label,
-                                style: AppFonts.jakarta(
-                                  color: inkSoft,
-                                  fontSize: 11,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          'CONTEXT / ACTIVITY',
-                          style: AppFonts.jakarta(
-                            color: inkSoft,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2,
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final tag in MoodLogEntry.fixedTags)
-                              // v1.12.1 — custom chip, NOT FilterChip:
-                              // FilterChip's translucent background
-                              // painted over Material's light canvas
-                              // (#FEF7FF), never reaching the dark
-                              // sheet, so unselected chips were
-                              // near-white pills with white labels.
-                              // Opaque fills only: unselected sits
-                              // on the sheet colour, selected is the
-                              // deepened filledOrb + white label.
-                              _TagChip(
-                                label: tag,
-                                selected: tags.contains(tag),
-                                darkSheet: darkSheet,
-                                ink: ink,
-                                selectedColor:
-                                    MoodTheme.byMood[selectedMood]!.filledOrb,
-                                onTap: () => setSheetState(() {
-                                  if (tags.contains(tag)) {
-                                    tags.remove(tag);
-                                  } else {
-                                    tags.add(tag);
-                                  }
-                                }),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          'JOURNAL NOTE',
-                          style: AppFonts.jakarta(
-                            color: inkSoft,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: noteController,
-                          cursorColor: ink,
-                          maxLines: 4,
-                          minLines: 3,
-                          style: AppFonts.jakarta(color: ink, fontSize: 15),
-                          decoration: InputDecoration(
-                            hintText: "What's on your mind?",
-                            hintStyle: AppFonts.jakarta(
-                              color: inkSoft,
-                              fontSize: 15,
-                            ),
-                            filled: true,
-                            fillColor: inkSoft.withValues(alpha: 0.07),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          'VOICE NOTE (UP TO 30S)',
-                          style: AppFonts.jakarta(
-                            color: inkSoft,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        _VoiceNoteRecorderRow(
-                          controller: recorderController,
-                          entryId: draftId,
-                          initialPath: voiceNotePath,
-                          initialSeconds: voiceNoteDurationSec,
-                          accent: MoodTheme.byMood[selectedMood]!.filledOrb,
-                          danger:
-                              widget.theme?.dangerText ??
-                              const Color(0xFFC62828),
-                          ink: ink,
-                          inkSoft: inkSoft,
-                          onChanged: (String? path, int seconds) {
-                            if (!sheetAlive) return;
-                            setSheetState(() {
-                              voiceNotePath = path;
-                              voiceNoteDurationSec = seconds;
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 24),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: () async {
-                              // v1.10.4 — one save at a time: a
-                              // double-tap must not collect/pop
-                              // twice while the first save runs.
-                              if (saving) return;
-                              saving = true;
-                              final NavigatorState sheetNavigator =
-                                  Navigator.of(sheetContext);
-                              // v1.10.2 — if a take is still
-                              // recording, stop and collect it
-                              // first so the saved entry actually
-                              // carries its voice note.
-                              await recorderController.stopIfRecording();
-                              final String note = noteController.text.trim();
-                              final MoodLogEntry savedEntry;
-                              if (isEdit) {
-                                savedEntry = entry.copyWith(
-                                  mood: selectedMood,
-                                  intensity: intensity.round(),
-                                  tags: tags.toList(),
-                                  note: note,
-                                  voiceNotePath: voiceNotePath,
-                                  clearVoiceNote: voiceNotePath == null,
-                                  voiceNoteDurationSec: voiceNoteDurationSec,
-                                );
-                              } else {
-                                final WeatherSnapshot? snap = liveAvailable
-                                    ? live
-                                    : null;
-                                savedEntry =
-                                    MoodLogEntry.fromSnapshot(
-                                      id: draftId,
-                                      mood: selectedMood,
-                                      timestamp: DateTime.now(),
-                                      snapshot: snap,
-                                    ).copyWith(
-                                      intensity: intensity.round(),
-                                      tags: tags.toList(),
-                                      note: note,
-                                      voiceNotePath: voiceNotePath,
-                                      voiceNoteDurationSec:
-                                          voiceNoteDurationSec,
-                                    );
-                              }
-                              try {
-                                if (isEdit) {
-                                  await widget.logService?.updateEntry(
-                                    savedEntry,
-                                  );
-                                } else {
-                                  await widget.logService?.addEntry(savedEntry);
-                                }
-                              } catch (_) {
-                                // Never close on a failed save and
-                                // pretend it worked — keep the sheet
-                                // (and the draft) open and say so.
-                                if (sheetContext.mounted) {
-                                  ScaffoldMessenger.of(sheetContext)
-                                      .showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Could not save the entry. '
-                                            'Please try again.',
-                                          ),
-                                        ),
-                                      );
-                                }
-                                saving = false;
-                                return;
-                              }
-                              if (!mounted) return;
-                              setState(() {
-                                // v1.10.2 — a just-saved entry must
-                                // be visible: if an active mood /
-                                // notes / day / search filter would
-                                // hide it (e.g. its mood was edited
-                                // away from the filtered mood),
-                                // clear the filters instead of
-                                // letting it silently vanish.
-                                final bool visible = _filteredEntries.any(
-                                  (e) => e.id == savedEntry.id,
-                                );
-                                if (!visible) {
-                                  _moodFilter = null;
-                                  _notesOnly = false;
-                                  _selectedDay = null;
-                                  _searchQuery = '';
-                                  _searchController.clear();
-                                }
-                              });
-                              _notifyChanged(savedEntry.mood);
-                              sheetNavigator.pop();
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor:
-                                  MoodTheme.byMood[selectedMood]!.filledOrb,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 15),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                            ),
-                            child: Text(
-                              isEdit ? 'Save Changes' : 'Save Entry',
-                              style: AppFonts.jakarta(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (isEdit) ...[
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            onPressed: () async {
-                              Navigator.of(sheetContext).pop();
-                              await _deleteWithUndo(entry);
-                            },
-                            icon: Icon(
-                              Icons.delete_outline,
-                              color:
-                                  widget.theme?.dangerText ??
-                                  const Color(0xFFC62828),
-                            ),
-                            label: Text(
-                              'Delete entry',
-                              style: AppFonts.jakarta(
+                          if (isEdit) ...[
+                            const SizedBox(height: 8),
+                            TextButton.icon(
+                              onPressed: () async {
+                                Navigator.of(sheetContext).pop();
+                                await _deleteWithUndo(entry);
+                              },
+                              icon: Icon(
+                                Icons.delete_outline,
                                 color:
                                     widget.theme?.dangerText ??
                                     const Color(0xFFC62828),
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
+                              ),
+                              label: Text(
+                                'Delete entry',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppFonts.jakarta(
+                                  color:
+                                      widget.theme?.dangerText ??
+                                      const Color(0xFFC62828),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -788,6 +852,8 @@ class LogScreenState extends State<LogScreen> {
                   ? '${widget.temperatureUnit.format(tempC)} $city • '
                         '${cond.label}'
                   : 'Weather unavailable — no snapshot will be attached.',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: AppFonts.jakarta(
                 color: ink,
                 fontSize: 13,
@@ -870,6 +936,8 @@ class LogScreenState extends State<LogScreen> {
                         const SizedBox(height: 12),
                         Text(
                           'No moods logged yet…',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppFonts.jakarta(
                             color: ink,
@@ -880,6 +948,8 @@ class LogScreenState extends State<LogScreen> {
                         const SizedBox(height: 6),
                         Text(
                           'Use the + button below to log your first entry.',
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppFonts.jakarta(
                             color: inkSoft,
@@ -900,6 +970,9 @@ class LogScreenState extends State<LogScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Text(
                           'Nothing matches these filters.',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
                           style: AppFonts.jakarta(color: inkSoft, fontSize: 14),
                         ),
                       ),
@@ -931,11 +1004,16 @@ class LogScreenState extends State<LogScreen> {
               backgroundColor: _filledAccent,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add),
-              label: Text(
-                'Log Mood Entry',
-                style: AppFonts.jakarta(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
+              label: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 180),
+                child: Text(
+                  'Log Mood Entry',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.jakarta(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
@@ -1018,6 +1096,8 @@ class LogScreenState extends State<LogScreen> {
         Expanded(
           child: Text(
             'Your Mood Log',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
               color: _headerColor,
@@ -1111,53 +1191,62 @@ class LogScreenState extends State<LogScreen> {
         Expanded(
           child: Text(
             'Showing sample data to explore the log.',
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
           ),
         ),
+        const SizedBox(width: 8),
         // Solid filled pill (v1.8.0): the old plain red text
         // button washed out against the glass/scene background.
         // A solid crimson fill + white bold text + shadow reads
         // clearly on bright and dark mood backgrounds alike.
-        Material(
-          color: Colors.transparent,
-          child: Ink(
-            decoration: BoxDecoration(
-              color: const Color(0xFFC62828),
-              borderRadius: BorderRadius.circular(999),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: _removeSamples,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 9,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.delete_outline,
-                      color: Colors.white,
-                      size: 15,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Remove sample data',
-                      style: AppFonts.jakarta(
+        Flexible(
+          child: Material(
+            color: Colors.transparent,
+            child: Ink(
+              decoration: BoxDecoration(
+                color: const Color(0xFFC62828),
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: _removeSamples,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.delete_outline,
                         color: Colors.white,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
+                        size: 15,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Remove sample data',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppFonts.jakarta(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1185,14 +1274,19 @@ class LogScreenState extends State<LogScreen> {
           icon: Icon(Icons.chevron_left, color: _headerColor),
         ),
         Expanded(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: AppFonts.jakarta(
-              color: _headerColor,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              shadows: _headerShadow,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.center,
+              style: AppFonts.jakarta(
+                color: _headerColor,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                shadows: _headerShadow,
+              ),
             ),
           ),
         ),
@@ -1208,8 +1302,15 @@ class LogScreenState extends State<LogScreen> {
         if (_selectedDay != null)
           TextButton(
             onPressed: () => setState(() => _selectedDay = null),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 40),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
             child: Text(
               'All dates',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: AppFonts.jakarta(
                 color: _headerColor,
                 shadows: _headerShadow,
@@ -1226,8 +1327,15 @@ class LogScreenState extends State<LogScreen> {
                 DateTime.now().month,
               );
             }),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 40),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
             child: Text(
               'Today',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: AppFonts.jakarta(
                 color: _headerColor,
                 shadows: _headerShadow,
@@ -1260,8 +1368,11 @@ class LogScreenState extends State<LogScreen> {
       );
       if (!list.contains(e.mood)) list.add(e.mood);
     }
+    final double textScale = MediaQuery.textScalerOf(context).scale(1);
     return SizedBox(
-      height: 76,
+      // 76px at the normal scale; grows with the capped font
+      // scale so weekday/date/dots never clip vertically.
+      height: 62 + 14 * textScale,
       child: ListView.builder(
         physics: kLightScrollPhysics,
         scrollDirection: Axis.horizontal,
@@ -1301,21 +1412,31 @@ class LogScreenState extends State<LogScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    _weekdays[day.weekday - 1],
-                    style: AppFonts.jakarta(
-                      color: isSelected ? Colors.white : inkSoft,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _weekdays[day.weekday - 1],
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppFonts.jakarta(
+                        color: isSelected ? Colors.white : inkSoft,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    '${day.day}',
-                    style: AppFonts.jakarta(
-                      color: isSelected ? Colors.white : ink,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${day.day}',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppFonts.jakarta(
+                        color: isSelected ? Colors.white : ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -1447,12 +1568,16 @@ class _TagChip extends StatelessWidget {
                   const Icon(Icons.check, color: Colors.white, size: 16),
                   const SizedBox(width: 4),
                 ],
-                Text(
-                  label,
-                  style: AppFonts.jakarta(
-                    color: labelColor,
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppFonts.jakarta(
+                      color: labelColor,
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -1487,16 +1612,27 @@ class _Stat extends StatelessWidget {
       children: [
         Icon(icon, color: iconColor, size: 26),
         const SizedBox(height: 6),
-        Text(
-          value,
-          style: AppFonts.jakarta(
-            color: ink,
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            value,
+            maxLines: 1,
+            softWrap: false,
+            style: AppFonts.jakarta(
+              color: ink,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
         const SizedBox(height: 2),
-        Text(label, style: AppFonts.jakarta(color: inkSoft, fontSize: 12)),
+        Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
+        ),
       ],
     );
   }
@@ -1547,6 +1683,8 @@ class _FilterChip extends StatelessWidget {
         ),
         child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: AppFonts.jakarta(
             color: selected ? Colors.white : ink,
             fontSize: 13,
@@ -1713,6 +1851,8 @@ class _EntryCard extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 entry.mood.labelRoman,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppFonts.jakarta(
                                   color: ink,
                                   fontSize: 17,
@@ -1732,6 +1872,8 @@ class _EntryCard extends StatelessWidget {
                                 ),
                                 child: Text(
                                   'Sample',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppFonts.jakarta(
                                     color: ink,
                                     fontSize: 11,
@@ -1744,35 +1886,50 @@ class _EntryCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           _dateLabel(entry.timestamp),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: AppFonts.jakarta(color: inkSoft, fontSize: 13),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           entry.mood.feeling,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
                         ),
                       ],
                     ),
                   ),
-                  if (entry.intensity != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: moodTheme.orbBase.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${entry.intensity}/10 • ${entry.intensityLabelText}',
-                        style: AppFonts.jakarta(
-                          color: ink,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                  if (entry.intensity != null) ...[
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 112),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: moodTheme.orbBase.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${entry.intensity}/10 • '
+                            '${entry.intensityLabelText}',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: AppFonts.jakarta(
+                              color: ink,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
               if (weatherLabel.isNotEmpty) ...[
@@ -1799,6 +1956,8 @@ class _EntryCard extends StatelessWidget {
                       Flexible(
                         child: Text(
                           weatherLabel,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: AppFonts.jakarta(
                             color: ink,
                             fontSize: 13,
@@ -1828,6 +1987,8 @@ class _EntryCard extends StatelessWidget {
                         ),
                         child: Text(
                           tag,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppFonts.jakarta(
                             color: ink,
                             fontSize: 12,
@@ -2135,6 +2296,8 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
               children: [
                 Text(
                   'Record Voice Note (up to 30s)',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: AppFonts.jakarta(
                     color: widget.ink,
                     fontSize: 14,
@@ -2144,6 +2307,8 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
                 const SizedBox(height: 2),
                 Text(
                   'Private — stays on this device only.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: AppFonts.jakarta(
                     color: widget.inkSoft,
                     fontSize: 12.5,
@@ -2175,18 +2340,26 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
           color: widget.accent,
         ),
         const SizedBox(width: 10),
-        ValueListenableBuilder<Duration>(
-          valueListenable: _recorder.elapsed,
-          builder: (context, elapsed, _) => Text(
-            '${_elapsedLabel(elapsed)} / 0:30',
-            style: AppFonts.jakarta(
-              color: widget.ink,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
+        Expanded(
+          child: ValueListenableBuilder<Duration>(
+            valueListenable: _recorder.elapsed,
+            builder: (context, elapsed, _) => FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${_elapsedLabel(elapsed)} / 0:30',
+                maxLines: 1,
+                softWrap: false,
+                style: AppFonts.jakarta(
+                  color: widget.ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         ),
-        const Spacer(),
+        const SizedBox(width: 8),
         GestureDetector(
           onTap: _stop,
           child: Container(
@@ -2231,6 +2404,8 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
             children: [
               Text(
                 'Voice note • ${formatVoiceSeconds(_seconds)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppFonts.jakarta(
                   color: widget.ink,
                   fontSize: 14,
@@ -2242,6 +2417,8 @@ class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
                 onTap: _start,
                 child: Text(
                   'Tap to re-record',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppFonts.jakarta(
                     color: widget.inkSoft,
                     fontSize: 12.5,
@@ -2388,6 +2565,8 @@ class _VoiceNoteRow extends StatelessWidget {
                     children: [
                       Text(
                         'Voice note',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppFonts.jakarta(
                           color: ink,
                           fontSize: 13.5,
@@ -2399,6 +2578,8 @@ class _VoiceNoteRow extends StatelessWidget {
                         isPlaying
                             ? 'Playing… • ${formatVoiceSeconds(seconds)}'
                             : 'Tap to listen • ${formatVoiceSeconds(seconds)}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
                       ),
                     ],

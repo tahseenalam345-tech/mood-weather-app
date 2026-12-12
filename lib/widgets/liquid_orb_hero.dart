@@ -180,13 +180,14 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
 
   @override
   Widget build(BuildContext context) {
-    // v4.5 — the hero scales with the screen: 24% of the screen
-    // height (~203 px on a 390x844 phone, ~195-210 px on
-    // standard mobile screens), so the greeting, weather stats,
-    // quote and BOTH rows of mood orbs fit above the bottom nav
-    // with zero scrolling. The old fixed 300 px box pushed the
-    // second orb row below the fold.
-    final double heroH = MediaQuery.of(context).size.height * 0.24;
+    // v1.14.0 — the hero scales with screen height inside a
+    // compact-safe clamp: 140.8 px at 640 px tall, 201.3 px at
+    // 915 px tall. The old unclamped 24% grew to ~220 px on
+    // tall phones and pushed the mood grid down.
+    final double heroH = (MediaQuery.sizeOf(context).height * 0.22).clamp(
+      140.0,
+      210.0,
+    );
     final double glowSize = heroH;
 
     // The mood cross-fade orb (shader / PNG / gradient fallback).
@@ -248,68 +249,74 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
             child: RepaintBoundary(child: orbView),
           );
 
-    return SizedBox(
-      width: 320,
-      height: heroH,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Soft glow behind the orb, tinted by the mood.
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 600),
-            curve: Curves.easeInOut,
-            width: glowSize,
-            height: glowSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  widget.theme.orbGlow.withValues(alpha: 0.45),
-                  widget.theme.orbGlow.withValues(alpha: 0.0),
-                ],
-              ),
-            ),
-          ),
-          // Alive float/breathe/tilt + mood cross-fade around
-          // the static liquid orb artwork — or the 4-7-8
-          // breathing scale in breathing mode (see above).
-          orbMotion,
-          // v1.5.0 — breathing phase pill (top centre, clear of
-          // the weather chip at bottom-right): Inhale… / Hold… /
-          // Exhale…, following the scale cycle.
-          if (widget.breathing)
-            Positioned(
-              top: 0,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(
-                    alpha: 0.55,
-                  ), // v1.12.1: was 0.35
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
-                    width: 1,
-                  ),
-                ),
-                child: Text(
-                  '$_breathPhase  ·  4-7-8',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                  ),
+    return LayoutBuilder(
+      builder: (context, constraints) => SizedBox(
+        // Never force the old fixed 320 px stage into a
+        // narrower content column (280 px on a 320 px phone).
+        width: constraints.maxWidth < 320 ? constraints.maxWidth : 320,
+        height: heroH,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Soft glow behind the orb, tinted by the mood.
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 600),
+              curve: Curves.easeInOut,
+              width: glowSize,
+              height: glowSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    widget.theme.orbGlow.withValues(alpha: 0.45),
+                    widget.theme.orbGlow.withValues(alpha: 0.0),
+                  ],
                 ),
               ),
             ),
-          // Live-weather chip overlapping the bottom-right.
-          if (widget.chip != null)
-            Positioned(right: 8, bottom: 8, child: widget.chip!),
-        ],
+            // Alive float/breathe/tilt + mood cross-fade around
+            // the static liquid orb artwork — or the 4-7-8
+            // breathing scale in breathing mode (see above).
+            orbMotion,
+            // v1.5.0 — breathing phase pill (top centre, clear of
+            // the weather chip at bottom-right): Inhale… / Hold… /
+            // Exhale…, following the scale cycle.
+            if (widget.breathing)
+              Positioned(
+                top: 0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(
+                      alpha: 0.55,
+                    ), // v1.12.1: was 0.35
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.35),
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    '$_breathPhase  ·  4-7-8',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+              ),
+            // Live-weather chip overlapping the bottom-right.
+            if (widget.chip != null)
+              Positioned(right: 8, bottom: 8, child: widget.chip!),
+          ],
+        ),
       ),
     );
   }

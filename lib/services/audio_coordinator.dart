@@ -92,6 +92,9 @@ class AudioCoordinator {
     required AudioService music,
   }) : _ambient = ambient,
        _music = music {
+    // v1.14.0 — a persisted mute must gate Music/Tilawat from
+    // the first frame too, not only after the next toggle.
+    unawaited(_music.setMuted(_ambient.isMuted));
     _ambient.playing.addListener(_refreshState);
     _music.playing.addListener(_refreshState);
     // v1.3.1 — the pill and the sheet also need the loading
@@ -148,6 +151,12 @@ class AudioCoordinator {
 
   bool _disposed = false;
 
+  /// v1.14.0 — Music/Tilawat was audible when the speaker was
+  /// muted (or was picked explicitly while muted): unmuting
+  /// resumes it. The old mute only silenced the ambient bed, so
+  /// the icon showed OFF while the recitation/music kept playing.
+  bool _resumeMusicOnUnmute = false;
+
   // ---------------------------------------------------------------
   // Ambient: launch + mood / tab following.
   // ---------------------------------------------------------------
@@ -157,6 +166,31 @@ class AudioCoordinator {
   /// never started here.
   Future<void> start() async {
     await _ambient.start();
+    _refreshState();
+  }
+
+  /// Absolute speaker mute (v1.14.0): silences EVERY layer —
+  /// ambient bed, thunder, Music and Tilawat. Unmuting restores
+  /// exactly what was playing: Music/Tilawat resumes if it was
+  /// audible at mute time (bed stays ducked under it), otherwise
+  /// the ambient bed fades back in (unless pill-paused/ducked).
+  Future<void> setMuted(bool muted) async {
+    if (muted) {
+      if (_music.playing.value) _resumeMusicOnUnmute = true;
+      await _music.setMuted(true);
+      await _ambient.setMuted(true);
+    } else {
+      final bool resumeMusic = _resumeMusicOnUnmute;
+      _resumeMusicOnUnmute = false;
+      await _ambient.setMuted(false, resumeOnUnmute: !resumeMusic && !_ducked);
+      await _music.setMuted(false);
+      if (resumeMusic) {
+        _ambient.cancelLaunchRetries();
+        await _music.play();
+        _ducked = true;
+        await _ambient.duck();
+      }
+    }
     _refreshState();
   }
 
@@ -205,6 +239,7 @@ class AudioCoordinator {
     unawaited(HapticFeedback.mediumImpact());
     if (_music.playing.value) {
       await _music.pause();
+      _resumeMusicOnUnmute = false;
       _lastPausedSource = _lastMusicKind ?? AudioSource.music;
       await _unduckAmbient();
       _refreshState();
@@ -217,6 +252,7 @@ class AudioCoordinator {
       return;
     }
     if (_lastPausedSource == AudioSource.music && _music.hasLoadedTrack) {
+      if (_ambient.isMuted) _resumeMusicOnUnmute = true;
       // v1.9.0 — manual music start cancels ambient launch
       // retries, so the bed can never fade in underneath it.
       _ambient.cancelLaunchRetries();
@@ -233,6 +269,7 @@ class AudioCoordinator {
       return;
     }
     if (_music.hasLoadedTrack && _lastMusicEntry != null) {
+      if (_ambient.isMuted) _resumeMusicOnUnmute = true;
       _ambient.cancelLaunchRetries(); // v1.9.0 — see above.
       await _music.play();
       await _duckAmbient();
@@ -289,6 +326,7 @@ class AudioCoordinator {
     }
     _lastMusicEntry = entry;
     _lastMusicKind = kind;
+    if (_ambient.isMuted) _resumeMusicOnUnmute = true;
     // v1.9.0 — manual Tilawat/Music start cancels ambient
     // launch retries (bed must never fade in underneath).
     _ambient.cancelLaunchRetries();

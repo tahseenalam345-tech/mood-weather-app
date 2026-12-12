@@ -57,6 +57,8 @@ class WeatherChip extends StatelessWidget {
           Flexible(
             child: Text(
               display,
+              maxLines: 1,
+              softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: AppFonts.jakarta(
                 color: ink,
@@ -99,6 +101,8 @@ class _LiveBadge extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           'LIVE',
+          maxLines: 1,
+          softWrap: false,
           style: AppFonts.jakarta(
             color: green,
             fontSize: 11,
@@ -133,12 +137,16 @@ class WeatherUnavailableChip extends StatelessWidget {
           children: [
             Icon(Icons.cloud_off_outlined, color: ink, size: 18),
             const SizedBox(width: 6),
-            Text(
-              'Live weather unavailable — tap to retry',
-              style: AppFonts.jakarta(
-                color: ink,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                'Live weather unavailable — tap to retry',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.jakarta(
+                  color: ink,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -169,12 +177,17 @@ class WeatherLoadingChip extends StatelessWidget {
         children: [
           Icon(Icons.hourglass_empty, color: ink, size: 16),
           const SizedBox(width: 8),
-          Text(
-            'Loading weather…',
-            style: AppFonts.jakarta(
-              color: ink,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              'Loading weather…',
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: AppFonts.jakarta(
+                color: ink,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -218,25 +231,31 @@ class _FrostedPill extends StatelessWidget {
     final Color borderBottom = theme == null
         ? Colors.white.withValues(alpha: 0.15)
         : theme.chipBorder.withValues(alpha: theme.chipBorder.a * 0.35);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [borderTop, borderBottom],
-          ),
-        ),
+    // v1.14.0: cap the pill so a long city / retry label can
+    // never push past the hero stage on a 320 px phone; the
+    // Flexible text inside ellipsizes/wraps within the cap.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 252),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
         child: Container(
-          margin: const EdgeInsets.all(1.2),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: fill,
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [borderTop, borderBottom],
+            ),
           ),
-          child: child,
+          child: Container(
+            margin: const EdgeInsets.all(1.2),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              color: fill,
+            ),
+            child: child,
+          ),
         ),
       ),
     );

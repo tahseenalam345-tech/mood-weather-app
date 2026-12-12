@@ -60,6 +60,8 @@ class WeeklyReportCard extends StatelessWidget {
         children: [
           Text(
             title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
               color: ink,
@@ -71,6 +73,8 @@ class WeeklyReportCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '${report.loggedDays} of ${report.days.length} days logged',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(color: inkFaint, fontSize: 12),
           ),
@@ -90,6 +94,8 @@ class WeeklyReportCard extends StatelessWidget {
           else ...[
             Text(
               report.summary,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(
                 color: ink,
@@ -157,14 +163,19 @@ class _MoodShareRow extends StatelessWidget {
           const SizedBox(width: 8),
           SizedBox(
             width: 88,
-            child: Text(
-              '${mood.weather} $pct%',
-              style: AppFonts.jakarta(
-                color: ink,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${mood.weather} $pct%',
+                maxLines: 1,
+                softWrap: false,
+                style: AppFonts.jakarta(
+                  color: ink,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              overflow: TextOverflow.ellipsis,
             ),
           ),
           const SizedBox(width: 8),
@@ -211,10 +222,13 @@ class _CapsuleBar extends StatelessWidget {
     final bool inside = share >= 0.18;
 
     final Color ink = theme?.textPrimary ?? MoodTheme.ink;
+    final double textScale = MediaQuery.textScalerOf(context).scale(1);
     final Widget bar = ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 20,
+        // 20px at normal scale; grows with capped font scale so
+        // the percentage inside never clips.
+        height: 14 + 6 * textScale,
         // v1.12.1 — ink track (white 0.35 vanished on light glass).
         color: ink.withValues(alpha: 0.18),
         child: Align(
@@ -246,12 +260,17 @@ class _CapsuleBar extends StatelessWidget {
                       alignment: Alignment.centerRight,
                       child: Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: Text(
-                          percentText,
-                          style: AppFonts.jakarta(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            percentText,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: AppFonts.jakarta(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
@@ -269,12 +288,17 @@ class _CapsuleBar extends StatelessWidget {
       children: [
         Expanded(child: bar),
         const SizedBox(width: 6),
-        Text(
-          percentText,
-          style: AppFonts.jakarta(
-            color: theme?.textPrimary ?? MoodTheme.ink,
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            percentText,
+            maxLines: 1,
+            softWrap: false,
+            style: AppFonts.jakarta(
+              color: theme?.textPrimary ?? MoodTheme.ink,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
       ],

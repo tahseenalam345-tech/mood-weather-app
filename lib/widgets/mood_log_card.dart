@@ -58,6 +58,8 @@ class MoodLogCard extends StatelessWidget {
         children: [
           Text(
             'MOOD LOG — THIS WEEK',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(
               color: ink,
@@ -69,6 +71,8 @@ class MoodLogCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '$loggedDays/${days.length} days logged',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: AppFonts.jakarta(color: inkFaint, fontSize: 12),
           ),
@@ -181,21 +185,31 @@ class _DayPill extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 5),
-          Text(
-            weekday,
-            style: AppFonts.jakarta(
-              color: isToday ? ink : inkSoft,
-              fontSize: 11,
-              fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              weekday,
+              maxLines: 1,
+              softWrap: false,
+              style: AppFonts.jakarta(
+                color: isToday ? ink : inkSoft,
+                fontSize: 11,
+                fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+              ),
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            '${day.date.day}',
-            style: AppFonts.jakarta(
-              color: ink,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${day.date.day}',
+              maxLines: 1,
+              softWrap: false,
+              style: AppFonts.jakarta(
+                color: ink,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ],

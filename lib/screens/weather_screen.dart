@@ -333,6 +333,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
               Text(
                 'Weather',
                 textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppFonts.jakarta(
                   color: theme.headerTextColor,
                   fontSize: 20,
@@ -378,6 +380,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
                       ? 'Live · WeatherAPI.com'
                       : 'Live · Open-Meteo',
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppFonts.jakarta(
                     color: inkSoft,
                     fontSize: 11,
@@ -479,6 +483,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
         child: Text(
           _searchError!,
           textAlign: TextAlign.center,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
           style: AppFonts.jakarta(color: inkSoft, fontSize: 14),
         ),
       );
@@ -490,6 +496,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
         child: Text(
           'No city found for "$_query".',
           textAlign: TextAlign.center,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
           style: AppFonts.jakarta(color: inkSoft, fontSize: 14),
         ),
       );
@@ -521,6 +529,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
                     Expanded(
                       child: Text(
                         city.display,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppFonts.jakarta(
                           color: ink,
                           fontSize: 15,
@@ -528,9 +538,14 @@ class _WeatherScreenState extends State<WeatherScreen> {
                         ),
                       ),
                     ),
-                    Text(
-                      city.country,
-                      style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        city.country,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
+                      ),
                     ),
                   ],
                 ),
@@ -543,8 +558,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
   }
 
   Widget _cityChips(MoodTheme theme) {
+    // Horizontal list needs a bounded height; derive it from
+    // the (clamped) text scale instead of fixing 38 px, so
+    // chip labels grow instead of clipping.
+    final double textScale = MediaQuery.textScalerOf(context).scale(1);
     return SizedBox(
-      height: 38,
+      height: 22 + 16 * textScale,
       child: ListView(
         physics: kLightScrollPhysics,
         scrollDirection: Axis.horizontal,
@@ -586,6 +605,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
+          constraints: const BoxConstraints(maxWidth: 220),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             // v1.12.1 — opaque deepened accent under the white
@@ -602,12 +622,17 @@ class _WeatherScreenState extends State<WeatherScreen> {
             children: [
               Icon(icon, size: 16, color: selected ? Colors.white : ink),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: AppFonts.jakarta(
-                  color: selected ? Colors.white : ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.jakarta(
+                    color: selected ? Colors.white : ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -624,6 +649,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
   Widget _heroCard(WeatherDetail d, MoodTheme theme) {
     final Color ink = theme.textPrimary;
     final Color inkSoft = theme.textSecondary;
+    // v1.14.0: condition artwork shrinks on compact phones so
+    // the city / temperature column never gets squeezed into
+    // one-letter wrapping beside a fixed 104 px icon.
+    final double iconSize = ((MediaQuery.sizeOf(context).width - 79) * 0.36)
+        .clamp(72.0, 104.0);
     return GlassCard(
       accent: theme.accent,
       theme: theme,
@@ -639,6 +669,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
                   children: [
                     Text(
                       d.cityName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: AppFonts.jakarta(
                         color: ink,
                         fontSize: 22,
@@ -651,6 +683,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
                       d.country.isEmpty
                           ? _formatLocalTime(d.localTime)
                           : '${d.country} · ${_formatLocalTime(d.localTime)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: AppFonts.jakarta(
                         color: inkSoft,
                         fontSize: 13,
@@ -661,14 +695,22 @@ class _WeatherScreenState extends State<WeatherScreen> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          widget.temperatureUnit.format(d.temperatureC),
-                          style: AppFonts.jakarta(
-                            color: ink,
-                            fontSize: 56,
-                            fontWeight: FontWeight.w800,
-                            height: 1.0,
-                            shadows: _textShadow(theme),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              widget.temperatureUnit.format(d.temperatureC),
+                              maxLines: 1,
+                              softWrap: false,
+                              style: AppFonts.jakarta(
+                                color: ink,
+                                fontSize: 56,
+                                fontWeight: FontWeight.w800,
+                                height: 1.0,
+                                shadows: _textShadow(theme),
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -680,6 +722,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
                               children: [
                                 Text(
                                   d.conditionLabel,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppFonts.jakarta(
                                     color: ink,
                                     fontSize: 16,
@@ -690,6 +734,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
                                 const SizedBox(height: 2),
                                 Text(
                                   'Feels like ${widget.temperatureUnit.format(d.feelsLikeC)}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppFonts.jakarta(
                                     color: inkSoft,
                                     fontSize: 13,
@@ -700,6 +746,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
                                 Text(
                                   'H: ${widget.temperatureUnit.format(d.tempMaxC)}  •  '
                                   'L: ${widget.temperatureUnit.format(d.tempMinC)}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppFonts.jakarta(
                                     color: inkSoft,
                                     fontSize: 13,
@@ -722,7 +770,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
               WeatherConditionIcon(
                 condition: d.condition,
                 isDay: d.isDay,
-                size: 104,
+                size: iconSize,
                 color: ink,
               ),
             ],
@@ -745,6 +793,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
         children: [
           Text(
             'NEXT 24 HOURS',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: ink,
               fontSize: 13,
@@ -755,7 +805,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 116,
+            // Horizontal strip height follows the clamped text
+            // scale (116 px at 1.0) instead of clipping card
+            // text at larger settings.
+            height: 86 + 30 * MediaQuery.textScalerOf(context).scale(1),
             child: ListView(
               physics: kLightScrollPhysics,
               scrollDirection: Axis.horizontal,
@@ -846,6 +899,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
         children: [
           Text(
             index == 0 ? 'Now' : _formatHour(h.time),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: ink,
               fontSize: 12,
@@ -861,26 +917,36 @@ class _WeatherScreenState extends State<WeatherScreen> {
             color: ink,
           ),
           const SizedBox(height: 6),
-          Text(
-            h.precipProbability > 0 ? '${h.precipProbability}%' : '—',
-            style: AppFonts.jakarta(
-              // v1.12.1 — light blue only on dark scenes.
-              color: theme.isDarkScene
-                  ? const Color(0xFF7FB8FF)
-                  : const Color(0xFF1663B8),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              shadows: _textShadow(theme),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              h.precipProbability > 0 ? '${h.precipProbability}%' : '—',
+              maxLines: 1,
+              softWrap: false,
+              style: AppFonts.jakarta(
+                // v1.12.1 — light blue only on dark scenes.
+                color: theme.isDarkScene
+                    ? const Color(0xFF7FB8FF)
+                    : const Color(0xFF1663B8),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                shadows: _textShadow(theme),
+              ),
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            widget.temperatureUnit.format(h.temperatureC),
-            style: AppFonts.jakarta(
-              color: inkSoft,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              shadows: _textShadow(theme),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              widget.temperatureUnit.format(h.temperatureC),
+              maxLines: 1,
+              softWrap: false,
+              style: AppFonts.jakarta(
+                color: inkSoft,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                shadows: _textShadow(theme),
+              ),
             ),
           ),
         ],
@@ -913,6 +979,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
         children: [
           Text(
             _formatHour(time),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: ink,
               fontSize: 12,
@@ -923,23 +992,33 @@ class _WeatherScreenState extends State<WeatherScreen> {
           const SizedBox(height: 6),
           _SunEventIcon(isSunrise: isSunrise, size: 30, color: ink),
           const SizedBox(height: 6),
-          Text(
-            isSunrise ? 'Sunrise' : 'Sunset',
-            style: AppFonts.jakarta(
-              color: ink,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              shadows: _textShadow(theme),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              isSunrise ? 'Sunrise' : 'Sunset',
+              maxLines: 1,
+              softWrap: false,
+              style: AppFonts.jakarta(
+                color: ink,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                shadows: _textShadow(theme),
+              ),
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            _formatHHMM(time),
-            style: AppFonts.jakarta(
-              color: inkSoft,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              shadows: _textShadow(theme),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _formatHHMM(time),
+              maxLines: 1,
+              softWrap: false,
+              style: AppFonts.jakarta(
+                color: inkSoft,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                shadows: _textShadow(theme),
+              ),
             ),
           ),
         ],
@@ -971,6 +1050,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
         children: [
           Text(
             'BY DAY',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: ink,
               fontSize: 13,
@@ -987,13 +1068,21 @@ class _WeatherScreenState extends State<WeatherScreen> {
                 children: [
                   SizedBox(
                     width: 52,
-                    child: Text(
-                      _dayLabel(days[i].date, d.localTime),
-                      style: AppFonts.jakarta(
-                        color: ink,
-                        fontSize: 14,
-                        fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600,
-                        shadows: _textShadow(theme),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _dayLabel(days[i].date, d.localTime),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: AppFonts.jakarta(
+                          color: ink,
+                          fontSize: 14,
+                          fontWeight: i == 0
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          shadows: _textShadow(theme),
+                        ),
                       ),
                     ),
                   ),
@@ -1021,21 +1110,28 @@ class _WeatherScreenState extends State<WeatherScreen> {
                                         .withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: Text(
-                              '${days[i].precipProbability}%',
-                              textAlign: TextAlign.center,
-                              style: AppFonts.jakarta(
-                                color: theme.isDarkScene
-                                    ? const Color(0xFF9CC8FF)
-                                    : const Color(0xFF1663B8),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${days[i].precipProbability}%',
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: AppFonts.jakarta(
+                                  color: theme.isDarkScene
+                                      ? const Color(0xFF9CC8FF)
+                                      : const Color(0xFF1663B8),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           )
                         : Text(
                             '—',
                             textAlign: TextAlign.center,
+                            maxLines: 1,
+                            softWrap: false,
                             style: AppFonts.jakarta(
                               color: inkSoft,
                               fontSize: 12,
@@ -1045,13 +1141,19 @@ class _WeatherScreenState extends State<WeatherScreen> {
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 30,
-                    child: Text(
-                      widget.temperatureUnit.format(days[i].tempMinC),
-                      textAlign: TextAlign.right,
-                      style: AppFonts.jakarta(
-                        color: inkSoft,
-                        fontSize: 14,
-                        shadows: _textShadow(theme),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        widget.temperatureUnit.format(days[i].tempMinC),
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: AppFonts.jakarta(
+                          color: inkSoft,
+                          fontSize: 14,
+                          shadows: _textShadow(theme),
+                        ),
                       ),
                     ),
                   ),
@@ -1068,14 +1170,20 @@ class _WeatherScreenState extends State<WeatherScreen> {
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 30,
-                    child: Text(
-                      widget.temperatureUnit.format(days[i].tempMaxC),
-                      textAlign: TextAlign.right,
-                      style: AppFonts.jakarta(
-                        color: ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        shadows: _textShadow(theme),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        widget.temperatureUnit.format(days[i].tempMaxC),
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: AppFonts.jakarta(
+                          color: ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          shadows: _textShadow(theme),
+                        ),
                       ),
                     ),
                   ),
@@ -1102,98 +1210,111 @@ class _WeatherScreenState extends State<WeatherScreen> {
   // ------------------------------------------------------------------
 
   Widget _metricsGrid(WeatherDetail d, MoodTheme theme) {
-    return GridView(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        // 1.35 (was 1.45): tiles ~8px taller on a 360dp phone so the
-        // UV level bar, wind lines and sun-arc times fit inside with
-        // margin to spare — v4.14.0 overflowed by 3.8–14px here.
-        childAspectRatio: 1.35,
-      ),
-      children: [
-        _metricTile(
-          theme: theme,
-          icon: Icons.wb_sunny_outlined,
-          label: 'UV INDEX',
-          value: d.uvIndex == null ? '—' : d.uvIndex!.toStringAsFixed(0),
-          sub: d.uvIndex == null ? 'Not reported' : _uvLevel(d.uvIndex!),
-          footer: d.uvIndex == null
-              ? null
-              : _LevelBar(
-                  value: d.uvIndex! / 11,
-                  gradient: const LinearGradient(
-                    colors: <Color>[
-                      Color(0xFF4CAF50),
-                      Color(0xFFFFC107),
-                      Color(0xFFFF5722),
-                      Color(0xFF9C27B0),
-                    ],
-                  ),
+    // v1.14.0: intrinsic-height two-column rows instead of an
+    // aspect-ratio grid. Each row is as tall as its tallest
+    // tile's real content, so UV bar / wind lines / sun-arc
+    // times can never overflow vertically on narrow phones or
+    // at larger text scales.
+    final List<Widget> tiles = <Widget>[
+      _metricTile(
+        theme: theme,
+        icon: Icons.wb_sunny_outlined,
+        label: 'UV INDEX',
+        value: d.uvIndex == null ? '—' : d.uvIndex!.toStringAsFixed(0),
+        sub: d.uvIndex == null ? 'Not reported' : _uvLevel(d.uvIndex!),
+        footer: d.uvIndex == null
+            ? null
+            : _LevelBar(
+                value: d.uvIndex! / 11,
+                gradient: const LinearGradient(
+                  colors: <Color>[
+                    Color(0xFF4CAF50),
+                    Color(0xFFFFC107),
+                    Color(0xFFFF5722),
+                    Color(0xFF9C27B0),
+                  ],
                 ),
-        ),
-        _metricTile(
+              ),
+      ),
+      _metricTile(
+        theme: theme,
+        icon: Icons.air_outlined,
+        label: 'WIND',
+        value: '${d.windKmh.round()} km/h',
+        sub:
+            '${d.windCompass} · Gusts '
+            '${d.windGustKmh == null ? '—' : '${d.windGustKmh!.round()} km/h'}',
+        // v4.14.1: the "blowing toward …" compass footer is gone —
+        // it duplicated the ENE direction above and overflowed the
+        // tile by 14px (plus a horizontal strip on the right edge).
+      ),
+      _metricTile(
+        theme: theme,
+        icon: Icons.water_drop_outlined,
+        label: 'HUMIDITY',
+        value: '${d.humidity}%',
+        sub: d.dewPointC == null
+            ? 'Dew point —'
+            : 'Dew point ${widget.temperatureUnit.format(d.dewPointC!)}',
+      ),
+      _metricTile(
+        theme: theme,
+        icon: Icons.visibility_outlined,
+        // v4.14.1: was 'VISIBILITY · PRESSURE' — truncated to
+        // 'VISIBILITY · PR…' on narrow phones. Pressure + AQI live
+        // in the sub-line below, where they fit.
+        label: 'VISIBILITY',
+        value: d.visibilityKm == null
+            ? '—'
+            : '${d.visibilityKm!.toStringAsFixed(0)} km',
+        // v4.14.1: dropped the trailing AQI word label ('Unhealthy'
+        // was cut mid-word to 'Unh…'); the number alone fits cleanly.
+        sub:
+            '${d.pressureHpa.round()} hPa'
+            '${d.usAqi == null ? '' : '  ·  AQI ${d.usAqi}'}',
+      ),
+      _metricTile(
+        theme: theme,
+        icon: Icons.wb_twilight_outlined,
+        label: 'SUNRISE & SUNSET',
+        value: '',
+        sub: '',
+        footer: _SunArc(
+          sunrise: d.sunrise,
+          sunset: d.sunset,
+          now: d.localTime,
           theme: theme,
-          icon: Icons.air_outlined,
-          label: 'WIND',
-          value: '${d.windKmh.round()} km/h',
-          sub:
-              '${d.windCompass} · Gusts '
-              '${d.windGustKmh == null ? '—' : '${d.windGustKmh!.round()} km/h'}',
-          // v4.14.1: the "blowing toward …" compass footer is gone —
-          // it duplicated the ENE direction above and overflowed the
-          // tile by 14px (plus a horizontal strip on the right edge).
         ),
-        _metricTile(
-          theme: theme,
-          icon: Icons.water_drop_outlined,
-          label: 'HUMIDITY',
-          value: '${d.humidity}%',
-          sub: d.dewPointC == null
-              ? 'Dew point —'
-              : 'Dew point ${widget.temperatureUnit.format(d.dewPointC!)}',
-        ),
-        _metricTile(
-          theme: theme,
-          icon: Icons.visibility_outlined,
-          // v4.14.1: was 'VISIBILITY · PRESSURE' — truncated to
-          // 'VISIBILITY · PR…' on narrow phones. Pressure + AQI live
-          // in the sub-line below, where they fit.
-          label: 'VISIBILITY',
-          value: d.visibilityKm == null
-              ? '—'
-              : '${d.visibilityKm!.toStringAsFixed(0)} km',
-          // v4.14.1: dropped the trailing AQI word label ('Unhealthy'
-          // was cut mid-word to 'Unh…'); the number alone fits cleanly.
-          sub:
-              '${d.pressureHpa.round()} hPa'
-              '${d.usAqi == null ? '' : '  ·  AQI ${d.usAqi}'}',
-        ),
-        _metricTile(
-          theme: theme,
-          icon: Icons.wb_twilight_outlined,
-          label: 'SUNRISE & SUNSET',
-          value: '',
-          sub: '',
-          footer: _SunArc(
-            sunrise: d.sunrise,
-            sunset: d.sunset,
-            now: d.localTime,
-            theme: theme,
+      ),
+      _metricTile(
+        theme: theme,
+        icon: Icons.umbrella_outlined,
+        label: 'PRECIPITATION',
+        value: '${d.precipMm.toStringAsFixed(1)} mm',
+        // v4.14.1: was 'Today · Cloud cover 33%' — the trailing '%'
+        // was cut off on narrow phones; 'Clouds' fits whole.
+        sub: 'Today · Clouds ${d.cloudCoverPct}%',
+      ),
+    ];
+    return Column(
+      children: [
+        for (int i = 0; i < tiles.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: tiles[i]),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: i + 1 < tiles.length
+                      ? tiles[i + 1]
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
           ),
-        ),
-        _metricTile(
-          theme: theme,
-          icon: Icons.umbrella_outlined,
-          label: 'PRECIPITATION',
-          value: '${d.precipMm.toStringAsFixed(1)} mm',
-          // v4.14.1: was 'Today · Cloud cover 33%' — the trailing '%'
-          // was cut off on narrow phones; 'Clouds' fits whole.
-          sub: 'Today · Clouds ${d.cloudCoverPct}%',
-        ),
+        ],
       ],
     );
   }
@@ -1242,13 +1363,19 @@ class _WeatherScreenState extends State<WeatherScreen> {
           ),
           if (value.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(
-              value,
-              style: AppFonts.jakarta(
-                color: ink,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                shadows: _textShadow(theme),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                softWrap: false,
+                style: AppFonts.jakarta(
+                  color: ink,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  shadows: _textShadow(theme),
+                ),
               ),
             ),
           ],
@@ -1301,6 +1428,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
             Text(
               'Loading live weather for ${_city.name}…',
               textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
               style: AppFonts.jakarta(color: ink, fontSize: 14),
             ),
           ],
@@ -1322,6 +1451,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
           Text(
             'Weather is unavailable',
             textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: ink,
               fontSize: 16,
@@ -1332,6 +1463,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
           Text(
             _error ?? 'Check your connection and try again.',
             textAlign: TextAlign.center,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(color: inkSoft, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 14),
@@ -1346,6 +1479,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
               ),
               child: Text(
                 'Try again',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
                 style: AppFonts.jakarta(
                   color: Colors.white,
                   fontSize: 14,
@@ -1645,13 +1781,30 @@ class _SunArc extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              sunrise == null ? '—' : _hhmm(sunrise!),
-              style: AppFonts.jakarta(color: inkSoft, fontSize: 11),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  sunrise == null ? '—' : _hhmm(sunrise!),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: AppFonts.jakarta(color: inkSoft, fontSize: 11),
+                ),
+              ),
             ),
-            Text(
-              sunset == null ? '—' : _hhmm(sunset!),
-              style: AppFonts.jakarta(color: inkSoft, fontSize: 11),
+            const SizedBox(width: 8),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  sunset == null ? '—' : _hhmm(sunset!),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: AppFonts.jakarta(color: inkSoft, fontSize: 11),
+                ),
+              ),
             ),
           ],
         ),

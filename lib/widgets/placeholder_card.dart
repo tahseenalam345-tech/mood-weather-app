@@ -41,13 +41,17 @@ class PlaceholderCard extends StatelessWidget {
             children: [
               Icon(icon, color: ink, size: 20),
               const SizedBox(width: 8),
-              Text(
-                title,
-                style: AppFonts.jakarta(
-                  color: ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.jakarta(
+                    color: ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
                 ),
               ),
             ],
@@ -55,11 +59,7 @@ class PlaceholderCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             message,
-            style: AppFonts.jakarta(
-              color: inkSoft,
-              fontSize: 14,
-              height: 1.4,
-            ),
+            style: AppFonts.jakarta(color: inkSoft, fontSize: 14, height: 1.4),
           ),
         ],
       ),

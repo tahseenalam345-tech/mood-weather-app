@@ -858,6 +858,8 @@ class _ReportScreenState extends State<ReportScreen>
             children: [
               Text(
                 'Mood Report',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: AppFonts.jakarta(
                   color: _headerColor,
@@ -872,6 +874,8 @@ class _ReportScreenState extends State<ReportScreen>
                     ? 'Your moods, turned into patterns.'
                     : '${data.total} ${data.total == 1 ? 'entry' : 'entries'} · '
                           '${_range.cardLabel}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: AppFonts.jakarta(
                   color: _headerColor.withValues(alpha: 0.9),
@@ -903,13 +907,18 @@ class _ReportScreenState extends State<ReportScreen>
             child: GestureDetector(
               onTap: () => _setRange(range),
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: selected ? _filledAccent : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
                   range.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: AppFonts.jakarta(
                     color: selected ? Colors.white : inkSoft,
@@ -931,6 +940,8 @@ class _ReportScreenState extends State<ReportScreen>
       children: [
         Text(
           title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: AppFonts.jakarta(
             color: ink,
             fontSize: 13,
@@ -942,6 +953,8 @@ class _ReportScreenState extends State<ReportScreen>
           const SizedBox(height: 4),
           Text(
             sub,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: widget.theme?.textSecondary ?? MoodTheme.inkSoft,
               fontSize: 12,
@@ -982,17 +995,24 @@ class _ReportScreenState extends State<ReportScreen>
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
         child: Column(
           children: [
-            Text(
-              value,
-              style: AppFonts.jakarta(
-                color: ink,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                maxLines: 1,
+                softWrap: false,
+                style: AppFonts.jakarta(
+                  color: ink,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             const SizedBox(height: 2),
             Text(
               label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: AppFonts.jakarta(color: inkSoft, fontSize: 11),
             ),
@@ -1043,90 +1063,133 @@ class _ReportScreenState extends State<ReportScreen>
         children: [
           _sectionTitle('MOOD DISTRIBUTION', ink),
           const SizedBox(height: 16),
-          Center(
-            child: SizedBox(
-              width: 220,
-              height: 220,
-              child: GestureDetector(
-                onTapUp: (details) {
-                  final Offset local = details.localPosition;
-                  final Offset center = const Offset(110, 110);
-                  final Offset d = local - center;
-                  final double radius = d.distance;
-                  // Only the ring itself is tappable (not the hole).
-                  if (radius < 60 || radius > 112) return;
-                  double angle =
-                      (math.atan2(d.dy, d.dx) + math.pi / 2) % (math.pi * 2);
-                  for (final _DonutArc arc in arcs) {
-                    final double end = arc.start + arc.sweep;
-                    // Arcs are stored from -pi/2; normalise to 0..2pi.
-                    final double s = (arc.start + math.pi / 2) % (math.pi * 2);
-                    final double e = (end + math.pi / 2) % (math.pi * 2);
-                    final bool inside = s <= e
-                        ? angle >= s && angle <= e
-                        : angle >= s || angle <= e;
-                    if (inside) {
-                      setState(() {
-                        _selectedMood = _selectedMood == arc.mood
-                            ? null
-                            : arc.mood;
-                      });
-                      return;
-                    }
-                  }
-                },
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    AnimatedBuilder(
-                      animation: _anim,
-                      builder: (context, _) => CustomPaint(
-                        size: const Size(220, 220),
-                        painter: _DonutPainter(
-                          arcs: arcs,
-                          progress: _anim.value,
-                          selected: _selectedMood,
-                          lightScene: _lightScene,
-                        ),
-                      ),
-                    ),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Full 220px donut whenever it fits; shrink with the
+              // card on narrow phones instead of forcing overflow.
+              final double donutSize = constraints.maxWidth
+                  .clamp(180.0, 220.0)
+                  .toDouble();
+              return Center(
+                child: SizedBox(
+                  width: donutSize,
+                  height: donutSize,
+                  child: GestureDetector(
+                    onTapUp: (details) {
+                      final Offset local = details.localPosition;
+                      final Offset center = Offset(
+                        donutSize / 2,
+                        donutSize / 2,
+                      );
+                      final Offset d = local - center;
+                      final double radius = d.distance;
+                      final double scale = donutSize / 220;
+                      // Only the ring itself is tappable (not the hole).
+                      if (radius < 60 * scale || radius > 112 * scale) {
+                        return;
+                      }
+                      double angle =
+                          (math.atan2(d.dy, d.dx) + math.pi / 2) %
+                          (math.pi * 2);
+                      for (final _DonutArc arc in arcs) {
+                        final double end = arc.start + arc.sweep;
+                        // Arcs are stored from -pi/2; normalise to 0..2pi.
+                        final double s =
+                            (arc.start + math.pi / 2) % (math.pi * 2);
+                        final double e = (end + math.pi / 2) % (math.pi * 2);
+                        final bool inside = s <= e
+                            ? angle >= s && angle <= e
+                            : angle >= s || angle <= e;
+                        if (inside) {
+                          setState(() {
+                            _selectedMood = _selectedMood == arc.mood
+                                ? null
+                                : arc.mood;
+                          });
+                          return;
+                        }
+                      }
+                    },
+                    child: Stack(
+                      alignment: Alignment.center,
                       children: [
-                        Text(
-                          spotlight == null ? '—' : spotlight.labelRoman,
-                          style: AppFonts.jakarta(
-                            color: ink,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
+                        AnimatedBuilder(
+                          animation: _anim,
+                          builder: (context, _) => CustomPaint(
+                            size: Size(donutSize, donutSize),
+                            painter: _DonutPainter(
+                              arcs: arcs,
+                              progress: _anim.value,
+                              selected: _selectedMood,
+                              lightScene: _lightScene,
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          spotlight == null
-                              ? 'No entries'
-                              : '${_pct(spotlightShare)}% · $spotlightCount '
-                                    '${spotlightCount == 1 ? 'entry' : 'entries'}',
-                          style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _selectedMood == null
-                              ? 'DOMINANT MOOD'
-                              : 'TAP AGAIN TO CLEAR',
-                          style: AppFonts.jakarta(
-                            color: inkFaint,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 1.0,
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: donutSize * 0.58,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  spotlight == null
+                                      ? '—'
+                                      : spotlight.labelRoman,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: AppFonts.jakarta(
+                                    color: ink,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  spotlight == null
+                                      ? 'No entries'
+                                      : '${_pct(spotlightShare)}% · '
+                                            '$spotlightCount '
+                                            '${spotlightCount == 1 ? 'entry' : 'entries'}',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: AppFonts.jakarta(
+                                    color: inkSoft,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  _selectedMood == null
+                                      ? 'DOMINANT MOOD'
+                                      : 'TAP AGAIN TO CLEAR',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: AppFonts.jakarta(
+                                    color: inkFaint,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 1.0,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
           const SizedBox(height: 14),
           ...Mood.values.map((mood) {
@@ -1159,6 +1222,8 @@ class _ReportScreenState extends State<ReportScreen>
                     Expanded(
                       child: Text(
                         mood.labelRoman,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppFonts.jakarta(
                           color: ink.withValues(alpha: dimmed ? 0.68 : 1.0),
                           fontSize: 14,
@@ -1170,6 +1235,8 @@ class _ReportScreenState extends State<ReportScreen>
                     ),
                     Text(
                       '$count',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppFonts.jakarta(
                         color: inkSoft,
                         fontSize: 13,
@@ -1179,10 +1246,16 @@ class _ReportScreenState extends State<ReportScreen>
                     const SizedBox(width: 8),
                     SizedBox(
                       width: 52,
-                      child: Text(
-                        '${_pct(share)}%',
-                        textAlign: TextAlign.right,
-                        style: AppFonts.jakarta(color: inkSoft, fontSize: 13),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '${_pct(share)}%',
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.right,
+                          style: AppFonts.jakarta(color: inkSoft, fontSize: 13),
+                        ),
                       ),
                     ),
                   ],
@@ -1255,20 +1328,42 @@ class _ReportScreenState extends State<ReportScreen>
             ),
             const SizedBox(height: 6),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  _shortDate(points.first.day),
-                  style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _shortDate(points.first.day),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                    ),
+                  ),
                 ),
                 if (points.length > 2)
-                  Text(
-                    _shortDate(points[points.length ~/ 2].day),
-                    style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _shortDate(points[points.length ~/ 2].day),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                      ),
+                    ),
                   ),
-                Text(
-                  _shortDate(points.last.day),
-                  style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      _shortDate(points.last.day),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -1375,6 +1470,8 @@ class _ReportScreenState extends State<ReportScreen>
                       Expanded(
                         child: Text(
                           bucket.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: AppFonts.jakarta(
                             color: ink,
                             fontSize: 14,
@@ -1382,13 +1479,19 @@ class _ReportScreenState extends State<ReportScreen>
                           ),
                         ),
                       ),
-                      Text(
-                        dominant == null
-                            ? '—'
-                            : '${dominant.labelRoman} · ${entries.length} '
-                                  '${entries.length == 1 ? 'entry' : 'entries'}'
-                                  '${avg == null ? '' : ' · avg ${avg.toStringAsFixed(1)}'}',
-                        style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          dominant == null
+                              ? '—'
+                              : '${dominant.labelRoman} · ${entries.length} '
+                                    '${entries.length == 1 ? 'entry' : 'entries'}'
+                                    '${avg == null ? '' : ' · avg ${avg.toStringAsFixed(1)}'}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
+                        ),
                       ),
                     ],
                   ),
@@ -1509,6 +1612,8 @@ class _ReportScreenState extends State<ReportScreen>
       children: [
         Text(
           title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: AppFonts.jakarta(
             color: color,
             fontSize: 11,
@@ -1530,6 +1635,8 @@ class _ReportScreenState extends State<ReportScreen>
                       Expanded(
                         child: Text(
                           row.key,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppFonts.jakarta(
                             color: ink,
                             fontSize: 13,
@@ -1539,6 +1646,8 @@ class _ReportScreenState extends State<ReportScreen>
                       ),
                       Text(
                         '×${row.value}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppFonts.jakarta(
                           color: inkSoft,
                           fontSize: 13,
@@ -1587,25 +1696,44 @@ class _ReportScreenState extends State<ReportScreen>
                     children: [
                       SizedBox(
                         width: 88,
-                        child: Text(
-                          slot.label,
-                          style: AppFonts.jakarta(
-                            color: ink,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            slot.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: AppFonts.jakarta(
+                              color: ink,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
-                      Text(
-                        slot.hours,
-                        style: AppFonts.jakarta(color: inkFaint, fontSize: 11),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          slot.hours,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppFonts.jakarta(
+                            color: inkFaint,
+                            fontSize: 11,
+                          ),
+                        ),
                       ),
-                      const Spacer(),
-                      Text(
-                        dominant == null
-                            ? '—'
-                            : '${dominant.labelRoman} · ${entries.length}',
-                        style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          dominant == null
+                              ? '—'
+                              : '${dominant.labelRoman} · ${entries.length}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
+                        ),
                       ),
                     ],
                   ),
@@ -1655,6 +1783,9 @@ class _ReportScreenState extends State<ReportScreen>
             icon: const Icon(Icons.share_outlined, size: 18),
             label: Text(
               'Share Summary Card',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: AppFonts.jakarta(fontWeight: FontWeight.w700),
             ),
             style: FilledButton.styleFrom(
@@ -1681,6 +1812,9 @@ class _ReportScreenState extends State<ReportScreen>
                 : const Icon(Icons.download_outlined, size: 18),
             label: Text(
               _exporting ? 'Preparing CSV…' : 'Export CSV (${data.total})',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: AppFonts.jakarta(fontWeight: FontWeight.w700),
             ),
             style: OutlinedButton.styleFrom(
@@ -1878,7 +2012,8 @@ class _DonutPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final Offset center = Offset(size.width / 2, size.height / 2);
-    const double radius = 78;
+    final double scale = size.width / 220;
+    final double radius = 78 * scale;
     for (final _DonutArc arc in arcs) {
       final bool isSelected = selected == arc.mood;
       final bool dimmed = selected != null && !isSelected;
@@ -1886,7 +2021,7 @@ class _DonutPainter extends CustomPainter {
       _paint
         ..color = (lightScene ? arcTheme.filledAccent : arcTheme.accent)
             .withValues(alpha: dimmed ? 0.35 : 1.0)
-        ..strokeWidth = isSelected ? 34 : 26;
+        ..strokeWidth = (isSelected ? 34 : 26) * scale;
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         arc.start,

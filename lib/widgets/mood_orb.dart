@@ -24,6 +24,7 @@ class MoodOrb extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.floatDelay = Duration.zero,
+    this.size = 70,
   });
 
   final Mood mood;
@@ -33,6 +34,10 @@ class MoodOrb extends StatelessWidget {
 
   /// Stagger for the floating animation (set by the grid position).
   final Duration floatDelay;
+
+  /// Responsive orb diameter from Home's LayoutBuilder
+  /// (v1.14.0). Defaults to the original 70 px design size.
+  final double size;
 
   /// Asset path for one mood's 3D orb PNG.
   static String assetFor(Mood mood) {
@@ -69,10 +74,11 @@ class MoodOrb extends StatelessWidget {
                 // transforms composite instead of repainting.
                 child: RepaintBoundary(
                   child: Container(
-                    // v4.5 — 70 px (was 84 px), so both rows of 3 orbs
-                    // fit above the bottom nav with zero scrolling.
-                    width: 70,
-                    height: 70,
+                    // v1.14.0 — diameter follows the grid cell
+                    // width (61 px at 320 wide, 70 px at 360,
+                    // capped at 76 px on large phones).
+                    width: size,
+                    height: size,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       boxShadow: [
@@ -94,19 +100,25 @@ class MoodOrb extends StatelessWidget {
                     ),
                     child: Image.asset(
                       MoodOrb.assetFor(mood),
-                      width: 70,
-                      height: 70,
+                      width: size,
+                      height: size,
                       fit: BoxFit.contain,
                       // v1.8.0 perf: decode at exact display size
-                      // (70 dp x device pixel ratio) — same pixels on
-                      // screen, far less memory/decode work.
-                      cacheWidth: (70 * MediaQuery.devicePixelRatioOf(context))
-                          .round(),
-                      cacheHeight: (70 * MediaQuery.devicePixelRatioOf(context))
-                          .round(),
+                      // (diameter x device pixel ratio) — same
+                      // pixels on screen, far less memory work.
+                      cacheWidth:
+                          (size * MediaQuery.devicePixelRatioOf(context))
+                              .round(),
+                      cacheHeight:
+                          (size * MediaQuery.devicePixelRatioOf(context))
+                              .round(),
                       filterQuality: FilterQuality.medium,
                       errorBuilder: (context, error, stackTrace) =>
-                          _FallbackOrb(mood: mood, orbTheme: orbTheme),
+                          _FallbackOrb(
+                            mood: mood,
+                            orbTheme: orbTheme,
+                            size: size,
+                          ),
                     ),
                   ),
                 ),
@@ -158,17 +170,22 @@ class MoodOrb extends StatelessWidget {
 /// pull before the delivered asset files are placed). Keeps the
 /// selector usable instead of a broken image.
 class _FallbackOrb extends StatelessWidget {
-  const _FallbackOrb({required this.mood, required this.orbTheme});
+  const _FallbackOrb({
+    required this.mood,
+    required this.orbTheme,
+    required this.size,
+  });
 
   final Mood mood;
   final MoodTheme orbTheme;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      // v4.5 — 70 px to match the real orb.
-      width: 70,
-      height: 70,
+      // Match the responsive real-orb diameter.
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
@@ -190,14 +207,14 @@ class _FallbackOrb extends StatelessWidget {
       child: Stack(
         children: [
           Positioned(
-            top: 9,
-            left: 12,
+            top: size * 0.13,
+            left: size * 0.17,
             child: Container(
-              width: 25,
-              height: 13,
+              width: size * 0.36,
+              height: size * 0.19,
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.75),
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(size * 0.1),
               ),
             ),
           ),
@@ -207,7 +224,7 @@ class _FallbackOrb extends StatelessWidget {
             child: Icon(
               mood.icon,
               color: Colors.white,
-              size: 28,
+              size: size * 0.4,
               shadows: const <Shadow>[
                 Shadow(color: Color(0x73000000), blurRadius: 6),
               ],

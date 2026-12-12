@@ -368,6 +368,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Text(
           'Sign out?',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: AppFonts.jakarta(
             color: _kTitle,
             fontSize: 18,
@@ -382,12 +384,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: _kSubtitle)),
+            child: const Text(
+              'Cancel',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: _kSubtitle),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text(
               'Sign out',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(color: Color(0xFFFF8A80)),
             ),
           ),
@@ -421,6 +430,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) => CitySearchSheet(
         service: widget.weatherService,
@@ -761,6 +771,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Text(
           'Clear cached data?',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: AppFonts.jakarta(
             color: _kTitle,
             fontSize: 18,
@@ -776,12 +788,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: _kSubtitle)),
+            child: const Text(
+              'Cancel',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: _kSubtitle),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text(
               'Clear cache',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(color: Color(0xFFFF8A80)),
             ),
           ),
@@ -805,48 +824,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFF1B1F32),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        padding: EdgeInsets.only(
-          left: 22,
-          right: 22,
-          top: 12,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 28,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(2),
+      builder: (context) {
+        final Size screenSize = MediaQuery.sizeOf(context);
+        final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+        final double usableHeight = (screenSize.height - keyboardInset).clamp(
+          0.0,
+          screenSize.height,
+        );
+        final double maxHeight = usableHeight * 0.92 < screenSize.height * 0.88
+            ? usableHeight * 0.92
+            : screenSize.height * 0.88;
+        return Padding(
+          padding: EdgeInsets.only(bottom: keyboardInset),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF1B1F32),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.jakarta(
+                          color: _kTitle,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      child,
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: AppFonts.jakarta(
-                  color: _kTitle,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              child,
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -883,6 +920,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 16),
           Text(
             'Version $_version',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: _kSubtitle,
               fontSize: 13,
@@ -1095,6 +1134,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 Text(
                   'Settings',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: AppFonts.jakarta(
                     color: _kTitle,
@@ -1105,6 +1146,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 4),
                 Text(
                   'Calm, private, yours.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: AppFonts.jakarta(color: _kSubtitle, fontSize: 13),
                 ),
@@ -1127,12 +1170,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ),
                             alignment: Alignment.center,
-                            child: Text(
-                              _initials(_displayName),
-                              style: AppFonts.jakarta(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  _initials(_displayName),
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: AppFonts.jakarta(
+                                    color: Colors.white,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -1143,6 +1194,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               children: [
                                 Text(
                                   _displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppFonts.jakarta(
                                     color: _kTitle,
                                     fontSize: 18,
@@ -1170,6 +1223,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                             : signedIn
                                             ? 'Cloud Sync Active'
                                             : 'Guest Mode',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: AppFonts.jakarta(
                                           color: _kSubtitle,
                                           fontSize: 12.5,
@@ -1183,6 +1238,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   const SizedBox(height: 2),
                                   Text(
                                     user.email,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: AppFonts.jakarta(
                                       color: _kFaint,
                                       fontSize: 12.5,
@@ -1195,6 +1252,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   const SizedBox(height: 2),
                                   Text(
                                     'Moods saved on this device only',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: AppFonts.jakarta(
                                       color: _kFaint,
                                       fontSize: 12.5,
@@ -1270,6 +1329,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         subtitle:
                             'Music follows your mood; '
                             'Tilawat plays recitation instead',
+                        stackTrailingOnNarrow: true,
                         trailing: _SegmentedControl<AudioChoice>(
                           options: const <AudioChoice>[
                             AudioChoice.music,
@@ -1346,14 +1406,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                             const SizedBox(width: 8),
                             SizedBox(
-                              width: 34,
-                              child: Text(
-                                '${(_volume * 100).round()}%',
-                                textAlign: TextAlign.right,
-                                style: AppFonts.jakarta(
-                                  color: _kSubtitle,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
+                              width: 38,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  '${(_volume * 100).round()}%',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  textAlign: TextAlign.right,
+                                  style: AppFonts.jakarta(
+                                    color: _kSubtitle,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1390,17 +1456,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 size: 18,
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                'Remind me at ${_reminderTime.format(context)}',
-                                style: AppFonts.jakarta(
-                                  color: _kTitle,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
+                              Expanded(
+                                child: Text(
+                                  'Remind me at '
+                                  '${_reminderTime.format(context)}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppFonts.jakarta(
+                                    color: _kTitle,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                              const Spacer(),
+                              const SizedBox(width: 8),
                               const Text(
                                 'Change',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: Color(0xFFB7C3F5),
                                   fontSize: 13,
@@ -1460,29 +1533,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const SizedBox(width: 44),
-                            Text(
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final Widget label = Text(
                               'Apply to',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: AppFonts.jakarta(
                                 color: _kTitle,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                               ),
-                            ),
-                            const Spacer(),
-                            _SegmentedControl<WallpaperTarget>(
-                              options: const <WallpaperTarget>[
-                                WallpaperTarget.home,
-                                WallpaperTarget.lock,
-                                WallpaperTarget.both,
+                            );
+                            final Widget control =
+                                _SegmentedControl<WallpaperTarget>(
+                                  options: const <WallpaperTarget>[
+                                    WallpaperTarget.home,
+                                    WallpaperTarget.lock,
+                                    WallpaperTarget.both,
+                                  ],
+                                  labels: const <String>[
+                                    'Home',
+                                    'Lock',
+                                    'Both',
+                                  ],
+                                  selected: _wallpaperTarget,
+                                  onSelected: _setWallpaperTarget,
+                                );
+                            if (constraints.maxWidth < 340) {
+                              return Padding(
+                                padding: const EdgeInsets.only(left: 44),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    label,
+                                    const SizedBox(height: 8),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: control,
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+                            return Row(
+                              children: [
+                                const SizedBox(width: 44),
+                                Expanded(child: label),
+                                const SizedBox(width: 8),
+                                control,
                               ],
-                              labels: const <String>['Home', 'Lock', 'Both'],
-                              selected: _wallpaperTarget,
-                              onSelected: _setWallpaperTarget,
-                            ),
-                          ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 12),
                         Padding(
@@ -1763,6 +1866,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 40),
                 Text(
                   'Mood Weather • Version $_version',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: AppFonts.jakarta(
                     color: _kFaint,
@@ -1774,6 +1879,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 6),
                 Text(
                   'Live weather by Open-Meteo · WeatherAPI.com optional',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: AppFonts.jakarta(color: _kFaint, fontSize: 11.5),
                 ),
@@ -1898,6 +2005,8 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text.toUpperCase(),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
       style: AppFonts.jakarta(
         color: const Color(0xFF93A0BC),
         fontSize: 12,
@@ -1919,6 +2028,7 @@ class _Row extends StatelessWidget {
     required this.subtitle,
     this.trailing,
     this.onTap,
+    this.stackTrailingOnNarrow = false,
   });
 
   final IconData icon;
@@ -1928,49 +2038,78 @@ class _Row extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// Wide trailing controls (Music/Tilawat segmented pill) move
+  /// below the text on narrow phones instead of squeezing the
+  /// title/subtitle into a vertical sliver.
+  final bool stackTrailingOnNarrow;
+
   @override
   Widget build(BuildContext context) {
     final Widget row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: iconTint.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, color: iconTint, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppFonts.jakarta(
-                    color: _kTitle,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w500,
-                  ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final Widget textColumn = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.jakarta(
+                  color: _kTitle,
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w500,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: AppFonts.jakarta(
-                    color: _kSubtitle,
-                    fontSize: 12.5,
-                    height: 1.35,
-                  ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.jakarta(
+                  color: _kSubtitle,
+                  fontSize: 12.5,
+                  height: 1.35,
                 ),
+              ),
+            ],
+          );
+          final Widget headerRow = Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: iconTint.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, color: iconTint, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: textColumn),
+              if (trailing != null &&
+                  !(stackTrailingOnNarrow && constraints.maxWidth < 340)) ...[
+                const SizedBox(width: 10),
+                trailing!,
               ],
-            ),
-          ),
-          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-        ],
+            ],
+          );
+          if (trailing == null ||
+              !stackTrailingOnNarrow ||
+              constraints.maxWidth >= 340) {
+            return headerRow;
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              headerRow,
+              const SizedBox(height: 10),
+              Align(alignment: Alignment.centerRight, child: trailing),
+            ],
+          );
+        },
       ),
     );
     if (onTap == null) return row;
@@ -2014,7 +2153,7 @@ class _SegmentedControl<T> extends StatelessWidget {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
+                  horizontal: 11,
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
@@ -2025,6 +2164,9 @@ class _SegmentedControl<T> extends StatelessWidget {
                 ),
                 child: Text(
                   labels[i],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: AppFonts.jakarta(
                     color: options[i] == selected
                         ? const Color(0xFF11131F)
@@ -2060,7 +2202,7 @@ class _CardButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
         decoration: BoxDecoration(
           color: danger
               ? const Color(0xFFFF8A80).withValues(alpha: 0.14)
@@ -2076,12 +2218,17 @@ class _CardButton extends StatelessWidget {
               size: 17,
             ),
             const SizedBox(width: 7),
-            Text(
-              label,
-              style: AppFonts.jakarta(
-                color: danger ? const Color(0xFFFF8A80) : _kTitle,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppFonts.jakarta(
+                  color: danger ? const Color(0xFFFF8A80) : _kTitle,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -2108,7 +2255,7 @@ class _SheetButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         decoration: BoxDecoration(
           color: outlined
               ? Colors.transparent
@@ -2121,6 +2268,9 @@ class _SheetButton extends StatelessWidget {
         alignment: Alignment.center,
         child: Text(
           label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
           style: AppFonts.jakarta(
             color: outlined ? _kTitle : const Color(0xFF11131F),
             fontSize: 15,
@@ -2159,6 +2309,8 @@ class _SheetHeading extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 4),
       child: Text(
         text,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
         style: AppFonts.jakarta(
           color: _kTitle,
           fontSize: 14.5,
@@ -2184,6 +2336,8 @@ class _AnswerRow extends StatelessWidget {
         children: [
           Text(
             question,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: _kFaint,
               fontSize: 12,
@@ -2193,6 +2347,8 @@ class _AnswerRow extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             answer,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: _kTitle,
               fontSize: 15,

@@ -114,31 +114,46 @@ class _ForecastCell extends StatelessWidget {
             size: 20,
           ),
           const SizedBox(height: 5),
-          Text(
-            weekday,
-            style: TextStyle(
-              color: theme?.textPrimary ?? const Color(0xFF333333),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              weekday,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                color: theme?.textPrimary ?? const Color(0xFF333333),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            '${day.date.day}',
-            style: TextStyle(
-              color: theme?.textPrimary ?? const Color(0xFF333333),
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${day.date.day}',
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                color: theme?.textPrimary ?? const Color(0xFF333333),
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            '${day.tempMaxC.round()}°',
-            style: TextStyle(
-              // v1.12.1 — was #777 at 10px (failed contrast).
-              color: theme?.textSecondary ?? const Color(0xFF777777),
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '${day.tempMaxC.round()}°',
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                // v1.12.1 — was #777 at 10px (failed contrast).
+                color: theme?.textSecondary ?? const Color(0xFF777777),
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

@@ -63,9 +63,11 @@ class AppTourOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final Size screen = MediaQuery.sizeOf(context);
     final EdgeInsets safe = MediaQuery.paddingOf(context);
-    // The tooltip card is ~170 px tall at most (two lines of
-    // copy + the button row); reserve that much when clamping.
-    const double cardReserve = 190;
+    // Reserve enough room for wrapped copy (including the
+    // longer eye-icon instruction) + the button row when
+    // clamping on compact screens.
+    final double textScale = MediaQuery.textScalerOf(context).scale(1);
+    final double cardReserve = 170 + 50 * textScale;
     const double gap = 18;
 
     return TweenAnimationBuilder<double>(
@@ -142,6 +144,8 @@ class AppTourOverlay extends StatelessWidget {
                           child: Text(
                             text,
                             key: ValueKey<int>(step),
+                            maxLines: 6,
+                            overflow: TextOverflow.ellipsis,
                             style: AppFonts.jakarta(
                               color: theme.textPrimary,
                               fontSize: 15,
@@ -183,6 +187,8 @@ class AppTourOverlay extends StatelessWidget {
                               ),
                               child: Text(
                                 'Skip',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppFonts.jakarta(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
@@ -207,6 +213,8 @@ class AppTourOverlay extends StatelessWidget {
                               ),
                               child: Text(
                                 'Next',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppFonts.jakarta(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,

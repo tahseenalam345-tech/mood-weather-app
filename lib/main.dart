@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'screens/app_shell.dart';
 import 'screens/auth_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/app_lock_service.dart';
 import 'services/auth_service.dart';
 import 'services/cloud_mood_log_service.dart';
 import 'services/mood_log_service.dart';
@@ -116,6 +117,20 @@ class MoodWeatherApp extends StatelessWidget {
     return MaterialApp(
       title: 'Mood Weather',
       debugShowCheckedModeBanner: false,
+      // v1.14.0 — cap system font scaling so a huge phone font
+      // setting can never break cards or turn labels into
+      // vertical one-letter columns. Layouts still grow with
+      // text inside this safe range.
+      builder: (context, child) {
+        final MediaQueryData mediaQuery = MediaQuery.of(context);
+        return MediaQuery(
+          data: mediaQuery.copyWith(
+            textScaler: MediaQuery.textScalerOf(context)
+                .clamp(minScaleFactor: 0.85, maxScaleFactor: 1.15),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       // v1.12.1 — component themes so Material defaults can never
       // leak the light theme onto the app's dark glass surfaces
       // again. The entry-sheet tag chips rendered as near-white
@@ -250,11 +265,10 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   /// even reach sign-in.
   bool _unlocked = true;
 
-  /// True while the lock screen's system auth prompt is in
-  /// flight. The device-PIN fallback briefly backgrounds the app;
-  /// the lifecycle re-lock must not fire underneath it, or a
-  /// successful unlock would be followed by a second prompt.
-  bool _authInFlight = false;
+  /// The system-auth lifecycle guard lives in [AppLockService]
+  /// so the lock screen and the Settings toggle share it. It
+  /// covers the prompt itself plus the trailing lifecycle
+  /// events Android can deliver after dismissal/unlock.
 
   /// Which auth form the launch gate shows. Starts at sign-in;
   /// switches to set-new-password when a password-reset link is
@@ -327,15 +341,27 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// App Lock (v1.6.0): backgrounding re-locks the app, so the
-  /// lock screen is up again when it comes back. Skipped while a
-  /// system auth prompt is in flight (see [_authInFlight]).
+  /// App Lock (v1.6.0): a genuine backgrounding re-locks the
+  /// app, so the lock screen is up again when it comes back.
+  ///
+  /// v1.14.0 loop fix: paused/hidden events caused by the
+  /// biometric/PIN prompt itself are ignored while
+  /// [AppLockService.lifecycleGuardActive] is armed. Previously
+  /// the guard cleared as soon as authenticate() returned, so a
+  /// trailing paused/hidden from prompt dismissal could arrive
+  /// after `_unlocked = true` and immediately re-lock, showing
+  /// another prompt forever. A real paused/hidden after the
+  /// short post-auth grace window still re-locks.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AppLockService.noteAppResumed();
+      return;
+    }
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       if ((widget.profileService?.appLockEnabled ?? false) &&
-          !_authInFlight &&
+          !AppLockService.lifecycleGuardActive &&
           _unlocked) {
         setState(() => _unlocked = false);
       }
@@ -387,8 +413,6 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
         onUnlocked: () {
           if (mounted) setState(() => _unlocked = true);
         },
-        onAuthStarted: () => _authInFlight = true,
-        onAuthEnded: () => _authInFlight = false,
       );
     }
     // v4.7 launch gate: not signed in → login first, with a

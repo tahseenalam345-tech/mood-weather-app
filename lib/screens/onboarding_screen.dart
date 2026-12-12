@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:geolocator/geolocator.dart';
@@ -379,8 +380,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 children: [
                   // Subtle "Skip" top-right (intro slides only —
                   // it jumps to the setup form, never past it).
-                  SizedBox(
-                    height: 40,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 40),
                     child: Align(
                       alignment: Alignment.centerRight,
                       child: _isSetupPage
@@ -398,6 +399,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                               ),
                               child: const Text(
                                 'Skip',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
@@ -533,12 +536,15 @@ class _IntroSlide extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
           Text(
             eyebrow.toUpperCase(),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: const Color(0xFFC8B6FF).withValues(alpha: 0.9),
@@ -555,6 +561,8 @@ class _IntroSlide extends StatelessWidget {
                 const SizedBox(height: 28),
                 Text(
                   title,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white,
@@ -566,6 +574,8 @@ class _IntroSlide extends StatelessWidget {
                 const SizedBox(height: 14),
                 Text(
                   body,
+                  maxLines: 6,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.85),
@@ -592,6 +602,10 @@ class _LiquidOrbVisual extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final double size = (math.min(screenSize.width, screenSize.height) * 0.42)
+        .clamp(128.0, 168.0)
+        .toDouble();
     return AnimatedBuilder(
       animation: float,
       builder: (BuildContext context, Widget? child) {
@@ -601,8 +615,8 @@ class _LiquidOrbVisual extends StatelessWidget {
         );
       },
       child: Container(
-        width: 168,
-        height: 168,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           boxShadow: <BoxShadow>[
@@ -616,11 +630,12 @@ class _LiquidOrbVisual extends StatelessWidget {
         child: ClipOval(
           child: Image.asset(
             'assets/images/hero_liquid_orb.webp',
-            width: 168,
-            height: 168,
+            width: size,
+            height: size,
             fit: BoxFit.cover,
-            cacheWidth: (168 * MediaQuery.devicePixelRatioOf(context)).round(),
-            cacheHeight: (168 * MediaQuery.devicePixelRatioOf(context)).round(),
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+            cacheHeight: (size * MediaQuery.devicePixelRatioOf(context))
+                .round(),
             filterQuality: FilterQuality.medium,
             errorBuilder:
                 (BuildContext context, Object error, StackTrace? stack) {
@@ -656,11 +671,16 @@ class _LiquidOrbVisual extends StatelessWidget {
 class _WorldsVisual extends StatelessWidget {
   const _WorldsVisual();
 
-  Widget _miniOrb(BuildContext context, String asset, {bool raised = false}) {
+  Widget _miniOrb(
+    BuildContext context,
+    String asset, {
+    bool raised = false,
+    required double size,
+  }) {
     return Container(
       margin: EdgeInsets.only(top: raised ? 0 : 18),
-      width: 78,
-      height: 78,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         boxShadow: <BoxShadow>[
@@ -674,11 +694,11 @@ class _WorldsVisual extends StatelessWidget {
       child: ClipOval(
         child: Image.asset(
           asset,
-          width: 78,
-          height: 78,
+          width: size,
+          height: size,
           fit: BoxFit.cover,
-          cacheWidth: (78 * MediaQuery.devicePixelRatioOf(context)).round(),
-          cacheHeight: (78 * MediaQuery.devicePixelRatioOf(context)).round(),
+          cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+          cacheHeight: (size * MediaQuery.devicePixelRatioOf(context)).round(),
           filterQuality: FilterQuality.medium,
           errorBuilder:
               (BuildContext context, Object error, StackTrace? stack) {
@@ -709,12 +729,16 @@ class _WorldsVisual extends StatelessWidget {
         children: [
           Icon(icon, color: const Color(0xFFC8B6FF), size: 16),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -724,31 +748,51 @@ class _WorldsVisual extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double orbSize = ((constraints.maxWidth - 28) / 3)
+            .clamp(56.0, 78.0)
+            .toDouble();
+        return Column(
           children: [
-            _miniOrb(context, 'assets/images/orb_khush.webp'),
-            const SizedBox(width: 14),
-            _miniOrb(context, 'assets/images/orb_udaas.webp', raised: true),
-            const SizedBox(width: 14),
-            _miniOrb(context, 'assets/images/orb_ghussa.webp'),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _miniOrb(
+                  context,
+                  'assets/images/orb_khush.webp',
+                  size: orbSize,
+                ),
+                const SizedBox(width: 14),
+                _miniOrb(
+                  context,
+                  'assets/images/orb_udaas.webp',
+                  raised: true,
+                  size: orbSize,
+                ),
+                const SizedBox(width: 14),
+                _miniOrb(
+                  context,
+                  'assets/images/orb_ghussa.webp',
+                  size: orbSize,
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _chip(Icons.cloud_outlined, 'Live weather'),
+                _chip(Icons.music_note_outlined, 'Nature audio'),
+                _chip(Icons.menu_book_outlined, 'Tilawat'),
+              ],
+            ),
           ],
-        ),
-        const SizedBox(height: 22),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _chip(Icons.cloud_outlined, 'Live weather'),
-            _chip(Icons.music_note_outlined, 'Nature audio'),
-            _chip(Icons.menu_book_outlined, 'Tilawat'),
-          ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -791,20 +835,24 @@ class _PatternsVisual extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.insights_outlined,
                     color: Color(0xFFC8B6FF),
                     size: 18,
                   ),
-                  SizedBox(width: 8),
-                  Text(
-                    'This week · Mostly Khush',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'This week · Mostly Khush',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -832,12 +880,17 @@ class _PatternsVisual extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        _weekDays[i],
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.82),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _weekDays[i],
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.82),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
@@ -866,6 +919,8 @@ class _PatternsVisual extends StatelessWidget {
               Expanded(
                 child: Text(
                   '“Sunny after the rain — today felt lighter.”',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 14,
@@ -937,12 +992,18 @@ class _SetupPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: EdgeInsets.only(
+        bottom: 16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
           const Text(
             'Let’s set you up',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white,
@@ -954,6 +1015,8 @@ class _SetupPage extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'A few quick answers and the app is yours.',
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.88),
@@ -1030,7 +1093,6 @@ class _PillButtonState extends State<_PillButton> {
       child: Material(
         color: Colors.transparent,
         child: Ink(
-          height: 56,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(28),
             gradient: enabled
@@ -1062,16 +1124,28 @@ class _PillButtonState extends State<_PillButton> {
             onHighlightChanged: (bool value) =>
                 setState(() => _pressed = value),
             onTap: enabled ? widget.onPressed : null,
-            child: Center(
-              child: Text(
-                widget.label,
-                style: TextStyle(
-                  color: enabled
-                      ? Colors.white
-                      : Colors.white.withValues(alpha: 0.7),
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.3,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 14,
+                ),
+                child: Center(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: enabled
+                          ? Colors.white
+                          : Colors.white.withValues(alpha: 0.7),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1096,6 +1170,8 @@ class _NameStep extends StatelessWidget {
         const SizedBox(height: 24),
         const Text(
           'What should we call you?',
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: Colors.white,
             fontSize: 26,
@@ -1106,6 +1182,8 @@ class _NameStep extends StatelessWidget {
         const SizedBox(height: 8),
         const Text(
           'The app greets you by name every time you open it.',
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, height: 1.4),
         ),
         const SizedBox(height: 24),
@@ -1166,6 +1244,8 @@ class _QuestionStep extends StatelessWidget {
         const SizedBox(height: 24),
         Text(
           question,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             color: Colors.white,
             fontSize: 26,
@@ -1218,6 +1298,8 @@ class _OptionCard extends StatelessWidget {
         ),
         child: Text(
           label,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: selected ? const Color(0xFF5E43D6) : Colors.white,
             fontSize: 16,
@@ -1260,6 +1342,8 @@ class _CityStep extends StatelessWidget {
         const SizedBox(height: 24),
         const Text(
           'Which city is home?',
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: Colors.white,
             fontSize: 26,
@@ -1270,6 +1354,8 @@ class _CityStep extends StatelessWidget {
         const SizedBox(height: 8),
         const Text(
           'Type your city, or let the app detect it for live weather.',
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, height: 1.4),
         ),
         const SizedBox(height: 24),
@@ -1319,10 +1405,13 @@ class _CityStep extends StatelessWidget {
                 : const Icon(Icons.my_location, color: Colors.white),
             label: Text(
               detecting ? 'Detecting…' : 'Detect my city',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white, fontSize: 15),
             ),
             style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               side: BorderSide(color: Colors.white.withValues(alpha: 0.65)),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -1334,6 +1423,8 @@ class _CityStep extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             locationError!,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: Color(0xFFFFE0E0),
               fontSize: 13,
@@ -1361,10 +1452,14 @@ class _CityStep extends StatelessWidget {
                     child: ListTile(
                       title: Text(
                         city.display,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white),
                       ),
                       subtitle: Text(
                         city.country,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.88),
                         ),
@@ -1387,6 +1482,8 @@ class _CityStep extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'City: ${selectedCity!.display}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 15,
@@ -1417,6 +1514,8 @@ class _AudioStep extends StatelessWidget {
         const SizedBox(height: 24),
         const Text(
           'Music or Tilawat?',
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: Colors.white,
             fontSize: 26,
@@ -1428,6 +1527,8 @@ class _AudioStep extends StatelessWidget {
         const Text(
           'Pick what plays in the background with each mood. '
           'You can change this anytime in Settings.',
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, height: 1.4),
         ),
         const SizedBox(height: 24),
@@ -1498,6 +1599,8 @@ class _AudioCard extends StatelessWidget {
                 children: [
                   Text(
                     label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: selected ? const Color(0xFF5E43D6) : Colors.white,
                       fontSize: 18,
@@ -1507,6 +1610,8 @@ class _AudioCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     description,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: selected
                           ? const Color(0xFF5A5A5A)

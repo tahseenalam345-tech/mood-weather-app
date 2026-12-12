@@ -175,6 +175,11 @@ class AmbientSoundService {
 
   Mood? _mood;
   AudioTrack? _current;
+
+  /// Explicit Mood Sounds pick (v1.14.0): remembered even when
+  /// picked while muted, so unmuting plays the pick instead of
+  /// silently reverting to the mood loop. Cleared by [setMood].
+  AudioTrack? _manualTrack;
   bool _started = false;
 
   /// True when the user explicitly paused the bed with the header
@@ -289,6 +294,7 @@ class AmbientSoundService {
   /// records the mood but never resumes a user-paused bed.
   Future<void> setMood(Mood mood) async {
     _mood = mood;
+    _manualTrack = null;
     if (!_started || _muted || _userPaused) return;
     final AudioTrack wanted = ambientTracks[mood]!;
     if (wanted == _current && playing.value) return;
@@ -296,7 +302,7 @@ class AmbientSoundService {
     await _fadeTo(0.0, token);
     if (token != _fadeToken) return;
     await _load(wanted, autoplay: false);
-    if (token != _fadeToken) return;
+    if (token != _fadeToken || _muted) return;
     try {
       await _player.play();
     } catch (_) {
@@ -314,6 +320,7 @@ class AmbientSoundService {
   /// muted (the pick is remembered by the coordinator; unmuting
   /// plays the mood loop).
   Future<void> playTrack(AudioTrack track) async {
+    _manualTrack = track;
     _userPaused = false;
     if (!_started) _started = true;
     if (_muted) return;
@@ -322,7 +329,7 @@ class AmbientSoundService {
     await _fadeTo(0.0, token);
     if (token != _fadeToken) return;
     await _load(track, autoplay: false);
-    if (token != _fadeToken) return;
+    if (token != _fadeToken || _muted) return;
     try {
       await _player.play();
     } catch (_) {
@@ -369,6 +376,7 @@ class AmbientSoundService {
       await _load(track, autoplay: false);
     }
     final int token = ++_fadeToken;
+    if (_muted) return;
     try {
       await _player.play();
     } catch (_) {
@@ -395,11 +403,7 @@ class AmbientSoundService {
   /// Mutes (fades out + pauses) or unmutes (loads the current
   /// mood's loop and fades back in). Persistence lives with the
   /// caller (the user profile).
-  Future<void> setMuted(bool muted) async {
-    if (muted == _muted) {
-      mutedNotifier.value = muted;
-      return;
-    }
+  Future<void> setMuted(bool muted, {bool resumeOnUnmute = true}) async {
     _muted = muted;
     mutedNotifier.value = muted;
     // v1.9.0 — muting cancels any pending launch retry; unmuting
@@ -407,20 +411,25 @@ class AmbientSoundService {
     _launchToken++;
     final int token = ++_fadeToken;
     if (muted) {
-      await _fadeTo(0.0, token);
-      if (token != _fadeToken) return;
+      // v1.14.0 — mute is absolute and immediate: silence the bed
+      // AND any thunder clap already sounding, with no fade race
+      // a superseding operation can cancel. (The old fade-then-
+      // pause returned early when its token was superseded, and
+      // never touched the thunder player at all.)
       try {
+        await _player.setVolume(0.0);
         await _player.pause();
+        await _thunderPlayer.pause();
       } catch (_) {
-        // Audio is best-effort; a pause failure just means silence.
+        // Audio is best-effort.
       }
     } else {
-      if (!_started || _userPaused) return;
-      final AudioTrack track = _mood != null
-          ? ambientTracks[_mood]!
-          : ambientTracks[Mood.khush]!;
+      if (!resumeOnUnmute || !_started || _userPaused) return;
+      final AudioTrack track =
+          _manualTrack ??
+          (_mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!);
       await _load(track, autoplay: false);
-      if (token != _fadeToken) return;
+      if (token != _fadeToken || _muted) return;
       try {
         await _player.play();
       } catch (_) {
@@ -466,8 +475,10 @@ class AmbientSoundService {
         }
       }
     }
+    if (_muted || _userPaused) return;
     try {
       await _thunderPlayer.seek(Duration.zero);
+      if (_muted || _userPaused) return;
       await _thunderPlayer.play();
     } catch (_) {
       // Best-effort: a failed clap just means silence.
@@ -487,6 +498,7 @@ class AmbientSoundService {
     final int stepMs = fadeDuration.inMilliseconds ~/ steps;
     for (int i = 1; i <= steps; i++) {
       if (token != _fadeToken) return;
+      if (_muted && target > 0) return;
       final double v = from + (target - from) * (i / steps);
       try {
         await _player.setVolume(v);
@@ -531,7 +543,7 @@ class AmbientSoundService {
       _current = null;
       return;
     }
-    if (autoplay) {
+    if (autoplay && !_muted && !_userPaused) {
       try {
         await _player.play();
       } catch (_) {

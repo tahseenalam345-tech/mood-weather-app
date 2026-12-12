@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -379,12 +380,17 @@ class _AuthScreenState extends State<AuthScreen>
               children: [
                 _googleMark(),
                 const SizedBox(width: 10),
-                Text(
-                  'Continue with Google',
-                  style: AppFonts.jakarta(
-                    color: const Color(0xFFFFFFFF),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  child: Text(
+                    'Continue with Google',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppFonts.jakarta(
+                      color: const Color(0xFFFFFFFF),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -458,6 +464,10 @@ class _AuthScreenState extends State<AuthScreen>
   /// gradient orb on a fresh pull, where the PNG is not in the
   /// repo yet. Slow float + soft ambient glow.
   Widget _logoOrb() {
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final double size = (math.min(screenSize.width, screenSize.height) * 0.24)
+        .clamp(72.0, 88.0)
+        .toDouble();
     return AnimatedBuilder(
       animation: _float,
       builder: (BuildContext context, Widget? child) {
@@ -467,8 +477,8 @@ class _AuthScreenState extends State<AuthScreen>
         );
       },
       child: Container(
-        width: 88,
-        height: 88,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           boxShadow: <BoxShadow>[
@@ -482,11 +492,12 @@ class _AuthScreenState extends State<AuthScreen>
         child: ClipOval(
           child: Image.asset(
             'assets/images/hero_liquid_orb.webp',
-            width: 88,
-            height: 88,
+            width: size,
+            height: size,
             fit: BoxFit.cover,
-            cacheWidth: (88 * MediaQuery.devicePixelRatioOf(context)).round(),
-            cacheHeight: (88 * MediaQuery.devicePixelRatioOf(context)).round(),
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+            cacheHeight: (size * MediaQuery.devicePixelRatioOf(context))
+                .round(),
             filterQuality: FilterQuality.medium,
             errorBuilder:
                 (BuildContext context, Object error, StackTrace? stack) {
@@ -664,9 +675,13 @@ class _AuthScreenState extends State<AuthScreen>
               children: [
                 Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 32,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      32,
+                      24,
+                      32 + MediaQuery.viewInsetsOf(context).bottom,
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -676,6 +691,8 @@ class _AuthScreenState extends State<AuthScreen>
                         const SizedBox(height: 16),
                         Text(
                           'Mood Weather',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppFonts.jakarta(
                             color: white,
@@ -693,6 +710,8 @@ class _AuthScreenState extends State<AuthScreen>
                                 _confirmationPending
                                     ? 'Check your email'
                                     : _title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: AppFonts.jakarta(
                                   color: white,
@@ -705,6 +724,8 @@ class _AuthScreenState extends State<AuthScreen>
                                 _confirmationPending
                                     ? 'We sent a confirmation link to ${_emailController.text.trim()}. Open it, then sign in here.'
                                     : _subtitle,
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: AppFonts.jakarta(
                                   color: silver,
@@ -741,6 +762,9 @@ class _AuthScreenState extends State<AuthScreen>
                                   ),
                                   child: Text(
                                     'Back to sign in',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
                                     style: AppFonts.jakarta(
                                       color: white,
                                       fontSize: 16,
@@ -842,6 +866,8 @@ class _AuthScreenState extends State<AuthScreen>
                                   const SizedBox(height: 12),
                                   Text(
                                     _error!,
+                                    maxLines: 4,
+                                    overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
                                     style: AppFonts.jakarta(
                                       color: const Color(0xFFFF9E9E),
@@ -855,6 +881,8 @@ class _AuthScreenState extends State<AuthScreen>
                                   const SizedBox(height: 12),
                                   Text(
                                     _info!,
+                                    maxLines: 4,
+                                    overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
                                     style: AppFonts.jakarta(
                                       color: const Color(0xFFA5D6A7),
@@ -903,6 +931,9 @@ class _AuthScreenState extends State<AuthScreen>
                                         )
                                       : Text(
                                           _primaryLabel,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
                                           style: AppFonts.jakarta(
                                             color: white,
                                             fontSize: 16,
@@ -946,6 +977,9 @@ class _AuthScreenState extends State<AuthScreen>
                                     ),
                                     child: Text(
                                       'Continue as Guest',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
                                       style: AppFonts.jakarta(
                                         color: white,
                                         fontSize: 15,
@@ -967,6 +1001,9 @@ class _AuthScreenState extends State<AuthScreen>
                                     ),
                                     child: Text(
                                       'Forgot password?',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
                                       style: AppFonts.jakarta(
                                         color: lavenderLink,
                                         fontSize: 14,
@@ -985,6 +1022,9 @@ class _AuthScreenState extends State<AuthScreen>
                                     ),
                                     child: Text(
                                       'No account yet? Create one',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
                                       style: AppFonts.jakarta(
                                         color: lavenderLink,
                                         fontSize: 14,
@@ -1005,6 +1045,9 @@ class _AuthScreenState extends State<AuthScreen>
                                     ),
                                     child: Text(
                                       'Already have an account? Sign in',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
                                       style: AppFonts.jakarta(
                                         color: lavenderLink,
                                         fontSize: 14,
@@ -1025,6 +1068,9 @@ class _AuthScreenState extends State<AuthScreen>
                                     ),
                                     child: Text(
                                       'Back to sign in',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
                                       style: AppFonts.jakarta(
                                         color: lavenderLink,
                                         fontSize: 14,
@@ -1040,6 +1086,8 @@ class _AuthScreenState extends State<AuthScreen>
                         const SizedBox(height: 16),
                         Text(
                           'Your moods stay private — only you can see them.',
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppFonts.jakarta(
                             color: Colors.white.withValues(alpha: 0.88),
@@ -1106,14 +1154,22 @@ class _TactileButtonState extends State<_TactileButton> {
       child: Material(
         color: Colors.transparent,
         child: Ink(
-          height: widget.height,
           decoration: widget.decoration,
           child: InkWell(
             borderRadius: const BorderRadius.all(Radius.circular(16)),
             onHighlightChanged: (bool value) =>
                 setState(() => _pressed = value),
             onTap: widget.onPressed,
-            child: Center(child: widget.child),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: widget.height),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Center(child: widget.child),
+              ),
+            ),
           ),
         ),
       ),

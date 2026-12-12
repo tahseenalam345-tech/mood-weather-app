@@ -124,7 +124,7 @@ class HomeScreen extends StatelessWidget {
   /// also fades the AppBar, audio pill and bottom nav.
   final bool admireMode;
 
-  /// Long-press started on empty Home space (v1.9.0).
+  /// Press-and-hold started on the eye icon (top-right).
   final VoidCallback? onAdmireStart;
 
   /// Long-press released or cancelled (v1.9.0) — UI returns.
@@ -184,6 +184,8 @@ class HomeScreen extends StatelessWidget {
                   Text(
                     greeting,
                     textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: AppFonts.jakarta(
                       color: theme.headerTextColor.withValues(alpha: 0.92),
                       fontSize: 16,
@@ -261,6 +263,8 @@ class HomeScreen extends StatelessWidget {
                             child: Text(
                               snapshot!.details,
                               textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: AppFonts.jakarta(
                                 // v1.12.1 — direct on artwork: secondary,
                                 // not faint.
@@ -288,8 +292,8 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 // Quote — tap for the next one (v1.3.0: frosted-glass
                 // quote card, adaptive per scene — see [_QuoteCard]).
-                // v1.9.0 — the card absorbs its own long-press so
-                // holding it never triggers admire mode.
+                // Tap cycles the quote; admire mode lives only
+                // on the eye icon, never on this card.
                 _fade(
                   GestureDetector(
                     onTap: onNextQuote,
@@ -311,6 +315,8 @@ class HomeScreen extends StatelessWidget {
                   Text(
                     'Tap the quote for another one',
                     textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: AppFonts.jakarta(
                       // v1.12.1 — direct on artwork: secondary.
                       color: theme.textSecondary,
@@ -322,23 +328,33 @@ class HomeScreen extends StatelessWidget {
                 // v4.5 — tightened: 12 px (was 20 px).
                 const SizedBox(height: 12),
                 _fade(
-                  Text(
-                    'HOW ARE YOU FEELING TODAY?',
-                    textAlign: TextAlign.center,
-                    style: AppFonts.jakarta(
-                      color: theme.textSecondary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.5,
-                      shadows: _textShadow,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'HOW ARE YOU FEELING TODAY?',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: AppFonts.jakarta(
+                        color: theme.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.5,
+                        shadows: _textShadow,
+                      ),
                     ),
                   ),
                 ),
                 // v4.5 — tightened: 10 px (was 16 px).
                 const SizedBox(height: 10),
-                // Mood selector — 6 real 3D orb PNGs, 3 x 2. v4.5 —
-                // childAspectRatio 0.92 (was 0.82) with 70 px orbs,
-                // so both rows + labels fit above the bottom nav.
+                // Mood selector — 6 real 3D orb images, 3 x 2.
+                // v1.14.0: cell width comes from LayoutBuilder
+                // ((availableWidth - spacing) / 3); the orb keeps
+                // its original proportion of the cell, clamped so
+                // compact phones shrink it and large phones do
+                // not balloon it. Row extent is intrinsic
+                // (orb + gap + label), never an aspect ratio that
+                // can starve the label.
                 _fade(
                   // v1.9.1 perf: the orb grid (float animations +
                   // labels) repaints isolated from the rest of
@@ -346,16 +362,25 @@ class HomeScreen extends StatelessWidget {
                   // boundary inside MoodOrb.
                   PauseOnScroll(
                     child: RepaintBoundary(
-                      child:
-                          GridView.builder(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final double cellWidth =
+                              (constraints.maxWidth - 16) / 3;
+                          final double orbSize = (cellWidth * 0.69).clamp(
+                            60.0,
+                            76.0,
+                          );
+                          return GridView.builder(
                                 shrinkWrap: true,
                                 physics: const NeverScrollableScrollPhysics(),
                                 gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                    SliverGridDelegateWithFixedCrossAxisCount(
                                       crossAxisCount: 3,
                                       mainAxisSpacing: 10,
                                       crossAxisSpacing: 8,
-                                      childAspectRatio: 0.92,
+                                      // Orb + 6 px gap + label line,
+                                      // with headroom at 1.15 scale.
+                                      mainAxisExtent: orbSize + 30,
                                     ),
                                 itemCount: Mood.values.length,
                                 itemBuilder: (context, index) {
@@ -368,12 +393,15 @@ class HomeScreen extends StatelessWidget {
                                     floatDelay: Duration(
                                       milliseconds: index * 200,
                                     ),
+                                    size: orbSize,
                                   );
                                 },
                               )
                               .animate()
                               .fadeIn(delay: 200.ms)
-                              .slideY(begin: 0.05, end: 0, duration: 500.ms),
+                              .slideY(begin: 0.05, end: 0, duration: 500.ms);
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -420,7 +448,7 @@ class HomeScreen extends StatelessWidget {
           top: 4,
           right: 12,
           child: Tooltip(
-            message: 'Hold to view full atmosphere',
+            message: 'Press & hold the eye icon to view full atmosphere',
             child: GestureDetector(
               onLongPressStart: (_) => onAdmireStart?.call(),
               onLongPressEnd: (_) => onAdmireEnd?.call(),
@@ -468,6 +496,8 @@ class HomeScreen extends StatelessWidget {
           Text(
             'Feeling: ${selected.labelRoman} — ${selected.feeling}',
             textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: AppFonts.jakarta(
               color: theme.textPrimary,
               fontSize: 14,
@@ -578,8 +608,8 @@ class _BreathePill extends StatelessWidget {
         onTap();
       },
       child: Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        constraints: const BoxConstraints(minHeight: 28),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
         decoration: BoxDecoration(
           // v1.12.1 — idle pill is theme glass (the old white
           // 0.14 fill + white text was invisible on the light
@@ -605,12 +635,17 @@ class _BreathePill extends StatelessWidget {
               size: 15,
             ),
             const SizedBox(width: 6),
-            Text(
-              breathing ? 'Exit breathing' : 'Breathe · 4-7-8',
-              style: TextStyle(
-                color: breathing ? Colors.white : theme.textPrimary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                breathing ? 'Exit breathing' : 'Breathe · 4-7-8',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: breathing ? Colors.white : theme.textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -688,6 +723,8 @@ class _MoodRescueCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Mood Rescue',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: AppFonts.jakarta(
                       color: theme.textPrimary,
                       fontSize: 15,
@@ -903,19 +940,21 @@ class _ShareButton extends StatelessWidget {
 /// English quote shows ONLY the English text + author. No Roman
 /// transliteration, no meaning line stacked underneath.
 ///
-/// FIXED place (v1.8.0): the card is always [fixedHeight] tall,
-/// however long the quote is, so the mood orbs and "HOW ARE YOU
-/// FEELING TODAY?" below never move. Long English quotes scale
-/// their font down to fit inside; a line cap with ellipsis is
-/// the hard safety net so nothing can ever overflow the card.
+/// Stable place (v1.8.0, min-height since v1.14.0): the card
+/// keeps a [minHeight] floor so normal quotes never move the
+/// mood orbs below, but it grows instead of clipping when a
+/// long quote meets a narrow screen or larger text. Long
+/// English quotes still scale their font down; a line cap with
+/// ellipsis remains the hard safety net.
 class _QuoteCard extends StatelessWidget {
   const _QuoteCard({super.key, required this.quote, required this.theme});
 
   final MoodQuote quote;
   final MoodTheme theme;
 
-  /// The card never grows or shrinks with the quote (v1.8.0).
-  static const double fixedHeight = 136;
+  /// Minimum card height (v1.14.0 — was a fixed 136 px height;
+  /// the card now grows rather than clipping long quotes).
+  static const double minHeight = 136;
 
   /// English font size by quote length, so even the longest
   /// quote in the library fits the fixed card (v1.8.0).
@@ -952,7 +991,7 @@ class _QuoteCard extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Container(
-        height: fixedHeight,
+        constraints: const BoxConstraints(minHeight: minHeight),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         decoration: BoxDecoration(
           gradient: LinearGradient(

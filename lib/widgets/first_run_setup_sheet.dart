@@ -326,6 +326,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) => CitySearchSheet(
         service: widget.weatherService,
@@ -363,7 +364,15 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
   @override
   Widget build(BuildContext context) {
     final MoodTheme theme = widget.theme;
-    final double maxHeight = MediaQuery.sizeOf(context).height * 0.88;
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final double usableHeight = (screenSize.height - keyboardInset).clamp(
+      0.0,
+      screenSize.height,
+    );
+    final double maxHeight = usableHeight * 0.92 < screenSize.height * 0.88
+        ? usableHeight * 0.92
+        : screenSize.height * 0.88;
     return PopScope(
       // Never dismiss mid-action (permission dialog, pin prompt,
       // GPS): the outcome flag must land before the sheet goes.
@@ -371,7 +380,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + keyboardInset),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
             child: GlassCard(
@@ -394,6 +403,8 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                             children: [
                               Text(
                                 'Make Mood Weather yours',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppFonts.jakarta(
                                   color: theme.textPrimary,
                                   fontSize: 20,
@@ -405,6 +416,8 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                                 'A few quick choices — each one '
                                 'saves right away, and you can '
                                 'change them anytime in Settings.',
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppFonts.jakarta(
                                   color: theme.textSecondary,
                                   fontSize: 13,
@@ -495,12 +508,16 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                             const SizedBox(height: 10),
                             Row(
                               children: [
-                                Text(
-                                  'Apply to',
-                                  style: AppFonts.jakarta(
-                                    color: theme.textPrimary,
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
+                                Flexible(
+                                  child: Text(
+                                    'Apply to',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppFonts.jakarta(
+                                      color: theme.textPrimary,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -658,6 +675,8 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                   children: [
                     Text(
                       title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: AppFonts.jakarta(
                         color: theme.textPrimary,
                         fontSize: 15.5,
@@ -667,6 +686,8 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                     const SizedBox(height: 3),
                     Text(
                       subtitle,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
                       style: AppFonts.jakarta(
                         color: theme.textPrimary.withValues(alpha: 0.88),
                         fontSize: 13,
@@ -690,6 +711,8 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
             const SizedBox(height: 10),
             Text(
               message,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
               style: AppFonts.jakarta(
                 color: theme.textPrimary.withValues(alpha: 0.88),
                 fontSize: 12.5,
@@ -719,9 +742,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
         disabledBackgroundColor: const Color(0xFF3A3F5C),
         disabledForegroundColor: Colors.white70,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
       child: Text(
         primaryLabel,
