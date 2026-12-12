@@ -112,6 +112,11 @@ class AudioCoordinator {
     _ambient.loading.addListener(_refreshState);
     _music.loading.addListener(_refreshState);
     _music.completedCount.addListener(_onMusicCompleted);
+    // v1.15.1 — playback failures from either player surface
+    // through one event the shell snackbars (Studio / pill /
+    // Rescue taps must never fail silently).
+    _ambient.playbackErrors.addListener(_onAmbientError);
+    _music.playbackErrors.addListener(_onMusicError);
   }
 
   final AmbientSoundService _ambient;
@@ -189,6 +194,27 @@ class AudioCoordinator {
 
   bool get _hasPendingPlay => _pendingTrackId != null;
 
+  /// Playback failure event for the shell's snackbar (v1.15.1).
+  /// [lastErrorMessage] is set before the counter increments.
+  final ValueNotifier<int> errorEvents = ValueNotifier<int>(0);
+  String? lastErrorMessage;
+
+  void _onAmbientError() {
+    final String? message = _ambient.lastPlaybackError;
+    if (message == null) return;
+    lastErrorMessage = message;
+    errorEvents.value++;
+    _refreshState();
+  }
+
+  void _onMusicError() {
+    final String? message = _music.lastPlaybackError;
+    if (message == null) return;
+    lastErrorMessage = message;
+    errorEvents.value++;
+    _refreshState();
+  }
+
   // ---------------------------------------------------------------
   // Tilawat + Calm Music prefix pre-warm (v1.15.0).
   // ---------------------------------------------------------------
@@ -202,11 +228,13 @@ class AudioCoordinator {
   /// pauses while Music/Tilawat/a voice note is playing or the
   /// app is backgrounded, and never blocks the UI. Cache files
   /// are checked every launch, so an OS cache clear re-warms
-  /// quietly. [onComplete] fires only when every prefix is ready.
-  void startAudioPrewarm({Future<void> Function()? onComplete}) {
+  /// quietly. Tracks that fail get one same-session retry pass
+  /// ~60 s later (v1.15.1) — a transient CDN/network blip no
+  /// longer waits for the next launch.
+  void startAudioPrewarm() {
     if (_prewarmStarted || _disposed || kIsWeb) return;
     _prewarmStarted = true;
-    unawaited(_runAudioPrewarm(onComplete));
+    unawaited(_runAudioPrewarm());
   }
 
   bool get _prewarmBlocked =>
@@ -217,7 +245,7 @@ class AudioCoordinator {
       _music.loading.value ||
       (_ducked && !_ambient.isMuted);
 
-  Future<void> _runAudioPrewarm(Future<void> Function()? onComplete) async {
+  Future<void> _runAudioPrewarm() async {
     final List<AudioPrefixTrack> tracks = <AudioPrefixTrack>[
       for (final LibraryTrack entry in <LibraryTrack>[
         ...AudioLibrary.tilawatLibrary,
@@ -229,34 +257,50 @@ class AudioCoordinator {
           durationSeconds: _durationSecondsOf(entry.durationLabel),
         ),
     ];
-    bool allReady = true;
+    final List<AudioPrefixTrack> failed = await _prewarmPass(tracks);
+    if (failed.isEmpty || _disposed) return;
+    // One same-session retry pass for the failures (v1.15.1),
+    // ~60 s later, still pausing for playback/background.
+    for (int i = 0; i < 30 && !_disposed; i++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+    if (_disposed) return;
+    await _prewarmPass(failed);
+  }
+
+  /// One sequential pass; returns the tracks that really failed
+  /// (offline/CDN). Aborts for playback retry the same track
+  /// once playback stops, exactly as before. Note the pending
+  /// block clears as soon as a tapped track finishes loading
+  /// and play is fired (v1.15.1) — [_prewarmBlocked] then rides
+  /// on music loading/playing, so pre-warm resumes after the
+  /// first play pauses instead of stalling forever.
+  Future<List<AudioPrefixTrack>> _prewarmPass(
+    List<AudioPrefixTrack> tracks,
+  ) async {
+    final List<AudioPrefixTrack> failed = <AudioPrefixTrack>[];
     for (final AudioPrefixTrack track in tracks) {
       bool ready = false;
       while (!ready) {
         while (_prewarmBlocked && !_disposed) {
           await Future<void>.delayed(const Duration(seconds: 2));
         }
-        if (_disposed) return;
+        if (_disposed) return failed;
         ready = await AudioPrefixCacheService.instance.prewarmOne(
           track,
           shouldContinue: () => !_prewarmBlocked,
         );
         if (!ready && !_prewarmBlocked) {
-          // A real failure (offline/CDN): move on; the next
-          // launch retries. An abort for playback retries the
-          // same track once playback stops.
           break;
         }
       }
-      if (!ready) allReady = false;
-      if (_disposed) return;
+      if (!ready) failed.add(track);
+      if (_disposed) return failed;
       // Small settle between tracks: one download at a time,
       // never a burst competing with the UI or the bed.
       await Future<void>.delayed(const Duration(milliseconds: 150));
     }
-    if (allReady && !_disposed) {
-      await onComplete?.call();
-    }
+    return failed;
   }
 
   static int _durationSecondsOf(String label) {
@@ -301,9 +345,11 @@ class AudioCoordinator {
       await _music.setMuted(false);
       if (resumeMusic) {
         _ambient.cancelLaunchRetries();
-        await _music.play();
-        _ducked = true;
-        await _ambient.duck();
+        final bool started = await _music.play();
+        if (started) {
+          _ducked = true;
+          await _ambient.duck();
+        }
       }
     }
     _refreshState();
@@ -382,8 +428,8 @@ class AudioCoordinator {
         // v1.9.0 — manual music start cancels ambient launch
         // retries, so the bed can never fade in underneath it.
         _ambient.cancelLaunchRetries();
-        await _music.play();
-        await _duckAmbient();
+        final bool started = await _music.play();
+        if (started) await _duckAmbient();
         _lastPausedSource = null;
       } finally {
         if (generation >= 0) _endPending(generation);
@@ -413,8 +459,8 @@ class AudioCoordinator {
       try {
         if (_ambient.isMuted) _resumeMusicOnUnmute = true;
         _ambient.cancelLaunchRetries(); // v1.9.0 — see above.
-        await _music.play();
-        await _duckAmbient();
+        final bool started = await _music.play();
+        if (started) await _duckAmbient();
       } finally {
         _endPending(generation);
         _refreshState();
@@ -494,8 +540,14 @@ class AudioCoordinator {
       // v1.9.0 — manual Tilawat/Music start cancels ambient
       // launch retries (bed must never fade in underneath).
       _ambient.cancelLaunchRetries();
-      await _music.playTrack(entry.track);
-      await _duckAmbient();
+      // v1.15.1: playTrack returns once loaded + play fired
+      // (play() itself is never awaited), so pending clears,
+      // pause/switch work while playing, and the bed ducks
+      // under Tilawat/Music instead of sounding beneath it.
+      // On load failure the service already reported the
+      // error for the snackbar; the bed stays unducked.
+      final bool started = await _music.playTrack(entry.track);
+      if (started) await _duckAmbient();
       _lastPausedSource = null;
     } finally {
       _endPending(generation);
@@ -707,7 +759,10 @@ class AudioCoordinator {
     _ambient.loading.removeListener(_refreshState);
     _music.loading.removeListener(_refreshState);
     _music.completedCount.removeListener(_onMusicCompleted);
+    _ambient.playbackErrors.removeListener(_onAmbientError);
+    _music.playbackErrors.removeListener(_onMusicError);
     effectiveMood.dispose();
     state.dispose();
+    errorEvents.dispose();
   }
 }

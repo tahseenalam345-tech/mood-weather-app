@@ -610,6 +610,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Privacy & App Lock (v1.6.0)
   // ------------------------------------------------------------------
 
+  /// Auth proof with biometricOnly lockout recovery (v1.15.1):
+  /// when the saved options are biometric-only but no biometric
+  /// is enrolled/available — or the prompt reports a permanent
+  /// biometric failure (Android lockout, broken sensor) — fall
+  /// back to the device credential and re-enable PIN/pattern in
+  /// the saved options, instead of retrying a dead prompt
+  /// forever. Returns (ok, recovered). When biometrics work,
+  /// the biometricOnly prompt is unchanged.
+  Future<(bool, bool)> _authenticateWithRecovery(
+    AppLockOptions options,
+  ) async {
+    if (!options.biometricOnly) {
+      return (await AppLockService.authenticate(options: options), false);
+    }
+    final AppLockAvailability availability =
+        _appLockAvailability ?? await AppLockService.availability();
+    if (mounted) setState(() => _appLockAvailability = availability);
+    if (!availability.hasAnyBiometric || !availability.canCheckBiometrics) {
+      final bool ok = await AppLockService.authenticate(
+        options: options,
+        biometricOnlyOverride: false,
+      );
+      if (ok) await _persistCredentialRecovery();
+      return (ok, ok);
+    }
+    final AppLockAuthResult result =
+        await AppLockService.authenticateDetailed(options: options);
+    if (result == AppLockAuthResult.biometricUnavailable) {
+      final bool ok = await AppLockService.authenticate(
+        options: options,
+        biometricOnlyOverride: false,
+      );
+      if (ok) await _persistCredentialRecovery();
+      return (ok, ok);
+    }
+    return (result == AppLockAuthResult.success, false);
+  }
+
+  Future<void> _persistCredentialRecovery() async {
+    _appLockOptions = _appLockOptions.copyWith(deviceCredential: true);
+    await widget.profileService?.setAppLockOptions(_appLockOptions);
+    if (mounted) setState(() {});
+  }
+
   /// Turning the lock ON or OFF both need a successful auth
   /// first: nobody else holding the phone can switch it. A
   /// device with no biometrics and no PIN / pattern keeps the
@@ -631,23 +675,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           return;
         }
         // Stored options may be biometric-only from a previous
-        // period while no biometric is enrolled any more. Auth
-        // with the device credential instead and re-enable it in
-        // the saved options, so turning the lock on can never
-        // lock the user out.
-        final bool biometricUnavailable =
-            _appLockOptions.biometricOnly && !availability.hasAnyBiometric;
-        final bool ok = await AppLockService.authenticate(
-          options: _appLockOptions,
-          biometricOnlyOverride: biometricUnavailable ? false : null,
-        );
+        // period while no biometric is enrolled any more (or
+        // biometrics are locked out): recover via the device
+        // credential and re-enable it in the saved options, so
+        // turning the lock on can never lock the user out.
+        final (bool ok, bool biometricUnavailable) =
+            await _authenticateWithRecovery(_appLockOptions);
         if (!ok) {
           _snack('App Lock stays off — unlock to change it.');
           return;
-        }
-        if (biometricUnavailable) {
-          _appLockOptions = _appLockOptions.copyWith(deviceCredential: true);
-          await widget.profileService?.setAppLockOptions(_appLockOptions);
         }
         await widget.profileService?.setAppLockEnabled(true);
         if (!mounted) return;
@@ -660,12 +696,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'unlock when it opens.',
         );
       } else {
-        final bool ok = await AppLockService.authenticate(
-          options: _appLockOptions,
+        // Turning OFF gets the same lockout recovery as the
+        // lock screen (v1.15.1): a dead biometricOnly prompt
+        // must not trap the user with clear-data as the only
+        // escape.
+        final (bool ok, bool recovered) = await _authenticateWithRecovery(
+          _appLockOptions,
         );
         if (!ok) {
           _snack('Still locked — unlock to turn App Lock off.');
           return;
+        }
+        if (recovered) {
+          _snack(
+            'Biometrics aren’t available — PIN / pattern was '
+            're-enabled in App Lock options.',
+          );
         }
         await widget.profileService?.setAppLockEnabled(false);
         if (!mounted) return;
@@ -684,7 +730,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Turning PIN/pattern off additionally proves a biometric
   /// unlock works first (biometricOnly prompt), so the user can
   /// never switch themselves into a lockout.
-  Future<void> _saveAppLockOptions(AppLockOptions candidate) async {
+  Future<void> _saveAppLockOptions(AppLockOptions candidateIn) async {
+    AppLockOptions candidate = candidateIn;
     if (!_appLockEnabled || _appLockBusy) return;
     if (candidate.fingerprint == _appLockOptions.fingerprint &&
         candidate.face == _appLockOptions.face &&
@@ -713,9 +760,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     _appLockBusy = true;
     try {
-      final bool ok = await AppLockService.authenticate(
-        options: turningPinOff ? candidate : _appLockOptions,
-      );
+      // The PIN-off proof must stay biometricOnly (that is the
+      // point of the proof); every other options change gets
+      // lockout recovery, so re-enabling PIN from a broken
+      // biometricOnly state is always possible (v1.15.1).
+      final (bool ok, bool recovered) = turningPinOff
+          ? (await AppLockService.authenticate(options: candidate), false)
+          : await _authenticateWithRecovery(_appLockOptions);
+      if (ok && recovered && !candidate.deviceCredential) {
+        // Recovery re-enabled PIN/pattern; the candidate was
+        // built from the pre-recovery options and must not
+        // overwrite that back to a broken biometricOnly state.
+        candidate = candidate.copyWith(deviceCredential: true);
+      }
       if (!ok) {
         _snack('App Lock options unchanged — unlock to change them.');
         return;
@@ -750,6 +807,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
         !_appLockBusy &&
         availability != null &&
         availability.hasAnyBiometric;
+  }
+
+  /// Per-sensor hardware awareness (v1.15.1): where the
+  /// platform names the sensors, an absent sensor's toggle is
+  /// disabled and shows off. Android names none (strong/weak
+  /// only), so both toggles key off any-biometric there, with
+  /// the plain note under the rows.
+  bool _sensorToggleEnabled(bool specificAvailable) {
+    final AppLockAvailability? availability = _appLockAvailability;
+    if (availability != null && availability.sensorIdentityKnown) {
+      return _appLockEnabled && !_appLockBusy && specificAvailable;
+    }
+    return _biometricToggleEnabled;
+  }
+
+  bool _sensorToggleValue(bool optionOn, bool specificAvailable) {
+    final AppLockAvailability? availability = _appLockAvailability;
+    if (availability == null) return false;
+    if (availability.sensorIdentityKnown) {
+      return optionOn && specificAvailable;
+    }
+    return optionOn && availability.hasAnyBiometric;
   }
 
   Widget _appLockSwitch({
@@ -1880,8 +1959,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         subtitle: _appLockEnabled
                             ? 'Locked on open — choose unlock methods '
                                   'and lock timing below'
-                            : 'Lock the app with fingerprint, face '
-                                  'or PIN / pattern',
+                            : (_appLockAvailability != null &&
+                                  !_appLockAvailability!.hasAnyBiometric)
+                            ? 'Lock the app with PIN / pattern'
+                            : 'Lock the app with biometrics or '
+                                  'PIN / pattern',
                         trailing: _appLockSwitch(
                           value: _appLockEnabled,
                           enabled: !_appLockBusy,
@@ -1901,10 +1983,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               'No fingerprint is set up on this device',
                         ),
                         trailing: _appLockSwitch(
-                          value:
-                              _appLockOptions.fingerprint &&
-                              (_appLockAvailability?.hasAnyBiometric ?? false),
-                          enabled: _biometricToggleEnabled,
+                          value: _sensorToggleValue(
+                            _appLockOptions.fingerprint,
+                            _appLockAvailability?.hasFingerprint ?? false,
+                          ),
+                          enabled: _sensorToggleEnabled(
+                            _appLockAvailability?.hasFingerprint ?? false,
+                          ),
                           onChanged: (bool v) => _saveAppLockOptions(
                             _appLockOptions.copyWith(fingerprint: v),
                           ),
@@ -1922,10 +2007,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               'No face unlock is set up on this device',
                         ),
                         trailing: _appLockSwitch(
-                          value:
-                              _appLockOptions.face &&
-                              (_appLockAvailability?.hasAnyBiometric ?? false),
-                          enabled: _biometricToggleEnabled,
+                          value: _sensorToggleValue(
+                            _appLockOptions.face,
+                            _appLockAvailability?.hasFace ?? false,
+                          ),
+                          enabled: _sensorToggleEnabled(
+                            _appLockAvailability?.hasFace ?? false,
+                          ),
                           onChanged: (bool v) => _saveAppLockOptions(
                             _appLockOptions.copyWith(face: v),
                           ),

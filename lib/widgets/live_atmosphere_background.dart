@@ -333,9 +333,14 @@ class _LiveAtmosphereBackgroundState extends State<LiveAtmosphereBackground>
           // Tap ripples on the open sky; the content above
           // hit-tests first, so buttons, orbs and the quote
           // keep working exactly as before.
+          // v1.15.1 — ripples pause on scroll like every other
+          // ambient ticker (the layer also stops its own ticker
+          // when no ripple is alive).
           Positioned.fill(
-            child: RepaintBoundary(
-              child: TapRippleLayer(mood: widget.mood, theme: widget.theme),
+            child: PauseOnScroll(
+              child: RepaintBoundary(
+                child: TapRippleLayer(mood: widget.mood, theme: widget.theme),
+              ),
             ),
           ),
           widget.child,

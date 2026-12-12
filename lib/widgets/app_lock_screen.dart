@@ -24,9 +24,16 @@ class AppLockScreen extends StatefulWidget {
     super.key,
     required this.onUnlocked,
     this.options = const AppLockOptions(),
+    this.onBiometricRecovery,
   });
 
   final VoidCallback onUnlocked;
+
+  /// Fired when a biometricOnly lock had to fall back to the
+  /// device credential (v1.15.1 lockout recovery): the caller
+  /// re-enables PIN/pattern in the saved options so the next
+  /// unlock is not a dead biometric prompt again.
+  final VoidCallback? onBiometricRecovery;
 
   /// Unlock methods chosen in Settings (v1.15.0).
   final AppLockOptions options;
@@ -39,6 +46,16 @@ class _AppLockScreenState extends State<AppLockScreen> {
   bool _authenticating = false;
   bool _autoPrompted = false;
   bool _failed = false;
+
+  /// Device biometric snapshot (v1.15.1): drives sensor-honest
+  /// copy and the biometricOnly availability pre-check.
+  AppLockAvailability? _availability;
+
+  /// Biometrics cannot answer (none enrolled / broken / Android
+  /// lockout): the prompt falls back to the device credential
+  /// and a success re-enables PIN/pattern in saved options, so
+  /// clear-data is never the only escape (v1.15.1).
+  bool _recoveryMode = false;
 
   @override
   void initState() {
@@ -57,16 +74,104 @@ class _AppLockScreenState extends State<AppLockScreen> {
       _authenticating = true;
       _failed = false;
     });
-    final bool ok = await AppLockService.authenticate(options: widget.options);
+    bool ok = false;
+    bool recovered = false;
+    if (widget.options.biometricOnly && !_recoveryMode) {
+      // Availability pre-check: a biometricOnly lock with no
+      // biometric enrolled/available can never open — go
+      // straight to the device credential. When biometrics are
+      // enrolled this changes nothing: the normal biometricOnly
+      // prompt below runs exactly as before.
+      final AppLockAvailability availability =
+          await AppLockService.availability();
+      if (!mounted) return;
+      _availability = availability;
+      if (!availability.hasAnyBiometric ||
+          !availability.canCheckBiometrics) {
+        setState(() => _recoveryMode = true);
+      }
+    } else if (_availability == null) {
+      // Copy only (sensor-honest wording); never blocks unlock.
+      AppLockService.availability().then((AppLockAvailability a) {
+        if (mounted) setState(() => _availability = a);
+      });
+    }
+    if (_recoveryMode) {
+      ok = await AppLockService.authenticate(
+        options: widget.options,
+        biometricOnlyOverride: false,
+      );
+      recovered = ok;
+    } else {
+      final AppLockAuthResult result =
+          await AppLockService.authenticateDetailed(options: widget.options);
+      if (result == AppLockAuthResult.biometricUnavailable &&
+          widget.options.biometricOnly) {
+        // Permanent biometric failure (lockout / broken sensor):
+        // same-tap fallback to the device credential instead of
+        // retrying a dead prompt forever.
+        if (!mounted) return;
+        setState(() => _recoveryMode = true);
+        ok = await AppLockService.authenticate(
+          options: widget.options,
+          biometricOnlyOverride: false,
+        );
+        recovered = ok;
+      } else {
+        ok = result == AppLockAuthResult.success;
+      }
+    }
     if (!mounted) return;
     setState(() => _authenticating = false);
     if (ok) {
+      if (recovered) widget.onBiometricRecovery?.call();
       widget.onUnlocked();
     } else {
       // Failed / cancelled: stay locked, say so plainly, and let
       // the user try again. Never let anyone in without auth.
       setState(() => _failed = true);
     }
+  }
+
+  /// Sensor-honest unlock copy (v1.15.1): names fingerprint/face
+  /// only where the platform actually reports that sensor and
+  /// the method is enabled; Android (strong/weak only) gets
+  /// plain "biometrics" — no "fingerprint or face" overpromise.
+  String get _unlockCopy {
+    const String prefix =
+        'Your mood journal and voice notes are private. ';
+    if (_recoveryMode) {
+      return '${prefix}Biometrics aren’t available on this '
+          'device right now. Unlock with your device PIN or '
+          'pattern.';
+    }
+    final AppLockAvailability? availability = _availability;
+    final bool fingerprint = widget.options.fingerprint &&
+        (availability == null ||
+            !availability.sensorIdentityKnown ||
+            availability.hasFingerprint);
+    final bool face = widget.options.face &&
+        (availability == null ||
+            !availability.sensorIdentityKnown ||
+            availability.hasFace);
+    final bool named = availability?.sensorIdentityKnown ?? false;
+    final String biometric = !widget.options.anyBiometric
+        ? ''
+        : named && fingerprint && face
+        ? 'your fingerprint or face'
+        : named && fingerprint
+        ? 'your fingerprint'
+        : named && face
+        ? 'your face'
+        : 'your biometrics';
+    if (widget.options.biometricOnly) {
+      return '${prefix}Unlock with $biometric.';
+    }
+    if (widget.options.anyBiometric) {
+      return '${prefix}Unlock with $biometric or your device '
+          'PIN.';
+    }
+    return '${prefix}Unlock with your device PIN or pattern.';
   }
 
   @override
@@ -139,17 +244,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    widget.options.biometricOnly
-                        ? 'Your mood journal and voice notes are '
-                              'private. Unlock with your fingerprint '
-                              'or face.'
-                        : widget.options.anyBiometric
-                        ? 'Your mood journal and voice notes are '
-                              'private. Unlock with your fingerprint, '
-                              'face or device PIN.'
-                        : 'Your mood journal and voice notes are '
-                              'private. Unlock with your device PIN '
-                              'or pattern.',
+                    _unlockCopy,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
@@ -190,7 +285,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
                               ),
                             )
                           : Icon(
-                              widget.options.anyBiometric
+                              widget.options.anyBiometric && !_recoveryMode
                                   ? Icons.fingerprint
                                   : Icons.lock_outline,
                               color: const Color(0xFF11131F),
@@ -198,6 +293,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                       label: Text(
                         _authenticating
                             ? 'Waiting for unlock…'
+                            : _recoveryMode
+                            ? 'Unlock with PIN / Pattern'
                             : widget.options.biometricOnly
                             ? 'Unlock with Biometrics'
                             : 'Unlock',

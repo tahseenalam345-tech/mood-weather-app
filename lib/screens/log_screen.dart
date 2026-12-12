@@ -2831,7 +2831,11 @@ class _VoiceNoteRow extends StatelessWidget {
                               label = 'Loading… • $time';
                             } else if (isPlaying) {
                               label = 'Playing • $time';
-                            } else if (isThis && elapsed > 0) {
+                            } else if (isThis) {
+                              // v1.15.1 — this note is loaded and
+                              // held (completion clears currentPath),
+                              // so it is Paused even inside the
+                              // first second (elapsed still 0).
                               label = 'Paused • $time';
                             } else {
                               label =

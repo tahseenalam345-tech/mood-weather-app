@@ -260,11 +260,6 @@ class UserProfileService {
   static const String _kAppLockDeviceCredential = 'appLockDeviceCredential';
   static const String _kAppLockAfter = 'appLockAfter';
 
-  /// Tilawat/Calm Music prefix pre-warm completed once (v1.15.0).
-  /// The cache files are still checked every launch, so an OS
-  /// cache clear quietly re-warms even with this flag set.
-  static const String _kAudioPrefixPrewarmDone = 'audioPrefixPrewarmDone';
-
   /// Last known live weather (v1.6.0): one JSON [WeatherSnapshot],
   /// written whenever the shell loads live weather. The daily
   /// reminder is composed from this at schedule time — a
@@ -580,13 +575,6 @@ class UserProfileService {
       options.deviceCredential ? 'true' : 'false',
     );
     await _box.put(_kAppLockAfter, options.lockAfter.id);
-  }
-
-  bool get audioPrefixPrewarmDone =>
-      _box.get(_kAudioPrefixPrewarmDone) == 'true';
-
-  Future<void> setAudioPrefixPrewarmDone() async {
-    await _box.put(_kAudioPrefixPrewarmDone, 'true');
   }
 
   /// Last known live weather for the weather-aware reminder

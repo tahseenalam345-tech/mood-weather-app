@@ -81,10 +81,16 @@ class _TapRippleLayerState extends State<TapRippleLayer>
   @override
   void initState() {
     super.initState();
+    // v1.15.1 — the 60 s loop does NOT run from birth: it only
+    // animates while ripples are alive (started on tap, stopped
+    // when the last ripple fades), so an idle sky costs zero
+    // frames instead of a full-screen repaint every frame
+    // forever, including during Log scroll. PauseOnScroll in
+    // the atmosphere additionally freezes it mid-scroll.
     _loop = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 60),
-    )..repeat();
+    );
   }
 
   @override
@@ -105,6 +111,7 @@ class _TapRippleLayerState extends State<TapRippleLayer>
       (local.dx / box.size.width).clamp(0.0, 1.0),
       (local.dy / box.size.height).clamp(0.0, 1.0),
     );
+    if (!_loop.isAnimating) _loop.repeat();
     setState(() {
       _ripples.add(Ripple(
         position: fraction,
@@ -137,6 +144,9 @@ class _TapRippleLayerState extends State<TapRippleLayer>
                 setState(() {
                   _ripples = alive;
                 });
+                // Last ripple faded: stop the ticker entirely
+                // until the next tap (v1.15.1).
+                if (alive.isEmpty) _loop.stop();
               }
             });
           }

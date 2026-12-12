@@ -324,6 +324,9 @@ class _AppShellState extends State<AppShell>
       ambient: _ambientService,
       music: _audioService,
     );
+    // v1.15.1 — a tapped Studio/pill/Rescue track that cannot
+    // play says so plainly instead of failing silently.
+    _coordinator.errorEvents.addListener(_onAudioError);
     unawaited(_coordinator.setMood(_selected));
     // v1.11.0 — daily-reminder tap opens the Mood Log entry
     // sheet. Warm taps route here directly; a cold-start tap
@@ -340,11 +343,7 @@ class _AppShellState extends State<AppShell>
       // every launch so an OS cache clear re-warms quietly.
       _audioPrewarmTimer = Timer(const Duration(seconds: 4), () {
         if (!mounted) return;
-        _coordinator.startAudioPrewarm(
-          onComplete: () async {
-            await widget.profileService?.setAudioPrefixPrewarmDone();
-          },
-        );
+        _coordinator.startAudioPrewarm();
       });
       // Home-screen widget: push the current mood + quote once
       // at launch (weather line joins when live weather loads).
@@ -427,6 +426,7 @@ class _AppShellState extends State<AppShell>
     _weatherCityOverride.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _wallpaperSync.dispose();
+    _coordinator.errorEvents.removeListener(_onAudioError);
     _coordinator.dispose();
     _audioService.dispose();
     _ambientService.dispose();
@@ -449,6 +449,22 @@ class _AppShellState extends State<AppShell>
       case AppLifecycleState.resumed:
         unawaited(_coordinator.resumeAfterBackground());
     }
+  }
+
+  /// Playback failure snackbar (v1.15.1): load failure or a
+  /// late stream drop on an explicit pick, reported by the
+  /// coordinator. The spinner has already cleared by then.
+  bool _audioStudioOpen = false;
+
+  void _onAudioError() {
+    // While the Studio sheet is open it shows the error inline
+    // (a Scaffold snackbar would sit behind the modal sheet).
+    if (!mounted || _audioStudioOpen) return;
+    final String? message = _coordinator.lastErrorMessage;
+    if (message == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Reacts to auth state changes (v4.6).
@@ -1347,6 +1363,7 @@ class _AppShellState extends State<AppShell>
   void _openAudioStudio(MoodTheme theme) {
     // v1.5.0 — one light pulse per button press.
     unawaited(HapticFeedback.lightImpact());
+    _audioStudioOpen = true;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1354,7 +1371,7 @@ class _AppShellState extends State<AppShell>
       backgroundColor: Colors.transparent,
       builder: (context) =>
           AudioStudioSheet(coordinator: _coordinator, theme: theme),
-    );
+    ).whenComplete(() => _audioStudioOpen = false);
   }
 
   /// Flips the speaker mute (v4.10; absolute since v1.14.0) and

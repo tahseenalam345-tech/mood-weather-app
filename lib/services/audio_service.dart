@@ -179,6 +179,52 @@ class AudioService {
   /// leave the bed ducked and the pill naming a dead track.
   final ValueNotifier<int> completedCount = ValueNotifier<int>(0);
 
+  /// Playback failures the user should hear about (v1.15.1): a
+  /// load that never starts, a resume that throws, or a late
+  /// stream error with no fallback left. [lastPlaybackError]
+  /// holds the plain-language message; this counter increments
+  /// per failure so the coordinator/shell can snackbar it —
+  /// a tapped Tilawat/Music row must never fail silently.
+  final ValueNotifier<int> playbackErrors = ValueNotifier<int>(0);
+  String? lastPlaybackError;
+  DateTime? _lastErrorAt;
+
+  void _reportPlaybackError(String message) {
+    // One failure can arrive twice (play() future + playback
+    // event stream); collapse repeats inside 2 seconds.
+    final DateTime now = DateTime.now();
+    if (_lastErrorAt != null &&
+        now.difference(_lastErrorAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastErrorAt = now;
+    lastPlaybackError = message;
+    playbackErrors.value++;
+  }
+
+  /// Fires play() WITHOUT awaiting it (v1.15.1): just_audio's
+  /// play() future completes only on pause/stop/completion, and
+  /// with LoopMode.all that is effectively never — awaiting it
+  /// hung every caller (coordinator pending/spinner forever,
+  /// duck-after-play unreachable). Same pattern as
+  /// VoiceNotePlayer._play: late errors route to the reporter,
+  /// and playerStateStream clears the pending spinner the
+  /// moment sound actually starts.
+  void _playNow() {
+    unawaited(
+      _player.play().catchError((Object e, StackTrace st) {
+        _pendingPlay = false;
+        _syncLoading();
+        // Paused/muted since the tap: not a failure to report.
+        if (!_lastAutoplayIntent || _muted) return;
+        _reportPlaybackError(
+          'Could not play this track. Check your connection '
+          'and try again.',
+        );
+      }),
+    );
+  }
+
   /// The track currently loaded (null until the first play).
   AudioTrack? get currentTrack => _current;
 
@@ -199,7 +245,15 @@ class AudioService {
 
   void _onPlayerState(PlayerState state) {
     playing.value = state.playing;
-    if (state.playing || state.processingState == ProcessingState.completed) {
+    if (state.playing ||
+        state.processingState == ProcessingState.completed ||
+        // Play was fired but the player settled ready/idle and
+        // NOT playing (focus denied, dead stream): the start
+        // attempt is over, so the spinner must not hang.
+        (_pendingPlay &&
+            !state.playing &&
+            (state.processingState == ProcessingState.ready ||
+                state.processingState == ProcessingState.idle))) {
       _pendingPlay = false;
     }
     loading.value =
@@ -207,6 +261,7 @@ class AudioService {
         state.processingState == ProcessingState.loading ||
         state.processingState == ProcessingState.buffering;
     if (state.processingState == ProcessingState.completed) {
+      _lastAutoplayIntent = false;
       completedCount.value++;
     }
   }
@@ -220,6 +275,17 @@ class AudioService {
     if (track == null || !_usingPrefixCache || _prefixFallbackAttempted) {
       _pendingPlay = false;
       loading.value = false;
+      // Late error with no fallback left (v1.15.1): surface it
+      // instead of going silent under a stale pill. Only when
+      // playback was actually wanted — a paused/idle player
+      // erroring in the background needs no snackbar.
+      if (track != null && (_lastAutoplayIntent || playing.value)) {
+        _lastAutoplayIntent = false;
+        _reportPlaybackError(
+          'Playback stopped — check your connection and tap '
+          'play to try again.',
+        );
+      }
       return;
     }
     _prefixFallbackAttempted = true;
@@ -250,18 +316,22 @@ class AudioService {
         _current = null;
         _pendingPlay = false;
         loading.value = false;
+        if (autoplay) {
+          _reportPlaybackError(
+            'Could not play this track. Check your connection '
+            'and try again.',
+          );
+        }
         return;
       }
       try {
         if (position > Duration.zero) await _player.seek(position);
-        if (autoplay) await _player.play();
       } catch (_) {
-        // Player state stream reports the outcome.
+        // Seek is best-effort; playback continues from the top.
       }
-      if (generation == _loadGeneration) {
-        _pendingPlay = false;
-        _syncLoading();
-      }
+      // v1.15.1: never await play() — see _playNow. Pending
+      // clears from playerStateStream when sound starts.
+      if (autoplay && generation == _loadGeneration) _playNow();
     }());
   }
 
@@ -304,15 +374,17 @@ class AudioService {
   /// switch it. When the same track is already loaded but paused,
   /// playback resumes in place — the position is kept, which
   /// matters for a 17-minute Yaseen.
-  Future<void> playTrack(AudioTrack track) async {
+  /// Returns true when the track loaded and playback was
+  /// started (or queued while muted), false on load failure —
+  /// the coordinator ducks the bed only on true (v1.15.1).
+  Future<bool> playTrack(AudioTrack track) async {
     _started = true;
     _specificTrack = track;
     if (_current == track) {
-      if (playing.value) return;
-      await _resumeCurrent();
-      return;
+      if (playing.value) return true;
+      return _resumeCurrent();
     }
-    await _load(track, autoplay: !_muted);
+    return _load(track, autoplay: !_muted);
   }
 
   /// Starts playback (loads the current mood's track first, or
@@ -320,17 +392,16 @@ class AudioService {
   /// call repeatedly — a second call while playing is a no-op.
   /// v1.2.0: when the wanted track is already loaded but paused,
   /// playback resumes in place instead of reloading from the top.
-  Future<void> play() async {
+  Future<bool> play() async {
     _started = true;
     final AudioTrack track =
         _specificTrack ??
         (_mood != null ? trackFor(_mood!) : musicTracks[Mood.khush]!);
     if (_current == track) {
-      if (playing.value) return;
-      await _resumeCurrent();
-      return;
+      if (playing.value) return true;
+      return _resumeCurrent();
     }
-    await _load(track, autoplay: !_muted);
+    return _load(track, autoplay: !_muted);
   }
 
   /// Absolute mute (v1.14.0): pausing + volume-zeroing this
@@ -381,19 +452,17 @@ class AudioService {
   /// Resumes the already-loaded track in place (v1.2.0): just_audio
   /// keeps the position across pause(), so a paused Yaseen resumes
   /// where it stopped instead of restarting from the top.
-  Future<void> _resumeCurrent() async {
-    if (_muted) return;
+  Future<bool> _resumeCurrent() async {
+    // Muted pick: queued intent, plays on unmute — not a failure.
+    if (_muted) return true;
     _lastAutoplayIntent = true;
     _pendingPlay = true;
     loading.value = true;
-    try {
-      await _player.play();
-    } catch (_) {
-      // A failed resume leaves the player paused; the stream
-      // already says so — nothing to flip by hand (v1.3.1).
-    }
-    _pendingPlay = false;
-    _syncLoading();
+    // v1.15.1: fire-and-forget — awaiting play() hung until
+    // pause/completion. Pending clears when the stream reports
+    // playing (or ready/idle-not-playing, or an error).
+    _playNow();
+    return true;
   }
 
   /// Loads [track], then plays when [autoplay] is true. Any
@@ -405,7 +474,7 @@ class AudioService {
   /// an offline fallback (the MP3s are no longer bundled, so an
   /// asset-first attempt would always fail first). A track
   /// without the flag keeps the old asset-first order.
-  Future<void> _load(AudioTrack track, {required bool autoplay}) async {
+  Future<bool> _load(AudioTrack track, {required bool autoplay}) async {
     final int generation = ++_loadGeneration;
     _current = track;
     _usingPrefixCache = false;
@@ -422,7 +491,7 @@ class AudioService {
     } catch (_) {
       // Loop/volume are best-effort.
     }
-    if (generation != _loadGeneration) return;
+    if (generation != _loadGeneration) return true;
     bool loaded = false;
     if (track.streamFirst) {
       // v1.15.0 — verified first-seconds prefix first: playback
@@ -431,7 +500,7 @@ class AudioService {
         id: track.assetPath,
         url: track.remoteUrl,
       );
-      if (generation != _loadGeneration) return;
+      if (generation != _loadGeneration) return true;
       if (prefixSource != null) {
         try {
           await _player.setAudioSource(prefixSource);
@@ -476,7 +545,7 @@ class AudioService {
         }
       }
     }
-    if (generation != _loadGeneration) return;
+    if (generation != _loadGeneration) return true;
     if (!loaded) {
       // Nothing loaded — the player has no source, so the stream
       // reports not-playing on its own. Clear the current track so
@@ -485,22 +554,27 @@ class AudioService {
       _current = null;
       _pendingPlay = false;
       loading.value = false;
-      return;
+      if (autoplay && !_muted) {
+        _reportPlaybackError(
+          'Could not play this track. Check your connection '
+          'and try again.',
+        );
+      }
+      return false;
     }
     // Re-check mute after the async load: a mute pressed while
     // the track was streaming in must still win.
+    // v1.15.1: fire-and-forget play() — the caller (coordinator)
+    // must regain control immediately to duck the bed and clear
+    // its pending spinner; _pendingPlay clears from the state
+    // stream when sound starts.
     if (autoplay && !_muted) {
-      try {
-        await _player.play();
-      } catch (_) {
-        // A failed start leaves the player stopped; the stream
-        // already says so — nothing to flip by hand (v1.3.1).
-      }
-    }
-    if (generation == _loadGeneration) {
+      _playNow();
+    } else {
       _pendingPlay = false;
       _syncLoading();
     }
+    return true;
   }
 
   Future<void> dispose() async {
@@ -509,6 +583,7 @@ class AudioService {
     playing.dispose();
     loading.dispose();
     completedCount.dispose();
+    playbackErrors.dispose();
     try {
       await _player.dispose();
     } catch (_) {

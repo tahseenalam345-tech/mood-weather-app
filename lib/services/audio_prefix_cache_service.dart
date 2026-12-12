@@ -81,7 +81,7 @@ class _PrefixMetadata {
 ///
 /// This service instead range-downloads only a prefix (sized to
 /// ~14 seconds from the file's total length + known duration,
-/// clamped 192–512 KiB) into the OS cache directory, one track
+/// clamped 48–512 KiB) into the OS cache directory, one track
 /// at a time. Playback uses a [StreamAudioSource] that serves
 /// the cached prefix first, then continues with HTTP range
 /// streaming from exactly where the prefix ends — seeks beyond
@@ -100,9 +100,13 @@ class AudioPrefixCacheService {
 
   /// Prefix sizing: ~14 seconds, clamped so very low/high
   /// bitrates still land near the requested 10–15 seconds.
-  static const int _minPrefixBytes = 192 * 1024;
+  // v1.15.1 — floor lowered 192→48 KiB: at low bitrates the
+  // 192 KiB floor stretched the prefix well past ~15 s (e.g.
+  // ~49 s at 32 kbps); 48 KiB keeps the ~14 s sizing honest
+  // down to ~27 kbps and is still plenty to start decoding.
+  static const int _minPrefixBytes = 48 * 1024;
   static const int _maxPrefixBytes = 512 * 1024;
-  static const int _fallbackPrefixBytes = 256 * 1024;
+  static const int _fallbackPrefixBytes = 128 * 1024;
   static const int _targetSeconds = 14;
 
   Directory? _dir;
@@ -227,8 +231,30 @@ class AudioPrefixCacheService {
     File? tempFile;
     IOSink? sink;
     try {
+      // Ask for exactly the target bytes (v1.15.1), not a fixed
+      // 512 KiB: a HEAD first sizes the prefix from the real
+      // total length + known duration, then the Range GET asks
+      // for precisely that many bytes. HEAD failure falls back
+      // to the old max-range ask, trimmed while reading.
+      int? headTargetBytes;
+      try {
+        final http.Response head = await client
+            .head(Uri.parse(track.url))
+            .timeout(const Duration(seconds: 10));
+        final int? headTotal = head.contentLength;
+        if (head.statusCode == 200 && headTotal != null && headTotal > 0) {
+          headTargetBytes = _targetPrefixBytes(
+            totalLength: headTotal,
+            durationSeconds: track.durationSeconds,
+          );
+        }
+      } catch (_) {
+        headTargetBytes = null;
+      }
+      if (!shouldContinue()) return false;
+      final int askBytes = headTargetBytes ?? _maxPrefixBytes;
       final http.Request request = http.Request('GET', Uri.parse(track.url))
-        ..headers['Range'] = 'bytes=0-${_maxPrefixBytes - 1}'
+        ..headers['Range'] = 'bytes=0-${askBytes - 1}'
         ..headers['Accept-Encoding'] = 'identity';
       final http.StreamedResponse response = await client
           .send(request)
@@ -253,10 +279,15 @@ class AudioPrefixCacheService {
         }
       }
 
-      final int targetBytes = _targetPrefixBytes(
-        totalLength: totalLength,
-        durationSeconds: track.durationSeconds,
-      );
+      // The HEAD-sized target is what was actually asked for;
+      // recomputing from the GET total could demand more bytes
+      // than the Range request requested (short-read failure).
+      final int targetBytes =
+          headTargetBytes ??
+          _targetPrefixBytes(
+            totalLength: totalLength,
+            durationSeconds: track.durationSeconds,
+          );
       final String contentType =
           response.headers['content-type']?.split(';').first.trim() ??
           'audio/mpeg';

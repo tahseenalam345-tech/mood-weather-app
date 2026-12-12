@@ -54,11 +54,19 @@ class AmbientSoundService {
     // v1.3.1 — same single-source-of-truth rule as AudioService:
     // the bed's `playing` comes only from playerStateStream.
     _stateSub = _player.playerStateStream.listen(_onPlayerState);
+    // v1.15.1 — late bed errors (stream drop mid-loop) route
+    // here; surfaced only for explicit picks (see
+    // [_reportPlaybackError] gating), never for auto-start.
+    _errorSub = _player.playbackEventStream.listen(
+      (_) {},
+      onError: _onPlaybackError,
+    );
   }
 
   final AudioPlayer _player;
 
   late final StreamSubscription<PlayerState> _stateSub;
+  late final StreamSubscription<PlaybackEvent> _errorSub;
 
   /// One-shot Udaas thunder clap (v4.12), synced to the visual
   /// lightning. A separate short sample — Mixkit "Mid strength
@@ -222,6 +230,13 @@ class AmbientSoundService {
     if (state.playing) {
       _hasPlayedOnce = true;
       _pendingPlay = false;
+    } else if (_pendingPlay &&
+        (state.processingState == ProcessingState.ready ||
+            state.processingState == ProcessingState.idle ||
+            state.processingState == ProcessingState.completed)) {
+      // Play fired but player settled not-playing: start
+      // attempt over, spinner must not hang (v1.15.1).
+      _pendingPlay = false;
     }
     loading.value =
         _pendingPlay ||
@@ -235,6 +250,64 @@ class AmbientSoundService {
   /// True while the bed player is loading or buffering a loop
   /// (v1.3.1) — driven exclusively by [playerStateStream].
   final ValueNotifier<bool> loading = ValueNotifier<bool>(false);
+
+  /// Explicit-pick failures the user should hear about
+  /// (v1.15.1): a Mood Sounds row / pill resume / unmute that
+  /// cannot start, or an explicit pick dropping mid-play.
+  /// Auto-start and mood-following failures stay silent, as
+  /// before. Message in [lastPlaybackError]; counter per event.
+  final ValueNotifier<int> playbackErrors = ValueNotifier<int>(0);
+  String? lastPlaybackError;
+  DateTime? _lastErrorAt;
+
+  /// The current bed start came from an explicit user pick, so
+  /// its failure/late error is surfaced. Cleared by mood-follow
+  /// and auto-start paths.
+  bool _explicitStart = false;
+
+  void _reportPlaybackError(String message) {
+    final DateTime now = DateTime.now();
+    if (_lastErrorAt != null &&
+        now.difference(_lastErrorAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastErrorAt = now;
+    lastPlaybackError = message;
+    playbackErrors.value++;
+  }
+
+  void _onPlaybackError(Object error, StackTrace stackTrace) {
+    _pendingPlay = false;
+    _syncLoading();
+    if (_explicitStart && !_muted && !_userPaused) {
+      _reportPlaybackError(
+        'This sound stopped — check your connection and tap '
+        'it again.',
+      );
+    }
+  }
+
+  /// Fires play() WITHOUT awaiting it (v1.15.1): just_audio's
+  /// play() future completes only on pause/stop/completion —
+  /// with LoopMode.all, never. Awaiting it hung the coordinator
+  /// pending spinner forever and made the fade-in after it
+  /// unreachable (pick silent at volume 0). Late errors route
+  /// to the reporter when [reportFailure]; the state stream
+  /// clears pending when sound starts.
+  void _playNow({required bool reportFailure}) {
+    unawaited(
+      _player.play().catchError((Object e, StackTrace st) {
+        _pendingPlay = false;
+        _syncLoading();
+        if (reportFailure && !_muted && !_userPaused) {
+          _reportPlaybackError(
+            'Could not play this sound. Check your connection '
+            'and try again.',
+          );
+        }
+      }),
+    );
+  }
 
   /// Token that invalidates an in-flight fade when a newer
   /// operation supersedes it (quick mood taps).
@@ -273,6 +346,7 @@ class AmbientSoundService {
   Future<void> start() async {
     if (_started && playing.value) return;
     _started = true;
+    _explicitStart = false;
     if (_muted) return;
     final int token = ++_launchToken;
     final AudioTrack track = _mood != null
@@ -313,6 +387,7 @@ class AmbientSoundService {
   Future<void> setMood(Mood mood) async {
     _mood = mood;
     _manualTrack = null;
+    _explicitStart = false;
     if (!_started || _muted || _userPaused) return;
     final AudioTrack wanted = ambientTracks[mood]!;
     if (wanted == _current && playing.value) return;
@@ -321,20 +396,18 @@ class AmbientSoundService {
     final int token = ++_fadeToken;
     await _fadeTo(0.0, token);
     if (token != _fadeToken) return;
-    await _load(wanted, autoplay: false);
+    final bool loaded = await _load(wanted, autoplay: false);
     if (token != _fadeToken || _muted) return;
-    try {
-      await _player.play();
-    } catch (_) {
+    if (!loaded) {
       _pendingPlay = false;
       _syncLoading();
       return;
     }
+    // v1.15.1: fire play, then fade in — awaiting play() made
+    // this fade unreachable (bed silent at volume 0).
+    _playNow(reportFailure: false);
     await _fadeTo(_volume, token);
-    if (token == _fadeToken) {
-      _pendingPlay = false;
-      _syncLoading();
-    }
+    if (token == _fadeToken) _syncLoading();
   }
 
   /// Plays one explicit ambient loop from the Audio Studio's Mood
@@ -345,32 +418,37 @@ class AmbientSoundService {
   /// is a play intent, so it clears a pill-pause. No-op while
   /// muted (the pick is remembered by the coordinator; unmuting
   /// plays the mood loop).
-  Future<void> playTrack(AudioTrack track) async {
+  /// Returns true when the pick loaded and playback started
+  /// (or is remembered while muted), false on load failure —
+  /// surfaced via [playbackErrors] (v1.15.1).
+  Future<bool> playTrack(AudioTrack track) async {
     _manualTrack = track;
     _userPaused = false;
+    _explicitStart = true;
     if (!_started) _started = true;
-    if (_muted) return;
-    if (track == _current && playing.value) return;
+    if (_muted) return true;
+    if (track == _current && playing.value) return true;
     // Spinner from the tap, across the cross-fade + load.
     _pendingPlay = true;
     loading.value = true;
     final int token = ++_fadeToken;
     await _fadeTo(0.0, token);
-    if (token != _fadeToken) return;
-    await _load(track, autoplay: false);
-    if (token != _fadeToken || _muted) return;
-    try {
-      await _player.play();
-    } catch (_) {
+    if (token != _fadeToken) return true;
+    final bool loaded = await _load(track, autoplay: false);
+    if (token != _fadeToken || _muted) return loaded;
+    if (!loaded) {
       _pendingPlay = false;
       _syncLoading();
-      return;
+      _reportPlaybackError(
+        'Could not play this sound. Check your connection '
+        'and try again.',
+      );
+      return false;
     }
+    _playNow(reportFailure: true);
     await _fadeTo(_volume, token);
-    if (token == _fadeToken) {
-      _pendingPlay = false;
-      _syncLoading();
-    }
+    if (token == _fadeToken) _syncLoading();
+    return true;
   }
 
   /// Explicit pill-pause (v1.2.0): fades the bed out and holds it
@@ -386,9 +464,10 @@ class AmbientSoundService {
 
   /// Explicit pill-play (v1.2.0): clears the pill-pause and fades
   /// the bed back in (only when started and not muted).
-  Future<void> resumeByUser() async {
+  Future<bool> resumeByUser() async {
     _userPaused = false;
-    await resume();
+    _explicitStart = true;
+    return resume(reportFailure: true);
   }
 
   /// Fades the bed out and pauses it WITHOUT setting the
@@ -404,34 +483,40 @@ class AmbientSoundService {
   /// started, not muted, not pill-paused, not already playing.
   /// Used after Music/Tilawat pauses ([duck] counterpart) and by
   /// [resumeFromBackground].
-  Future<void> resume() async {
-    if (!_started || _muted || _userPaused || playing.value) return;
+  Future<bool> resume({bool reportFailure = false}) async {
+    if (!_started || _muted || _userPaused || playing.value) {
+      return playing.value;
+    }
     _pendingPlay = true;
     loading.value = true;
     final AudioTrack track =
         _current ??
         (_mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!);
+    bool loaded = true;
     if (_current != track) {
-      await _load(track, autoplay: false);
+      loaded = await _load(track, autoplay: false);
     }
     final int token = ++_fadeToken;
-    if (_muted) {
+    if (_muted || _userPaused) {
       _pendingPlay = false;
       _syncLoading();
-      return;
+      return false;
     }
-    try {
-      await _player.play();
-    } catch (_) {
+    if (!loaded) {
       _pendingPlay = false;
       _syncLoading();
-      return;
+      if (reportFailure) {
+        _reportPlaybackError(
+          'Could not play this sound. Check your connection '
+          'and try again.',
+        );
+      }
+      return false;
     }
+    _playNow(reportFailure: reportFailure);
     await _fadeTo(_volume, token);
-    if (token == _fadeToken) {
-      _pendingPlay = false;
-      _syncLoading();
-    }
+    if (token == _fadeToken) _syncLoading();
+    return true;
   }
 
   /// Shared fade-out + pause used by [pauseByUser], [duck] and
@@ -478,25 +563,26 @@ class AmbientSoundService {
       }
     } else {
       if (!resumeOnUnmute || !_started || _userPaused) return;
+      _explicitStart = true;
       _pendingPlay = true;
       loading.value = true;
       final AudioTrack track =
           _manualTrack ??
           (_mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!);
-      await _load(track, autoplay: false);
+      final bool loaded = await _load(track, autoplay: false);
       if (token != _fadeToken || _muted) return;
-      try {
-        await _player.play();
-      } catch (_) {
+      if (!loaded) {
         _pendingPlay = false;
         _syncLoading();
+        _reportPlaybackError(
+          'Could not play this sound. Check your connection '
+          'and try again.',
+        );
         return;
       }
+      _playNow(reportFailure: true);
       await _fadeTo(_volume, token);
-      if (token == _fadeToken) {
-        _pendingPlay = false;
-        _syncLoading();
-      }
+      if (token == _fadeToken) _syncLoading();
     }
   }
 
@@ -540,7 +626,8 @@ class AmbientSoundService {
     try {
       await _thunderPlayer.seek(Duration.zero);
       if (_muted || _userPaused) return;
-      await _thunderPlayer.play();
+      // Fire-and-forget (v1.15.1): no play() is awaited anywhere.
+      unawaited(_thunderPlayer.play().catchError((Object _) {}));
     } catch (_) {
       // Best-effort: a failed clap just means silence.
     }
@@ -575,7 +662,7 @@ class AmbientSoundService {
   /// Loads [track], asset first, remote URL on failure, then plays
   /// when [autoplay] is true (fading in from silence). Any failure
   /// leaves [playing] false.
-  Future<void> _load(AudioTrack track, {required bool autoplay}) async {
+  Future<bool> _load(AudioTrack track, {required bool autoplay}) async {
     final int generation = ++_loadGeneration;
     _current = track;
     if (autoplay && !_muted && !_userPaused) {
@@ -603,7 +690,7 @@ class AmbientSoundService {
         loaded = false;
       }
     }
-    if (generation != _loadGeneration) return;
+    if (generation != _loadGeneration) return true;
     if (!loaded) {
       // No source loaded — clear the current track so the
       // coordinator stops naming a dead loop (v1.3.1), and clear
@@ -611,29 +698,23 @@ class AmbientSoundService {
       _current = null;
       _pendingPlay = false;
       loading.value = false;
-      return;
+      return false;
     }
     if (autoplay && !_muted && !_userPaused) {
-      try {
-        await _player.play();
-      } catch (_) {
-        _pendingPlay = false;
-        _syncLoading();
-        return;
-      }
+      _playNow(reportFailure: _explicitStart);
       await _fadeTo(_volume, ++_fadeToken);
-      if (generation == _loadGeneration) {
-        _pendingPlay = false;
-        _syncLoading();
-      }
+      if (generation == _loadGeneration) _syncLoading();
     }
+    return true;
   }
 
   Future<void> dispose() async {
     _launchToken++; // v1.9.0 — no launch retry may fire after this.
     await _stateSub.cancel();
+    await _errorSub.cancel();
     playing.dispose();
     loading.dispose();
+    playbackErrors.dispose();
     mutedNotifier.dispose();
     try {
       await _player.dispose();

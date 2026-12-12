@@ -37,6 +37,15 @@ class AppLockAvailability {
   bool get sensorIdentityKnown => hasFingerprint || hasFace;
 }
 
+/// Outcome of one auth prompt (v1.15.1). [biometricUnavailable]
+/// is the lockout-recovery trigger: biometricOnly was requested
+/// but biometrics cannot answer (none enrolled, no/broken
+/// hardware, Android biometric lockout after failed attempts,
+/// or the user asked for the fallback) — the caller falls back
+/// to the device credential instead of retrying a dead prompt
+/// forever. Ordinary failure/cancel stays [failed].
+enum AppLockAuthResult { success, failed, biometricUnavailable }
+
 /// Biometric / device-PIN App Lock (v1.6.0).
 ///
 /// The lock protects the local mood journal and voice notes: when
@@ -68,7 +77,7 @@ class AppLockService {
   /// The one system prompt currently in flight, if any. Sharing
   /// it prevents stacked biometric/PIN prompts if a second
   /// caller asks while the first prompt is still showing.
-  static Future<bool>? _inFlight;
+  static Future<AppLockAuthResult>? _inFlight;
 
   /// Lifecycle transitions caused by the system auth UI must not
   /// be mistaken for the user backgrounding the app. The prompt
@@ -77,33 +86,41 @@ class AppLockService {
   /// on some phones a trailing paused/hidden arrives AFTER the
   /// authenticate future has completed and the app has unlocked.
   /// Guarding only while the future is pending therefore caused
-  /// an unlock → immediate re-lock → prompt loop. The guard now
-  /// stays armed through dismissal and a short grace window.
-  static DateTime? _lifecycleGuardUntil;
+  /// an unlock → immediate re-lock → prompt loop.
+  ///
+  /// v1.15.1 — the guard is now a short, fixed trailing window:
+  /// prompt-caused events arrive during the prompt or in the
+  /// same dismissal batch (tens of ms), so paused/hidden within
+  /// [trailingGuard] of dismissal is ignored, and anything
+  /// later is a GENUINE backgrounding that records/locks per
+  /// the lock-after setting. The old 1500 ms window (+750 ms
+  /// resume extension) was fail-open: unlock → Home inside
+  /// ~1.5 s was ignored and the app stayed unlocked
+  /// indefinitely even on "Immediately". 500 ms is a generous
+  /// multiple of dismissal-batch delivery, yet shorter than a
+  /// human unlock-then-Home gesture sequence, so:
+  /// - normal unlock: trailing events land inside 500 ms,
+  ///   ignored — no re-lock loop;
+  /// - unlock → Home after 500 ms: genuine — locks (or starts
+  ///   the grace clock) exactly per the setting;
+  /// - grace timings measure from that genuine event, as
+  ///   before. Residual: a Home press inside 500 ms of
+  ///   dismissal is still treated as prompt-caused.
+  static const Duration trailingGuard = Duration(milliseconds: 500);
+  static DateTime? _authDismissedAt;
 
   static bool get lifecycleGuardActive {
     if (_inFlight != null) return true;
-    final DateTime? until = _lifecycleGuardUntil;
-    return until != null && DateTime.now().isBefore(until);
+    final DateTime? dismissedAt = _authDismissedAt;
+    return dismissedAt != null &&
+        DateTime.now().difference(dismissedAt) < trailingGuard;
   }
 
   /// Called by the root lifecycle observer when the app resumes.
-  /// If that resume is the auth prompt dismissing, keep ignoring
-  /// any trailing paused/hidden event for a brief moment; a
-  /// genuine backgrounding after that still re-locks normally.
-  static void noteAppResumed() {
-    // Only extend a guard that is still armed. Extending after it
-    // expired would re-arm a fail-open window on every resume for
-    // the rest of the process lifetime, ignoring a genuine
-    // backgrounding/screen-lock that lands inside it (v1.14.1).
-    if (_inFlight != null || !lifecycleGuardActive) return;
-    final DateTime trailingGuard = DateTime.now().add(
-      const Duration(milliseconds: 750),
-    );
-    if (trailingGuard.isAfter(_lifecycleGuardUntil!)) {
-      _lifecycleGuardUntil = trailingGuard;
-    }
-  }
+  /// Deliberately does NOT extend the guard (v1.15.1): the
+  /// trailing window is anchored at dismissal, and extending it
+  /// on resume was half of the fail-open window above.
+  static void noteAppResumed() {}
 
   /// True when this device can authenticate at all — biometrics
   /// or device credentials. False on web / unsupported devices.
@@ -162,37 +179,87 @@ class AppLockService {
   static Future<bool> authenticate({
     AppLockOptions options = const AppLockOptions(),
     bool? biometricOnlyOverride,
+  }) async {
+    final AppLockAuthResult result = await authenticateDetailed(
+      options: options,
+      biometricOnlyOverride: biometricOnlyOverride,
+    );
+    return result == AppLockAuthResult.success;
+  }
+
+  /// [authenticate] with the failure kind preserved, for the
+  /// biometricOnly lockout-recovery paths (lock screen +
+  /// Settings): [AppLockAuthResult.biometricUnavailable] means
+  /// retrying the same biometric prompt can never succeed, so
+  /// the caller falls back to the device credential and
+  /// re-enables PIN/pattern in the saved options. When
+  /// biometrics work, the biometricOnly path is unchanged.
+  static Future<AppLockAuthResult> authenticateDetailed({
+    AppLockOptions options = const AppLockOptions(),
+    bool? biometricOnlyOverride,
   }) {
-    final Future<bool>? existing = _inFlight;
+    final Future<AppLockAuthResult>? existing = _inFlight;
     if (existing != null) return existing;
     final bool biometricOnly = biometricOnlyOverride ?? options.biometricOnly;
 
-    late final Future<bool> prompt;
+    late final Future<AppLockAuthResult> prompt;
     prompt = () async {
       try {
-        return await _auth.authenticate(
+        final bool ok = await _auth.authenticate(
           localizedReason: biometricOnly
-              ? 'Unlock with your fingerprint or face'
+              ? 'Unlock with your biometrics'
               : 'Unlock your private Mood Weather journal',
           biometricOnly: biometricOnly,
           // Sticky auth: the prompt survives the app briefly
           // backgrounding (e.g. the device-credential activity).
           persistAcrossBackgrounding: true,
         );
+        return ok ? AppLockAuthResult.success : AppLockAuthResult.failed;
+      } on LocalAuthException catch (e) {
+        if (biometricOnly && _isBiometricUnavailable(e.code)) {
+          return AppLockAuthResult.biometricUnavailable;
+        }
+        return AppLockAuthResult.failed;
       } catch (_) {
-        return false;
+        return AppLockAuthResult.failed;
       } finally {
         if (identical(_inFlight, prompt)) _inFlight = null;
-        // Arm the grace window at dismissal, not just while the
-        // future is pending: lifecycle callbacks from the auth
-        // activity can land after a successful unlock has
-        // already been applied.
-        _lifecycleGuardUntil = DateTime.now().add(
-          const Duration(milliseconds: 1500),
-        );
+        // Anchor the trailing guard at dismissal, not just
+        // while the future is pending: lifecycle callbacks from
+        // the auth activity can land after a successful unlock
+        // has already been applied (see [trailingGuard]).
+        _authDismissedAt = DateTime.now();
       }
     }();
     _inFlight = prompt;
     return prompt;
+  }
+
+  /// Error codes where a biometricOnly prompt cannot succeed
+  /// and the device credential is the only way in (v1.15.1):
+  /// nothing enrolled, no/temporarily-unavailable hardware,
+  /// Android biometric lockout (temporary or until credential),
+  /// the user asking for the fallback, or a device-level error
+  /// (broken sensor). Cancel/timeout/system-cancel are ordinary
+  /// failures — the biometric prompt may simply be retried.
+  static bool _isBiometricUnavailable(LocalAuthExceptionCode code) {
+    switch (code) {
+      case LocalAuthExceptionCode.noBiometricsEnrolled:
+      case LocalAuthExceptionCode.noBiometricHardware:
+      case LocalAuthExceptionCode.biometricHardwareTemporarilyUnavailable:
+      case LocalAuthExceptionCode.temporaryLockout:
+      case LocalAuthExceptionCode.biometricLockout:
+      case LocalAuthExceptionCode.userRequestedFallback:
+      case LocalAuthExceptionCode.deviceError:
+        return true;
+      case LocalAuthExceptionCode.authInProgress:
+      case LocalAuthExceptionCode.uiUnavailable:
+      case LocalAuthExceptionCode.userCanceled:
+      case LocalAuthExceptionCode.timeout:
+      case LocalAuthExceptionCode.systemCanceled:
+      case LocalAuthExceptionCode.noCredentialsSet:
+      case LocalAuthExceptionCode.unknownError:
+        return false;
+    }
   }
 }

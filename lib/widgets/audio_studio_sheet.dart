@@ -46,6 +46,34 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
   /// 0 = Mood Sounds, 1 = Tilawat, 2 = Calm Music.
   int _tab = 0;
 
+  /// Inline playback-failure banner (v1.15.1): a Scaffold
+  /// snackbar would sit behind this modal sheet, so a tapped
+  /// row that cannot play says so right here. Auto-clears.
+  String? _errorMessage;
+  Timer? _errorTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.coordinator.errorEvents.addListener(_onAudioError);
+  }
+
+  @override
+  void dispose() {
+    widget.coordinator.errorEvents.removeListener(_onAudioError);
+    _errorTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onAudioError() {
+    if (!mounted) return;
+    setState(() => _errorMessage = widget.coordinator.lastErrorMessage);
+    _errorTimer?.cancel();
+    _errorTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _errorMessage = null);
+    });
+  }
+
   AudioCoordinator get _coordinator => widget.coordinator;
 
   static const List<String> _tabLabels = <String>[
@@ -142,6 +170,41 @@ class _AudioStudioSheetState extends State<AudioStudioSheet> {
                     fontSize: 12.5,
                   ),
                 ),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF9AA2).withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          color: Color(0xFFFF9AA2),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFFFC9CE),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 _RecommendationBanner(coordinator: _coordinator),
                 const SizedBox(height: 14),

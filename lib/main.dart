@@ -354,11 +354,15 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   /// within the grace shows no lock screen; returning after it
   /// locks. Cold start always locks (see initState).
   ///
-  /// v1.14.0 loop fix preserved: paused/hidden events caused by
-  /// the biometric/PIN prompt itself are ignored while
-  /// [AppLockService.lifecycleGuardActive] is armed, so they can
-  /// neither re-lock nor start the grace timer. A real
-  /// paused/hidden after the post-auth grace window still counts.
+  /// v1.14.0 loop fix preserved, tightened v1.15.1:
+  /// paused/hidden caused by the biometric/PIN prompt itself
+  /// (during the prompt, or within the 500 ms trailing window
+  /// after dismissal) are ignored while
+  /// [AppLockService.lifecycleGuardActive] is armed, so they
+  /// can neither re-lock nor start the grace timer. A genuine
+  /// backgrounding after that window — unlock → Home included —
+  /// records/locks per the lock-after setting instead of being
+  /// swallowed by the old 1500 ms fail-open guard.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -439,6 +443,19 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       return AppLockScreen(
         options:
             widget.profileService?.appLockOptions ?? const AppLockOptions(),
+        // Lockout recovery (v1.15.1): biometrics could not
+        // answer and the device credential opened the app —
+        // re-enable PIN/pattern in the saved options so the
+        // next unlock is not a dead biometricOnly prompt.
+        onBiometricRecovery: () {
+          final UserProfileService? profile = widget.profileService;
+          if (profile == null) return;
+          unawaited(
+            profile.setAppLockOptions(
+              profile.appLockOptions.copyWith(deviceCredential: true),
+            ),
+          );
+        },
         onUnlocked: () {
           _backgroundedAt = null;
           if (mounted) setState(() => _unlocked = true);
