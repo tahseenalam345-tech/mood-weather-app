@@ -158,6 +158,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// [_setAppLockEnabled]).
   late bool _appLockEnabled;
 
+  /// App Lock unlock methods + lock-after timing (v1.15.0),
+  /// persisted in Hive. Meaningful only while the lock is on.
+  late AppLockOptions _appLockOptions;
+
+  /// Device biometric report for the method toggles; null while
+  /// the platform check is still running.
+  AppLockAvailability? _appLockAvailability;
+
+  /// True while an App Lock auth prompt/change is in flight, so
+  /// toggles cannot stack prompts.
+  bool _appLockBusy = false;
+
   /// Wallpaper Sync state (v1.10.0), persisted in Hive. ON by
   /// default since v1.11.0 (only an explicitly stored OFF is
   /// off); [_wallpaperTarget] picks Home / Lock / Both.
@@ -185,6 +197,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final (int, int) reminderTime = profile?.reminderTime ?? (20, 30);
     _reminderTime = TimeOfDay(hour: reminderTime.$1, minute: reminderTime.$2);
     _appLockEnabled = profile?.appLockEnabled ?? false;
+    _appLockOptions = profile?.appLockOptions ?? const AppLockOptions();
+    _loadAppLockAvailability();
     _wallpaperSyncEnabled = profile?.wallpaperSyncEnabled ?? true;
     _wallpaperTarget = profile?.wallpaperTarget ?? WallpaperTarget.both;
     _loadVersion();
@@ -208,6 +222,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _reminderTime = TimeOfDay(hour: reminderTime.$1, minute: reminderTime.$2);
       _wallpaperSyncEnabled = profile.wallpaperSyncEnabled;
       _wallpaperTarget = profile.wallpaperTarget;
+      _appLockEnabled = profile.appLockEnabled;
+      _appLockOptions = profile.appLockOptions;
     }
   }
 
@@ -216,6 +232,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _nameController.dispose();
     _apiKeyController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadAppLockAvailability() async {
+    final AppLockAvailability availability =
+        await AppLockService.availability();
+    if (!mounted) return;
+    setState(() => _appLockAvailability = availability);
   }
 
   Future<void> _loadVersion() async {
@@ -592,39 +615,213 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// device with no biometrics and no PIN / pattern keeps the
   /// toggle off and says so plainly.
   Future<void> _setAppLockEnabled(bool enabled) async {
-    if (enabled == _appLockEnabled) return;
-    if (enabled) {
-      final bool available = await AppLockService.isAvailable;
-      if (!available) {
+    if (enabled == _appLockEnabled || _appLockBusy) return;
+    _appLockBusy = true;
+    try {
+      if (enabled) {
+        final AppLockAvailability availability =
+            _appLockAvailability ?? await AppLockService.availability();
+        if (!mounted) return;
+        setState(() => _appLockAvailability = availability);
+        if (!availability.deviceSupported) {
+          _snack(
+            'This device has no fingerprint, face or PIN set '
+            'up, so App Lock can’t be turned on.',
+          );
+          return;
+        }
+        // Stored options may be biometric-only from a previous
+        // period while no biometric is enrolled any more. Auth
+        // with the device credential instead and re-enable it in
+        // the saved options, so turning the lock on can never
+        // lock the user out.
+        final bool biometricUnavailable =
+            _appLockOptions.biometricOnly && !availability.hasAnyBiometric;
+        final bool ok = await AppLockService.authenticate(
+          options: _appLockOptions,
+          biometricOnlyOverride: biometricUnavailable ? false : null,
+        );
+        if (!ok) {
+          _snack('App Lock stays off — unlock to change it.');
+          return;
+        }
+        if (biometricUnavailable) {
+          _appLockOptions = _appLockOptions.copyWith(deviceCredential: true);
+          await widget.profileService?.setAppLockOptions(_appLockOptions);
+        }
+        await widget.profileService?.setAppLockEnabled(true);
+        if (!mounted) return;
+        setState(() => _appLockEnabled = true);
         _snack(
-          'This device has no fingerprint, face or PIN set '
-          'up, so App Lock can’t be turned on.',
+          biometricUnavailable
+              ? 'App Lock on — PIN / pattern was re-enabled '
+                    'because no fingerprint or face is set up.'
+              : 'App Lock on — Mood Weather will ask you to '
+                    'unlock when it opens.',
+        );
+      } else {
+        final bool ok = await AppLockService.authenticate(
+          options: _appLockOptions,
+        );
+        if (!ok) {
+          _snack('Still locked — unlock to turn App Lock off.');
+          return;
+        }
+        await widget.profileService?.setAppLockEnabled(false);
+        if (!mounted) return;
+        setState(() => _appLockEnabled = false);
+        _snack('App Lock turned off.');
+      }
+    } finally {
+      _appLockBusy = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// Saves new App Lock options after a successful auth.
+  /// Changing unlock methods or lock-after timing is a security
+  /// change, so it needs the same proof as toggling the lock.
+  /// Turning PIN/pattern off additionally proves a biometric
+  /// unlock works first (biometricOnly prompt), so the user can
+  /// never switch themselves into a lockout.
+  Future<void> _saveAppLockOptions(AppLockOptions candidate) async {
+    if (!_appLockEnabled || _appLockBusy) return;
+    if (candidate.fingerprint == _appLockOptions.fingerprint &&
+        candidate.face == _appLockOptions.face &&
+        candidate.deviceCredential == _appLockOptions.deviceCredential &&
+        candidate.lockAfter == _appLockOptions.lockAfter) {
+      return;
+    }
+    if (candidate.enabledMethodCount == 0) {
+      _snack('Keep at least one unlock method on.');
+      return;
+    }
+    final bool turningPinOff =
+        _appLockOptions.deviceCredential && !candidate.deviceCredential;
+    if (turningPinOff) {
+      final AppLockAvailability availability =
+          _appLockAvailability ?? await AppLockService.availability();
+      if (!mounted) return;
+      setState(() => _appLockAvailability = availability);
+      if (!availability.hasAnyBiometric) {
+        _snack(
+          'No fingerprint or face is set up on this device, so '
+          'PIN / pattern has to stay on.',
         );
         return;
       }
-      final bool ok = await AppLockService.authenticate();
-      if (!ok) {
-        _snack('App Lock stays off — unlock to change it.');
-        return;
-      }
-      await widget.profileService?.setAppLockEnabled(true);
-      if (!mounted) return;
-      setState(() => _appLockEnabled = true);
-      _snack(
-        'App Lock on — Mood Weather will ask for your '
-        'fingerprint, face or PIN when it opens.',
-      );
-    } else {
-      final bool ok = await AppLockService.authenticate();
-      if (!ok) {
-        _snack('Still locked — unlock to turn App Lock off.');
-        return;
-      }
-      await widget.profileService?.setAppLockEnabled(false);
-      if (!mounted) return;
-      setState(() => _appLockEnabled = false);
-      _snack('App Lock turned off.');
     }
+    _appLockBusy = true;
+    try {
+      final bool ok = await AppLockService.authenticate(
+        options: turningPinOff ? candidate : _appLockOptions,
+      );
+      if (!ok) {
+        _snack('App Lock options unchanged — unlock to change them.');
+        return;
+      }
+      await widget.profileService?.setAppLockOptions(candidate);
+      if (!mounted) return;
+      setState(() => _appLockOptions = candidate);
+    } finally {
+      _appLockBusy = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  String _biometricSubtitle({
+    required bool specificAvailable,
+    required String availableText,
+    required String unavailableText,
+  }) {
+    final AppLockAvailability? availability = _appLockAvailability;
+    if (availability == null) return 'Checking this device…';
+    if (specificAvailable) return availableText;
+    if (availability.hasAnyBiometric && !availability.sensorIdentityKnown) {
+      // Android reports only strong/weak, never which sensor.
+      return 'Android reports biometrics, but not which sensor';
+    }
+    return unavailableText;
+  }
+
+  bool get _biometricToggleEnabled {
+    final AppLockAvailability? availability = _appLockAvailability;
+    return _appLockEnabled &&
+        !_appLockBusy &&
+        availability != null &&
+        availability.hasAnyBiometric;
+  }
+
+  Widget _appLockSwitch({
+    required bool value,
+    required bool enabled,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Switch(
+      value: value,
+      onChanged: enabled ? onChanged : null,
+      activeThumbColor: const Color(0xFFB7C3F5),
+      activeTrackColor: const Color(0xFF4A5578),
+      inactiveThumbColor: const Color(0xFF9AA3B8),
+      inactiveTrackColor: Colors.white.withValues(alpha: 0.28),
+    );
+  }
+
+  /// Lock-after selector: Immediately / 30 sec / 5 min / 30 min.
+  /// Two-by-two on narrow phones, one row when there is room —
+  /// labels never squeeze or overflow.
+  Widget _lockAfterSelector() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool twoByTwo = constraints.maxWidth < 520;
+        final double itemWidth = twoByTwo
+            ? (constraints.maxWidth - 8) / 2
+            : (constraints.maxWidth - 24) / 4;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final AppLockAfter option in AppLockAfter.values)
+              SizedBox(
+                width: itemWidth,
+                child: GestureDetector(
+                  onTap: _appLockEnabled && !_appLockBusy
+                      ? () => _saveAppLockOptions(
+                          _appLockOptions.copyWith(lockAfter: option),
+                        )
+                      : null,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: option == _appLockOptions.lockAfter
+                          ? Colors.white.withValues(alpha: 0.92)
+                          : Colors.white.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Text(
+                      option.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: AppFonts.jakarta(
+                        color: option == _appLockOptions.lockAfter
+                            ? const Color(0xFF11131F)
+                            : const Color(0xFFB9C1D6),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 
   // ------------------------------------------------------------------
@@ -1669,25 +1866,122 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                // ---- Privacy & App Lock (v1.6.0) ----
+                // ---- Privacy & App Lock (v1.6.0; options v1.15.0) ----
                 const _SectionHeader('Privacy & App Lock'),
                 const SizedBox(height: 12),
                 _FrostedCard(
-                  child: _Row(
-                    icon: Icons.fingerprint_outlined,
-                    iconTint: const Color(0xFFB7C3F5),
-                    title: 'App Lock (Fingerprint / Face ID / PIN)',
-                    subtitle: _appLockEnabled
-                        ? 'Locked on open — fingerprint, face or PIN'
-                        : 'Lock the app with fingerprint, face or PIN',
-                    trailing: Switch(
-                      value: _appLockEnabled,
-                      onChanged: (bool v) => _setAppLockEnabled(v),
-                      activeThumbColor: const Color(0xFFB7C3F5),
-                      activeTrackColor: const Color(0xFF4A5578),
-                      inactiveThumbColor: const Color(0xFF9AA3B8),
-                      inactiveTrackColor: Colors.white.withValues(alpha: 0.28),
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Row(
+                        icon: Icons.fingerprint_outlined,
+                        iconTint: const Color(0xFFB7C3F5),
+                        title: 'App Lock',
+                        subtitle: _appLockEnabled
+                            ? 'Locked on open — choose unlock methods '
+                                  'and lock timing below'
+                            : 'Lock the app with fingerprint, face '
+                                  'or PIN / pattern',
+                        trailing: _appLockSwitch(
+                          value: _appLockEnabled,
+                          enabled: !_appLockBusy,
+                          onChanged: _setAppLockEnabled,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _Row(
+                        icon: Icons.fingerprint,
+                        iconTint: const Color(0xFF9AD1FF),
+                        title: 'Fingerprint',
+                        subtitle: _biometricSubtitle(
+                          specificAvailable:
+                              _appLockAvailability?.hasFingerprint ?? false,
+                          availableText: 'Allow fingerprint unlock',
+                          unavailableText:
+                              'No fingerprint is set up on this device',
+                        ),
+                        trailing: _appLockSwitch(
+                          value:
+                              _appLockOptions.fingerprint &&
+                              (_appLockAvailability?.hasAnyBiometric ?? false),
+                          enabled: _biometricToggleEnabled,
+                          onChanged: (bool v) => _saveAppLockOptions(
+                            _appLockOptions.copyWith(fingerprint: v),
+                          ),
+                        ),
+                      ),
+                      _Row(
+                        icon: Icons.face_outlined,
+                        iconTint: const Color(0xFFFFC4D6),
+                        title: 'Face Lock',
+                        subtitle: _biometricSubtitle(
+                          specificAvailable:
+                              _appLockAvailability?.hasFace ?? false,
+                          availableText: 'Allow face unlock',
+                          unavailableText:
+                              'No face unlock is set up on this device',
+                        ),
+                        trailing: _appLockSwitch(
+                          value:
+                              _appLockOptions.face &&
+                              (_appLockAvailability?.hasAnyBiometric ?? false),
+                          enabled: _biometricToggleEnabled,
+                          onChanged: (bool v) => _saveAppLockOptions(
+                            _appLockOptions.copyWith(face: v),
+                          ),
+                        ),
+                      ),
+                      _Row(
+                        icon: Icons.pin_outlined,
+                        iconTint: const Color(0xFFE8C87F),
+                        title: 'PIN / Pattern',
+                        subtitle: _appLockOptions.anyBiometric
+                            ? 'Allow device PIN, pattern or password'
+                            : 'Allow device PIN, pattern or password. '
+                                  'Android may still offer an enrolled '
+                                  'biometric in its system prompt.',
+                        trailing: _appLockSwitch(
+                          value: _appLockOptions.deviceCredential,
+                          enabled: _appLockEnabled && !_appLockBusy,
+                          onChanged: (bool v) => _saveAppLockOptions(
+                            _appLockOptions.copyWith(deviceCredential: v),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 48, top: 2),
+                        child: Text(
+                          'Android controls the system unlock prompt '
+                          'and does not let apps allow fingerprint '
+                          'without face (or face without '
+                          'fingerprint). If either biometric is on, '
+                          'Android may offer any enrolled biometric.',
+                          style: AppFonts.jakarta(
+                            color: _kSubtitle,
+                            fontSize: 12,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _Row(
+                        icon: Icons.timer_outlined,
+                        iconTint: const Color(0xFF8FE3B0),
+                        title: 'Lock After',
+                        subtitle:
+                            'Re-lock after the app has been in the '
+                            'background this long. Opening the app '
+                            'always asks to unlock.',
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 48),
+                        child: Opacity(
+                          opacity: _appLockEnabled ? 1 : 0.45,
+                          child: _lockAfterSelector(),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 24),

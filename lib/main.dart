@@ -265,6 +265,12 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   /// even reach sign-in.
   bool _unlocked = true;
 
+  /// When the app genuinely went to the background while
+  /// unlocked (v1.15.0 lock-after grace). Auth-prompt lifecycle
+  /// events never set this — the AppLockService guard covers
+  /// them — and cold start always locks regardless.
+  DateTime? _backgroundedAt;
+
   /// The system-auth lifecycle guard lives in [AppLockService]
   /// so the lock screen and the Settings toggle share it. It
   /// covers the prompt itself plus the trailing lifecycle
@@ -341,21 +347,33 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// App Lock (v1.6.0): a genuine backgrounding re-locks the
-  /// app, so the lock screen is up again when it comes back.
+  /// App Lock (v1.6.0; lock-after grace v1.15.0): a genuine
+  /// backgrounding re-locks the app — immediately, or after the
+  /// chosen grace (30 sec / 5 min / 30 min) measured from the
+  /// first genuine paused/hidden while unlocked. Returning
+  /// within the grace shows no lock screen; returning after it
+  /// locks. Cold start always locks (see initState).
   ///
-  /// v1.14.0 loop fix: paused/hidden events caused by the
-  /// biometric/PIN prompt itself are ignored while
-  /// [AppLockService.lifecycleGuardActive] is armed. Previously
-  /// the guard cleared as soon as authenticate() returned, so a
-  /// trailing paused/hidden from prompt dismissal could arrive
-  /// after `_unlocked = true` and immediately re-lock, showing
-  /// another prompt forever. A real paused/hidden after the
-  /// short post-auth grace window still re-locks.
+  /// v1.14.0 loop fix preserved: paused/hidden events caused by
+  /// the biometric/PIN prompt itself are ignored while
+  /// [AppLockService.lifecycleGuardActive] is armed, so they can
+  /// neither re-lock nor start the grace timer. A real
+  /// paused/hidden after the post-auth grace window still counts.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       AppLockService.noteAppResumed();
+      final DateTime? backgroundedAt = _backgroundedAt;
+      _backgroundedAt = null;
+      if (backgroundedAt != null &&
+          _unlocked &&
+          (widget.profileService?.appLockEnabled ?? false)) {
+        final Duration grace =
+            widget.profileService!.appLockOptions.lockAfter.duration;
+        if (DateTime.now().difference(backgroundedAt) >= grace) {
+          setState(() => _unlocked = false);
+        }
+      }
       return;
     }
     if (state == AppLifecycleState.paused ||
@@ -363,7 +381,16 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       if ((widget.profileService?.appLockEnabled ?? false) &&
           !AppLockService.lifecycleGuardActive &&
           _unlocked) {
-        setState(() => _unlocked = false);
+        final Duration grace =
+            widget.profileService!.appLockOptions.lockAfter.duration;
+        if (grace == Duration.zero) {
+          _backgroundedAt = null;
+          setState(() => _unlocked = false);
+        } else {
+          // First genuine backgrounding starts the clock; the
+          // paired hidden/paused event must not restart it.
+          _backgroundedAt ??= DateTime.now();
+        }
       }
     }
   }
@@ -410,7 +437,10 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     // are untouched behind it.
     if (!_unlocked) {
       return AppLockScreen(
+        options:
+            widget.profileService?.appLockOptions ?? const AppLockOptions(),
         onUnlocked: () {
+          _backgroundedAt = null;
           if (mounted) setState(() => _unlocked = true);
         },
       );

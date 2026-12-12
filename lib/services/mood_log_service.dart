@@ -301,6 +301,90 @@ class MoodLogService {
   final Box<String> _box;
   final Box<String>? _entriesBox;
 
+  // v1.15.0 Log performance: rich entries are decoded/sorted once
+  // and cached in the service (not only in LogScreen, because Home
+  // auto-logging can write while Log is hidden). Derived day maps,
+  // streak days, sample presence and lowercase search text are
+  // built in the same pass. Every rich-entry write invalidates the
+  // cache before any day-index sync reads it back.
+  List<MoodLogEntry>? _richEntriesCache;
+  Map<String, List<MoodLogEntry>>? _entriesByDayCache;
+  Map<String, List<Mood>>? _moodsByDayCache;
+  Set<String>? _entryDaysCache;
+  Map<String, ({String note, List<String> tags})>? _searchTextCache;
+  bool _hasSamplesCache = false;
+
+  void _invalidateRichCache() {
+    _richEntriesCache = null;
+    _entriesByDayCache = null;
+    _moodsByDayCache = null;
+    _entryDaysCache = null;
+    _searchTextCache = null;
+    _hasSamplesCache = false;
+  }
+
+  void _ensureRichCache() {
+    if (_richEntriesCache != null) return;
+    final Box<String>? entries = _entriesBox;
+    final List<MoodLogEntry> out = <MoodLogEntry>[];
+    if (entries != null) {
+      for (final dynamic key in entries.keys) {
+        final String k = key.toString();
+        if (k.startsWith('__')) continue;
+        final String? raw = entries.get(k);
+        if (raw == null) continue;
+        try {
+          final MoodLogEntry? entry = MoodLogEntry.fromJson(
+              jsonDecode(raw) as Map<String, dynamic>);
+          if (entry != null) out.add(entry);
+        } catch (_) {
+          continue;
+        }
+      }
+    }
+    out.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+    final Map<String, List<MoodLogEntry>> byDay =
+        <String, List<MoodLogEntry>>{};
+    final Map<String, List<Mood>> moodsByDay = <String, List<Mood>>{};
+    final Map<String, ({String note, List<String> tags})> searchText =
+        <String, ({String note, List<String> tags})>{};
+    bool hasSamples = false;
+    for (final MoodLogEntry entry in out) {
+      final String day = dateKey(entry.timestamp);
+      byDay.putIfAbsent(day, () => <MoodLogEntry>[]).add(entry);
+      final List<Mood> moods = moodsByDay.putIfAbsent(day, () => <Mood>[]);
+      if (!moods.contains(entry.mood)) moods.add(entry.mood);
+      searchText[entry.id] = (
+        note: entry.note.toLowerCase(),
+        tags: entry.tags.map((String t) => t.toLowerCase()).toList(),
+      );
+      hasSamples = hasSamples || entry.isSample;
+    }
+
+    _richEntriesCache = List<MoodLogEntry>.unmodifiable(out);
+    _entriesByDayCache = Map<String, List<MoodLogEntry>>.unmodifiable(
+      byDay.map(
+        (String day, List<MoodLogEntry> entriesForDay) =>
+            MapEntry<String, List<MoodLogEntry>>(
+          day,
+          List<MoodLogEntry>.unmodifiable(entriesForDay),
+        ),
+      ),
+    );
+    _moodsByDayCache = Map<String, List<Mood>>.unmodifiable(
+      moodsByDay.map(
+        (String day, List<Mood> moods) => MapEntry<String, List<Mood>>(
+          day,
+          List<Mood>.unmodifiable(moods),
+        ),
+      ),
+    );
+    _entryDaysCache = Set<String>.unmodifiable(byDay.keys);
+    _searchTextCache = searchText;
+    _hasSamplesCache = hasSamples;
+  }
+
   static const String boxName = 'mood_log';
   static const String entriesBoxName = 'mood_entries';
 
@@ -357,6 +441,7 @@ class MoodLogService {
       );
       await entries.put(entry.id, jsonEncode(entry.toJson()));
     }
+    _invalidateRichCache();
     await entries.put(_migrationFlagKey, '1');
   }
 
@@ -377,6 +462,7 @@ class MoodLogService {
     for (final MoodLogEntry entry in samples) {
       await entries.put(entry.id, jsonEncode(entry.toJson()));
     }
+    _invalidateRichCache();
     final Set<String> days = <String>{};
     for (final MoodLogEntry e in samples) {
       days.add(dateKey(e.timestamp));
@@ -477,34 +563,43 @@ class MoodLogService {
   // ----- rich-entry CRUD -----
 
   /// All rich entries, newest first. Corrupt rows are skipped,
-  /// never a crash.
+  /// never a crash. The returned list is the cached, unmodifiable
+  /// decode (v1.15.0) — callers must not mutate it.
   List<MoodLogEntry> allRichEntries() {
-    final Box<String>? entries = _entriesBox;
-    if (entries == null) return <MoodLogEntry>[];
-    final List<MoodLogEntry> out = <MoodLogEntry>[];
-    for (final dynamic key in entries.keys) {
-      final String k = key.toString();
-      if (k.startsWith('__')) continue;
-      final String? raw = entries.get(k);
-      if (raw == null) continue;
-      try {
-        final MoodLogEntry? entry = MoodLogEntry.fromJson(
-            jsonDecode(raw) as Map<String, dynamic>);
-        if (entry != null) out.add(entry);
-      } catch (_) {
-        continue;
-      }
-    }
-    out.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    return out;
+    _ensureRichCache();
+    return _richEntriesCache!;
+  }
+
+  /// Moods logged on each calendar day (`yyyy-MM-dd` → moods),
+  /// from the same cached pass as [allRichEntries]. The Log
+  /// calendar reads this instead of rescanning every entry on
+  /// every build.
+  Map<String, List<Mood>> get moodsByDay {
+    _ensureRichCache();
+    return _moodsByDayCache!;
+  }
+
+  /// Case-insensitive note/tag match using lowercase text cached
+  /// with the entries, so search keystrokes never re-lowercase
+  /// every note and tag. [normalizedQuery] must already be
+  /// trimmed and lowercased.
+  bool matchesSearch(MoodLogEntry entry, String normalizedQuery) {
+    if (normalizedQuery.isEmpty) return true;
+    _ensureRichCache();
+    final ({String note, List<String> tags})? cached =
+        _searchTextCache?[entry.id];
+    final String note = cached?.note ?? entry.note.toLowerCase();
+    if (note.contains(normalizedQuery)) return true;
+    final List<String> tags =
+        cached?.tags ??
+        entry.tags.map((String t) => t.toLowerCase()).toList();
+    return tags.any((String t) => t.contains(normalizedQuery));
   }
 
   /// Rich entries for one calendar day, newest first.
   List<MoodLogEntry> entriesForDay(DateTime date) {
-    final String key = dateKey(date);
-    return allRichEntries()
-        .where((e) => dateKey(e.timestamp) == key)
-        .toList();
+    _ensureRichCache();
+    return _entriesByDayCache?[dateKey(date)] ?? const <MoodLogEntry>[];
   }
 
   /// The day's auto entry (created by a Home orb tap), if any.
@@ -530,6 +625,7 @@ class MoodLogService {
     final Box<String>? entries = _entriesBox;
     if (entries == null) return;
     await entries.put(entry.id, jsonEncode(entry.toJson()));
+    _invalidateRichCache();
     await _syncDay(entry.timestamp);
   }
 
@@ -551,6 +647,7 @@ class MoodLogService {
       entry = null;
     }
     await entries.delete(id);
+    _invalidateRichCache();
     if (entry != null) await _syncDay(entry.timestamp);
     return entry;
   }
@@ -559,18 +656,14 @@ class MoodLogService {
   List<MoodLogEntry> searchEntries(String query) {
     final String q = query.trim().toLowerCase();
     if (q.isEmpty) return allRichEntries();
-    return allRichEntries().where((e) {
-      if (e.note.toLowerCase().contains(q)) return true;
-      return e.tags.any((t) => t.toLowerCase().contains(q));
-    }).toList();
+    return allRichEntries().where((e) => matchesSearch(e, q)).toList();
   }
 
   /// Consecutive days ending today (or yesterday when today has
   /// no entry yet) with at least one entry each.
   int currentStreak() {
-    final Set<String> days = allRichEntries()
-        .map((e) => dateKey(e.timestamp))
-        .toSet();
+    _ensureRichCache();
+    final Set<String> days = _entryDaysCache!;
     if (days.isEmpty) return 0;
     DateTime cursor = dayOf(DateTime.now());
     if (!days.contains(dateKey(cursor))) {
@@ -587,8 +680,10 @@ class MoodLogService {
 
   int get totalEntries => allRichEntries().length;
 
-  bool get hasSamples =>
-      allRichEntries().any((e) => e.isSample);
+  bool get hasSamples {
+    _ensureRichCache();
+    return _hasSamplesCache;
+  }
 
   /// Deletes every sample entry and re-syncs the affected days.
   /// Returns how many were removed.
@@ -602,6 +697,7 @@ class MoodLogService {
     for (final MoodLogEntry e in samples) {
       await entries.delete(e.id);
     }
+    _invalidateRichCache();
     for (final String day in days) {
       await _syncDay(DateTime.parse(day));
     }
@@ -749,9 +845,11 @@ class MoodLogService {
   Future<void> clear() async {
     await _box.clear();
     await _entriesBox?.clear();
+    _invalidateRichCache();
   }
 
   Future<void> close() async {
+    _invalidateRichCache();
     await _box.close();
     await _entriesBox?.close();
   }

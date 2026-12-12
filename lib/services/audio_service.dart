@@ -4,6 +4,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
+import 'audio_prefix_cache_service.dart';
 import 'user_profile_service.dart';
 
 /// One audio track: a bundled asset plus the stable public URL the
@@ -60,11 +61,34 @@ class AudioService {
     // hand any more — the old hand-flipped mirror is what desynced
     // the pill and the sheet rows from the real player.
     _stateSub = _player.playerStateStream.listen(_onPlayerState);
+    _errorSub = _player.playbackEventStream.listen(
+      (_) {},
+      onError: _onPlaybackError,
+    );
   }
 
   final AudioPlayer _player;
 
   late final StreamSubscription<PlayerState> _stateSub;
+  late final StreamSubscription<PlaybackEvent> _errorSub;
+
+  /// First-seconds prefix cache (v1.15.0): a verified prefix is
+  /// served from disk and streaming continues from there; any
+  /// cache failure falls back to plain streaming below.
+  final AudioPrefixCacheService _prefixCache = AudioPrefixCacheService.instance;
+
+  /// A tap-initiated play has not reached the player yet, so
+  /// [loading] is true from the tap itself (v1.15.0), not only
+  /// once the player reports loading/buffering.
+  bool _pendingPlay = false;
+
+  /// Invalidates stale async loads when a newer pick supersedes
+  /// one still streaming in.
+  int _loadGeneration = 0;
+
+  bool _usingPrefixCache = false;
+  bool _prefixFallbackAttempted = false;
+  bool _lastAutoplayIntent = false;
 
   /// Local asset + remote fallback per mood (CC0 ambient, Internet
   /// Archive) and for Tilawat (Alafasy, Ayat al-Kursi, everyayah.com).
@@ -166,14 +190,79 @@ class AudioService {
   /// playback error, a dropped stream or an OS interruption all
   /// flip it off here, so the pill and the sheet can never show
   /// Pause while the player is actually stopped.
+  void _syncLoading() {
+    loading.value =
+        _pendingPlay ||
+        _player.processingState == ProcessingState.loading ||
+        _player.processingState == ProcessingState.buffering;
+  }
+
   void _onPlayerState(PlayerState state) {
     playing.value = state.playing;
+    if (state.playing || state.processingState == ProcessingState.completed) {
+      _pendingPlay = false;
+    }
     loading.value =
+        _pendingPlay ||
         state.processingState == ProcessingState.loading ||
         state.processingState == ProcessingState.buffering;
     if (state.processingState == ProcessingState.completed) {
       completedCount.value++;
     }
+  }
+
+  /// Late playback error (v1.15.0): if the prefix-cache source
+  /// failed mid-stream, retry once as plain streaming (then the
+  /// bundled asset) at the same position instead of going
+  /// silent. Any other error just clears the loading state.
+  void _onPlaybackError(Object error, StackTrace stackTrace) {
+    final AudioTrack? track = _current;
+    if (track == null || !_usingPrefixCache || _prefixFallbackAttempted) {
+      _pendingPlay = false;
+      loading.value = false;
+      return;
+    }
+    _prefixFallbackAttempted = true;
+    _usingPrefixCache = false;
+    final int generation = ++_loadGeneration;
+    final Duration position = _player.position;
+    final bool autoplay = _lastAutoplayIntent && !_muted;
+    _pendingPlay = autoplay;
+    _syncLoading();
+    unawaited(() async {
+      bool loaded = false;
+      try {
+        await _player.setUrl(track.remoteUrl);
+        loaded = true;
+      } catch (_) {
+        loaded = false;
+      }
+      if (!loaded) {
+        try {
+          await _player.setAsset(track.assetPath);
+          loaded = true;
+        } catch (_) {
+          loaded = false;
+        }
+      }
+      if (generation != _loadGeneration) return;
+      if (!loaded) {
+        _current = null;
+        _pendingPlay = false;
+        loading.value = false;
+        return;
+      }
+      try {
+        if (position > Duration.zero) await _player.seek(position);
+        if (autoplay) await _player.play();
+      } catch (_) {
+        // Player state stream reports the outcome.
+      }
+      if (generation == _loadGeneration) {
+        _pendingPlay = false;
+        _syncLoading();
+      }
+    }());
   }
 
   /// The track that should play for [mood] under the current choice.
@@ -251,6 +340,10 @@ class AudioService {
   /// explicitly while muted).
   Future<void> setMuted(bool muted) async {
     _muted = muted;
+    if (muted) {
+      _pendingPlay = false;
+      loading.value = false;
+    }
     try {
       if (muted) {
         await _player.setVolume(0.0);
@@ -266,11 +359,14 @@ class AudioService {
   /// Pauses playback (keeps the track loaded). The stream reports
   /// the pause — nothing is flipped here by hand (v1.3.1).
   Future<void> pause() async {
+    _pendingPlay = false;
+    _lastAutoplayIntent = false;
     try {
       await _player.pause();
     } catch (_) {
       // Audio is best-effort; a pause failure just means silence.
     }
+    _syncLoading();
   }
 
   /// Toggles play / pause.
@@ -287,12 +383,17 @@ class AudioService {
   /// where it stopped instead of restarting from the top.
   Future<void> _resumeCurrent() async {
     if (_muted) return;
+    _lastAutoplayIntent = true;
+    _pendingPlay = true;
+    loading.value = true;
     try {
       await _player.play();
     } catch (_) {
       // A failed resume leaves the player paused; the stream
       // already says so — nothing to flip by hand (v1.3.1).
     }
+    _pendingPlay = false;
+    _syncLoading();
   }
 
   /// Loads [track], then plays when [autoplay] is true. Any
@@ -305,21 +406,50 @@ class AudioService {
   /// asset-first attempt would always fail first). A track
   /// without the flag keeps the old asset-first order.
   Future<void> _load(AudioTrack track, {required bool autoplay}) async {
+    final int generation = ++_loadGeneration;
     _current = track;
+    _usingPrefixCache = false;
+    _prefixFallbackAttempted = false;
+    _lastAutoplayIntent = autoplay;
+    if (autoplay && !_muted) {
+      // Spinner from the tap, before any network/disk work.
+      _pendingPlay = true;
+      loading.value = true;
+    }
     try {
       await _player.setLoopMode(LoopMode.all);
       await _player.setVolume(_muted ? 0.0 : 0.5);
     } catch (_) {
       // Loop/volume are best-effort.
     }
+    if (generation != _loadGeneration) return;
     bool loaded = false;
     if (track.streamFirst) {
-      try {
-        await _player.setUrl(track.remoteUrl);
-        loaded = true;
-      } catch (_) {
-        // Stream failed (offline?) — fall through to the asset.
-        loaded = false;
+      // v1.15.0 — verified first-seconds prefix first: playback
+      // starts from disk and streams on from the prefix end.
+      final AudioSource? prefixSource = await _prefixCache.sourceFor(
+        id: track.assetPath,
+        url: track.remoteUrl,
+      );
+      if (generation != _loadGeneration) return;
+      if (prefixSource != null) {
+        try {
+          await _player.setAudioSource(prefixSource);
+          loaded = true;
+          _usingPrefixCache = true;
+        } catch (_) {
+          loaded = false;
+          _usingPrefixCache = false;
+        }
+      }
+      if (!loaded) {
+        try {
+          await _player.setUrl(track.remoteUrl);
+          loaded = true;
+        } catch (_) {
+          // Stream failed (offline?) — fall through to the asset.
+          loaded = false;
+        }
       }
       if (!loaded) {
         try {
@@ -346,11 +476,15 @@ class AudioService {
         }
       }
     }
+    if (generation != _loadGeneration) return;
     if (!loaded) {
       // Nothing loaded — the player has no source, so the stream
       // reports not-playing on its own. Clear the current track so
-      // `hasLoadedTrack` stays honest (v1.3.1).
+      // `hasLoadedTrack` stays honest (v1.3.1), and clear the
+      // spinner so a failure never spins forever (v1.15.0).
       _current = null;
+      _pendingPlay = false;
+      loading.value = false;
       return;
     }
     // Re-check mute after the async load: a mute pressed while
@@ -363,10 +497,15 @@ class AudioService {
         // already says so — nothing to flip by hand (v1.3.1).
       }
     }
+    if (generation == _loadGeneration) {
+      _pendingPlay = false;
+      _syncLoading();
+    }
   }
 
   Future<void> dispose() async {
     await _stateSub.cancel();
+    await _errorSub.cancel();
     playing.dispose();
     loading.dispose();
     completedCount.dispose();

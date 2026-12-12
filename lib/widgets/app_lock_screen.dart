@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/app_lock_service.dart';
+import '../services/user_profile_service.dart';
 import '../theme/app_fonts.dart';
 
 /// Frosted-glass App Lock screen (v1.6.0).
@@ -19,9 +20,16 @@ import '../theme/app_fonts.dart';
 /// the prompt and its dismissal so the launch gate never
 /// re-locks underneath a successful unlock.
 class AppLockScreen extends StatefulWidget {
-  const AppLockScreen({super.key, required this.onUnlocked});
+  const AppLockScreen({
+    super.key,
+    required this.onUnlocked,
+    this.options = const AppLockOptions(),
+  });
 
   final VoidCallback onUnlocked;
+
+  /// Unlock methods chosen in Settings (v1.15.0).
+  final AppLockOptions options;
 
   @override
   State<AppLockScreen> createState() => _AppLockScreenState();
@@ -49,7 +57,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
       _authenticating = true;
       _failed = false;
     });
-    final bool ok = await AppLockService.authenticate();
+    final bool ok = await AppLockService.authenticate(options: widget.options);
     if (!mounted) return;
     setState(() => _authenticating = false);
     if (ok) {
@@ -131,8 +139,17 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Your mood journal and voice notes are private. '
-                    'Unlock with your fingerprint, face or device PIN.',
+                    widget.options.biometricOnly
+                        ? 'Your mood journal and voice notes are '
+                              'private. Unlock with your fingerprint '
+                              'or face.'
+                        : widget.options.anyBiometric
+                        ? 'Your mood journal and voice notes are '
+                              'private. Unlock with your fingerprint, '
+                              'face or device PIN.'
+                        : 'Your mood journal and voice notes are '
+                              'private. Unlock with your device PIN '
+                              'or pattern.',
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
@@ -172,14 +189,18 @@ class _AppLockScreenState extends State<AppLockScreen> {
                                 color: Colors.white70,
                               ),
                             )
-                          : const Icon(
-                              Icons.fingerprint,
-                              color: Color(0xFF11131F),
+                          : Icon(
+                              widget.options.anyBiometric
+                                  ? Icons.fingerprint
+                                  : Icons.lock_outline,
+                              color: const Color(0xFF11131F),
                             ),
                       label: Text(
                         _authenticating
                             ? 'Waiting for unlock…'
-                            : 'Unlock with Biometrics',
+                            : widget.options.biometricOnly
+                            ? 'Unlock with Biometrics'
+                            : 'Unlock',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,

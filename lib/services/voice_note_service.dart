@@ -351,6 +351,11 @@ enum VoiceNoteToggle {
 
   /// The file exists but could not be played (corrupt take).
   failed,
+
+  /// A load is already in flight (v1.15.0): the tap was ignored
+  /// so double-taps cannot stack loads or cancel a note that is
+  /// just about to start.
+  ignored,
 }
 
 /// Plays voice notes back from timeline cards (v1.6.0).
@@ -380,6 +385,27 @@ class VoiceNotePlayer {
       (_) {},
       onError: _onPlaybackError,
     );
+    // v1.15.0 — elapsed seconds for the card. The notifier only
+    // changes when the whole second changes, and only the time
+    // label listens to it, so playback never rebuilds the card
+    // or the Log list every second.
+    _positionSub = _player.positionStream.listen((Duration position) {
+      if (currentPath.value == null) return;
+      int seconds = position.inSeconds;
+      final int? total = durationSeconds.value;
+      if (total != null && total > 0 && seconds > total) seconds = total;
+      if (seconds < 0) seconds = 0;
+      if (positionSeconds.value != seconds) {
+        positionSeconds.value = seconds;
+      }
+    });
+    _durationSub = _player.durationStream.listen((Duration? duration) {
+      if (duration == null) return;
+      final int seconds = duration.inSeconds;
+      if (durationSeconds.value != seconds) {
+        durationSeconds.value = seconds;
+      }
+    });
   }
 
   /// Every live player, so the absolute speaker mute (v1.14.0)
@@ -394,6 +420,9 @@ class VoiceNotePlayer {
   static Future<void> pauseAllForMute() async {
     for (final VoiceNotePlayer player in List<VoiceNotePlayer>.of(_live)) {
       if (!player.playing.value) continue;
+      player._starting = false;
+      player.loading.value = false;
+      player.loadingPath.value = null;
       try {
         await player._player.pause();
       } catch (_) {
@@ -405,12 +434,30 @@ class VoiceNotePlayer {
   final AudioPlayer _player;
   late final StreamSubscription<PlayerState> _stateSub;
   late final StreamSubscription<PlaybackEvent> _errorSub;
+  late final StreamSubscription<Duration> _positionSub;
+  late final StreamSubscription<Duration?> _durationSub;
 
   /// Path of the note currently loaded, or null when idle.
   final ValueNotifier<String?> currentPath = ValueNotifier<String?>(null);
 
   /// True exactly while the player reports playing.
   final ValueNotifier<bool> playing = ValueNotifier<bool>(false);
+
+  /// True from the tap until the note is actually playing (or
+  /// fails/pauses/completes) — the card shows a spinner instead
+  /// of a stale play icon (v1.15.0).
+  final ValueNotifier<bool> loading = ValueNotifier<bool>(false);
+
+  /// Path whose load is in flight, so only that card spins.
+  final ValueNotifier<String?> loadingPath = ValueNotifier<String?>(null);
+
+  /// Whole seconds played of the current note (v1.15.0). Pause
+  /// keeps it; completion/stop resets it to zero.
+  final ValueNotifier<int> positionSeconds = ValueNotifier<int>(0);
+
+  /// Player-reported duration of the current note, when known.
+  /// The card falls back to the stored duration until this lands.
+  final ValueNotifier<int?> durationSeconds = ValueNotifier<int?>(null);
 
   /// Fires when playback fails AFTER [toggle] already reported
   /// started/resumed (async platform error). The Log page shows
@@ -421,22 +468,57 @@ class VoiceNotePlayer {
   /// valid while this matches [currentPath]).
   String? _loadedPath;
 
+  /// A tap-initiated start/resume has not reached audible
+  /// playback yet. Keeps [loading] true across the gap between
+  /// the tap and the player's first loading/playing state.
+  bool _starting = false;
+
+  /// Invalidates an in-flight toggle when stop/error supersedes
+  /// it, so a late load cannot resurrect a stopped note.
+  int _toggleGeneration = 0;
+
+  void _clearLoading() {
+    _starting = false;
+    loading.value = false;
+    loadingPath.value = null;
+  }
+
   void _onPlayerState(PlayerState state) {
     final bool completed = state.processingState == ProcessingState.completed;
     playing.value = state.playing && !completed;
     if (completed) {
       // The note ended: no card shows a pause icon for a
       // finished note, and the next tap reloads from the top.
+      _toggleGeneration++;
+      _clearLoading();
       currentPath.value = null;
       _loadedPath = null;
+      positionSeconds.value = 0;
+      durationSeconds.value = null;
+      return;
+    }
+    if (state.playing) {
+      _clearLoading();
+    } else if (state.processingState == ProcessingState.loading ||
+        state.processingState == ProcessingState.buffering) {
+      if (currentPath.value != null || loadingPath.value != null) {
+        loading.value = true;
+      }
+    } else if (!_starting) {
+      loading.value = false;
+      loadingPath.value = null;
     }
   }
 
   void _onPlaybackError(Object error, StackTrace stackTrace) {
     debugPrint('Voice note playback error: $error');
+    _toggleGeneration++;
+    _clearLoading();
     playing.value = false;
     currentPath.value = null;
     _loadedPath = null;
+    positionSeconds.value = 0;
+    durationSeconds.value = null;
     onPlaybackError?.call();
   }
 
@@ -445,36 +527,64 @@ class VoiceNotePlayer {
   /// different note switches to it. The result says exactly
   /// what happened so the card can message honestly.
   Future<VoiceNoteToggle> toggle(String path) async {
+    // Double-tap while a note is loading: ignored consistently.
+    // A buffering-but-audible note can still be paused.
+    if (loading.value && !playing.value) {
+      return VoiceNoteToggle.ignored;
+    }
+    final int generation = ++_toggleGeneration;
     try {
       if (currentPath.value == path && playing.value) {
+        _clearLoading();
         await _player.pause();
         return VoiceNoteToggle.paused;
       }
       if (currentPath.value == path && !playing.value && _loadedPath == path) {
+        _starting = true;
+        loadingPath.value = path;
+        loading.value = true;
         _play();
         return VoiceNoteToggle.resumed;
       }
+      // Spinner from the tap itself, before the file check/load.
+      _starting = true;
+      loadingPath.value = path;
+      loading.value = true;
       // Never hand the player a missing or empty file: entries
       // saved before the v1.10.2 draft fix can point at
       // orphaned recordings, and those must say so plainly.
       final File file = File(path);
       if (!await file.exists() || await file.length() == 0) {
+        if (generation == _toggleGeneration) _clearLoading();
         return VoiceNoteToggle.missing;
       }
+      if (generation != _toggleGeneration) {
+        return VoiceNoteToggle.ignored;
+      }
       currentPath.value = path;
+      positionSeconds.value = 0;
+      durationSeconds.value = null;
       await _player.setLoopMode(LoopMode.off);
       await _player.setVolume(1.0);
       // A corrupt take throws here (PlayerException) instead of
       // failing silently later — that is the honest-failure path.
       await _player.setFilePath(path);
+      if (generation != _toggleGeneration) {
+        return VoiceNoteToggle.ignored;
+      }
       _loadedPath = path;
       _play();
       return VoiceNoteToggle.started;
     } catch (e) {
       debugPrint('Voice note toggle failed for $path: $e');
-      playing.value = false;
-      currentPath.value = null;
-      _loadedPath = null;
+      if (generation == _toggleGeneration) {
+        _clearLoading();
+        playing.value = false;
+        currentPath.value = null;
+        _loadedPath = null;
+        positionSeconds.value = 0;
+        durationSeconds.value = null;
+      }
       return VoiceNoteToggle.failed;
     }
   }
@@ -494,6 +604,8 @@ class VoiceNotePlayer {
 
   /// Stops playback (e.g. when leaving the Log page). Never throws.
   Future<void> stop() async {
+    _toggleGeneration++;
+    _clearLoading();
     try {
       await _player.stop();
     } catch (_) {
@@ -502,14 +614,22 @@ class VoiceNotePlayer {
     playing.value = false;
     currentPath.value = null;
     _loadedPath = null;
+    positionSeconds.value = 0;
+    durationSeconds.value = null;
   }
 
   void dispose() {
     _live.remove(this);
     _stateSub.cancel();
     _errorSub.cancel();
+    _positionSub.cancel();
+    _durationSub.cancel();
     currentPath.dispose();
     playing.dispose();
+    loading.dispose();
+    loadingPath.dispose();
+    positionSeconds.dispose();
+    durationSeconds.dispose();
     unawaited(_player.dispose());
   }
 }

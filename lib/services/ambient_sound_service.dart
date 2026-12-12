@@ -203,10 +203,28 @@ class AmbientSoundService {
   /// flip `playing` off here — the old hand-flipped mirror could
   /// stay stuck on `true` after any of those, which is exactly
   /// how the pill showed Pause while the bed was silent.
+  /// A tap-initiated bed start has not reached the player yet,
+  /// so [loading] is true from the tap itself (v1.15.0).
+  bool _pendingPlay = false;
+
+  /// Invalidates stale async loads superseded by a newer pick.
+  int _loadGeneration = 0;
+
+  void _syncLoading() {
+    loading.value =
+        _pendingPlay ||
+        _player.processingState == ProcessingState.loading ||
+        _player.processingState == ProcessingState.buffering;
+  }
+
   void _onPlayerState(PlayerState state) {
     playing.value = state.playing;
-    if (state.playing) _hasPlayedOnce = true;
+    if (state.playing) {
+      _hasPlayedOnce = true;
+      _pendingPlay = false;
+    }
     loading.value =
+        _pendingPlay ||
         state.processingState == ProcessingState.loading ||
         state.processingState == ProcessingState.buffering;
   }
@@ -298,6 +316,8 @@ class AmbientSoundService {
     if (!_started || _muted || _userPaused) return;
     final AudioTrack wanted = ambientTracks[mood]!;
     if (wanted == _current && playing.value) return;
+    _pendingPlay = true;
+    loading.value = true;
     final int token = ++_fadeToken;
     await _fadeTo(0.0, token);
     if (token != _fadeToken) return;
@@ -306,9 +326,15 @@ class AmbientSoundService {
     try {
       await _player.play();
     } catch (_) {
+      _pendingPlay = false;
+      _syncLoading();
       return;
     }
     await _fadeTo(_volume, token);
+    if (token == _fadeToken) {
+      _pendingPlay = false;
+      _syncLoading();
+    }
   }
 
   /// Plays one explicit ambient loop from the Audio Studio's Mood
@@ -325,6 +351,9 @@ class AmbientSoundService {
     if (!_started) _started = true;
     if (_muted) return;
     if (track == _current && playing.value) return;
+    // Spinner from the tap, across the cross-fade + load.
+    _pendingPlay = true;
+    loading.value = true;
     final int token = ++_fadeToken;
     await _fadeTo(0.0, token);
     if (token != _fadeToken) return;
@@ -333,15 +362,23 @@ class AmbientSoundService {
     try {
       await _player.play();
     } catch (_) {
+      _pendingPlay = false;
+      _syncLoading();
       return;
     }
     await _fadeTo(_volume, token);
+    if (token == _fadeToken) {
+      _pendingPlay = false;
+      _syncLoading();
+    }
   }
 
   /// Explicit pill-pause (v1.2.0): fades the bed out and holds it
   /// paused until the user taps play again. Mood changes, tab
   /// changes, unmuting and background-resume all respect it.
   Future<void> pauseByUser() async {
+    _pendingPlay = false;
+    _syncLoading();
     _userPaused = true;
     _launchToken++; // v1.9.0 — a pill-pause cancels launch retries.
     await _fadePause();
@@ -369,6 +406,8 @@ class AmbientSoundService {
   /// [resumeFromBackground].
   Future<void> resume() async {
     if (!_started || _muted || _userPaused || playing.value) return;
+    _pendingPlay = true;
+    loading.value = true;
     final AudioTrack track =
         _current ??
         (_mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!);
@@ -376,19 +415,31 @@ class AmbientSoundService {
       await _load(track, autoplay: false);
     }
     final int token = ++_fadeToken;
-    if (_muted) return;
+    if (_muted) {
+      _pendingPlay = false;
+      _syncLoading();
+      return;
+    }
     try {
       await _player.play();
     } catch (_) {
+      _pendingPlay = false;
+      _syncLoading();
       return;
     }
     await _fadeTo(_volume, token);
+    if (token == _fadeToken) {
+      _pendingPlay = false;
+      _syncLoading();
+    }
   }
 
   /// Shared fade-out + pause used by [pauseByUser], [duck] and
   /// [pauseForBackground]. Returns without touching [playing]
   /// when an in-flight fade supersedes it.
   Future<void> _fadePause() async {
+    _pendingPlay = false;
+    _syncLoading();
     if (!playing.value) return;
     final int token = ++_fadeToken;
     await _fadeTo(0.0, token);
@@ -411,6 +462,8 @@ class AmbientSoundService {
     _launchToken++;
     final int token = ++_fadeToken;
     if (muted) {
+      _pendingPlay = false;
+      loading.value = false;
       // v1.14.0 — mute is absolute and immediate: silence the bed
       // AND any thunder clap already sounding, with no fade race
       // a superseding operation can cancel. (The old fade-then-
@@ -425,6 +478,8 @@ class AmbientSoundService {
       }
     } else {
       if (!resumeOnUnmute || !_started || _userPaused) return;
+      _pendingPlay = true;
+      loading.value = true;
       final AudioTrack track =
           _manualTrack ??
           (_mood != null ? ambientTracks[_mood]! : ambientTracks[Mood.khush]!);
@@ -433,9 +488,15 @@ class AmbientSoundService {
       try {
         await _player.play();
       } catch (_) {
+        _pendingPlay = false;
+        _syncLoading();
         return;
       }
       await _fadeTo(_volume, token);
+      if (token == _fadeToken) {
+        _pendingPlay = false;
+        _syncLoading();
+      }
     }
   }
 
@@ -515,7 +576,12 @@ class AmbientSoundService {
   /// when [autoplay] is true (fading in from silence). Any failure
   /// leaves [playing] false.
   Future<void> _load(AudioTrack track, {required bool autoplay}) async {
+    final int generation = ++_loadGeneration;
     _current = track;
+    if (autoplay && !_muted && !_userPaused) {
+      _pendingPlay = true;
+      loading.value = true;
+    }
     try {
       await _player.setLoopMode(LoopMode.all);
       await _player.setVolume(0.0);
@@ -537,19 +603,29 @@ class AmbientSoundService {
         loaded = false;
       }
     }
+    if (generation != _loadGeneration) return;
     if (!loaded) {
       // No source loaded — clear the current track so the
-      // coordinator stops naming a dead loop (v1.3.1).
+      // coordinator stops naming a dead loop (v1.3.1), and clear
+      // the spinner so failure never spins forever (v1.15.0).
       _current = null;
+      _pendingPlay = false;
+      loading.value = false;
       return;
     }
     if (autoplay && !_muted && !_userPaused) {
       try {
         await _player.play();
       } catch (_) {
+        _pendingPlay = false;
+        _syncLoading();
         return;
       }
       await _fadeTo(_volume, ++_fadeToken);
+      if (generation == _loadGeneration) {
+        _pendingPlay = false;
+        _syncLoading();
+      }
     }
   }
 

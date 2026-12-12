@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.15.0: just_audio's StreamAudioSource (Tilawat/Calm Music
+     prefix cache) serves audio through a localhost HTTP proxy.
+     Cleartext is permitted to 127.0.0.1 ONLY — never general
+     cleartext traffic. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

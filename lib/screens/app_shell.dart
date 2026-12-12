@@ -211,6 +211,10 @@ class _AppShellState extends State<AppShell>
   /// launch, which runs open-ended until the user exits.
   Timer? _breathingTimer;
 
+  /// Delayed silent Tilawat/Calm Music prefix pre-warm
+  /// (v1.15.0): starts only after Home has settled.
+  Timer? _audioPrewarmTimer;
+
   /// v1.5.0 — moods whose Rescue card was dismissed this
   /// session (X or swipe): the card never reappears for that
   /// mood until the next app launch.
@@ -329,6 +333,19 @@ class _AppShellState extends State<AppShell>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_coordinator.start());
+      // v1.15.0 — pre-warm the first ~14 seconds of every
+      // Tilawat + Calm Music track in the background, a few
+      // seconds after Home settles. Sequential, silent, pauses
+      // while the user plays something; cache files are checked
+      // every launch so an OS cache clear re-warms quietly.
+      _audioPrewarmTimer = Timer(const Duration(seconds: 4), () {
+        if (!mounted) return;
+        _coordinator.startAudioPrewarm(
+          onComplete: () async {
+            await widget.profileService?.setAudioPrefixPrewarmDone();
+          },
+        );
+      });
       // Home-screen widget: push the current mood + quote once
       // at launch (weather line joins when live weather loads).
       _syncHomeWidget();
@@ -403,6 +420,7 @@ class _AppShellState extends State<AppShell>
     }
     _authSubscription?.cancel();
     _breathingTimer?.cancel();
+    _audioPrewarmTimer?.cancel();
     _hintTimer?.cancel();
     _hintHideTimer?.cancel();
     _setupTimer?.cancel();
@@ -1513,6 +1531,9 @@ class _AppShellState extends State<AppShell>
                 rescueTilawatTitle: AudioLibrary.recommendedTilawatFor(
                   _selected,
                 ).title,
+                rescueTilawatId: AudioLibrary.recommendedTilawatFor(_selected)
+                    .id,
+                audioStateListenable: _coordinator.state,
                 onRescueBreathe: _startRescueBreathing,
                 onRescueTilawat: _playRescueTilawat,
                 onDismissRescue: _dismissRescue,

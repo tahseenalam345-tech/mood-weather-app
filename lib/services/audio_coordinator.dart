@@ -3,12 +3,13 @@
 // music:) cannot be initializing formals.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import 'ambient_sound_service.dart';
 import 'audio_library.dart';
+import 'audio_prefix_cache_service.dart';
 import 'audio_service.dart';
 import 'voice_note_service.dart';
 
@@ -29,6 +30,7 @@ class AudioPlaybackState {
     required this.pillPaused,
     this.loading = false,
     this.loadingTrackId,
+    this.pending = false,
   });
 
   /// The layer the name belongs to.
@@ -54,6 +56,11 @@ class AudioPlaybackState {
 
   /// Registry id of the track currently loading, if any (v1.3.1).
   final String? loadingTrackId;
+
+  /// A play tap is being acted on right now (v1.15.0): the pill
+  /// shows a spinner and further play taps are ignored until the
+  /// load resolves, so double-taps cannot stack or cancel.
+  final bool pending;
 }
 
 /// The ONE audio coordinator (v1.2.0) — owns the interplay between
@@ -158,6 +165,109 @@ class AudioCoordinator {
   /// the icon showed OFF while the recitation/music kept playing.
   bool _resumeMusicOnUnmute = false;
 
+  /// Play tap currently being acted on (v1.15.0): set synchronously
+  /// in the tap handler so the tapped row/pill spins immediately,
+  /// before either player reports loading.
+  String? _pendingTrackId;
+  AudioSource? _pendingSource;
+  int _pendingGeneration = 0;
+
+  int _beginPending(LibraryTrack entry, AudioSource kind) {
+    _pendingTrackId = entry.id;
+    _pendingSource = kind;
+    final int generation = ++_pendingGeneration;
+    _refreshState();
+    return generation;
+  }
+
+  void _endPending(int generation) {
+    if (generation != _pendingGeneration) return;
+    _pendingTrackId = null;
+    _pendingSource = null;
+    _refreshState();
+  }
+
+  bool get _hasPendingPlay => _pendingTrackId != null;
+
+  // ---------------------------------------------------------------
+  // Tilawat + Calm Music prefix pre-warm (v1.15.0).
+  // ---------------------------------------------------------------
+
+  bool _prewarmStarted = false;
+  bool _prewarmBackgrounded = false;
+
+  /// Starts the silent first-seconds pre-warm for all 7 Tilawat
+  /// + 12 Calm Music tracks. Called by the shell a few seconds
+  /// after Home settles; runs sequentially in the background,
+  /// pauses while Music/Tilawat/a voice note is playing or the
+  /// app is backgrounded, and never blocks the UI. Cache files
+  /// are checked every launch, so an OS cache clear re-warms
+  /// quietly. [onComplete] fires only when every prefix is ready.
+  void startAudioPrewarm({Future<void> Function()? onComplete}) {
+    if (_prewarmStarted || _disposed || kIsWeb) return;
+    _prewarmStarted = true;
+    unawaited(_runAudioPrewarm(onComplete));
+  }
+
+  bool get _prewarmBlocked =>
+      _disposed ||
+      _prewarmBackgrounded ||
+      _pendingSource != null ||
+      _music.playing.value ||
+      _music.loading.value ||
+      (_ducked && !_ambient.isMuted);
+
+  Future<void> _runAudioPrewarm(Future<void> Function()? onComplete) async {
+    final List<AudioPrefixTrack> tracks = <AudioPrefixTrack>[
+      for (final LibraryTrack entry in <LibraryTrack>[
+        ...AudioLibrary.tilawatLibrary,
+        ...AudioLibrary.calmMusicLibrary,
+      ])
+        AudioPrefixTrack(
+          id: entry.track.assetPath,
+          url: entry.track.remoteUrl,
+          durationSeconds: _durationSecondsOf(entry.durationLabel),
+        ),
+    ];
+    bool allReady = true;
+    for (final AudioPrefixTrack track in tracks) {
+      bool ready = false;
+      while (!ready) {
+        while (_prewarmBlocked && !_disposed) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+        }
+        if (_disposed) return;
+        ready = await AudioPrefixCacheService.instance.prewarmOne(
+          track,
+          shouldContinue: () => !_prewarmBlocked,
+        );
+        if (!ready && !_prewarmBlocked) {
+          // A real failure (offline/CDN): move on; the next
+          // launch retries. An abort for playback retries the
+          // same track once playback stops.
+          break;
+        }
+      }
+      if (!ready) allReady = false;
+      if (_disposed) return;
+      // Small settle between tracks: one download at a time,
+      // never a burst competing with the UI or the bed.
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+    if (allReady && !_disposed) {
+      await onComplete?.call();
+    }
+  }
+
+  static int _durationSecondsOf(String label) {
+    final List<String> parts = label.split(':');
+    int seconds = 0;
+    for (final String part in parts) {
+      seconds = seconds * 60 + (int.tryParse(part.trim()) ?? 0);
+    }
+    return seconds;
+  }
+
   // ---------------------------------------------------------------
   // Ambient: launch + mood / tab following.
   // ---------------------------------------------------------------
@@ -242,6 +352,10 @@ class AudioCoordinator {
   /// single entry point, so it fires once no matter the caller.
   Future<void> togglePill() async {
     unawaited(HapticFeedback.mediumImpact());
+    // v1.15.0 — a load is already being acted on: ignore the
+    // tap (the pill spinner says why) instead of pausing the
+    // bed underneath a track that is about to start.
+    if (_hasPendingPlay) return;
     if (_music.playing.value) {
       await _music.pause();
       _resumeMusicOnUnmute = false;
@@ -257,33 +371,67 @@ class AudioCoordinator {
       return;
     }
     if (_lastPausedSource == AudioSource.music && _music.hasLoadedTrack) {
-      if (_ambient.isMuted) _resumeMusicOnUnmute = true;
-      // v1.9.0 — manual music start cancels ambient launch
-      // retries, so the bed can never fade in underneath it.
-      _ambient.cancelLaunchRetries();
-      await _music.play();
-      await _duckAmbient();
-      _lastPausedSource = null;
-      _refreshState();
+      final LibraryTrack? entry =
+          _lastMusicEntry ??
+          AudioLibrary.findMusicByAsset(_music.currentTrack?.assetPath);
+      final int generation = entry == null
+          ? -1
+          : _beginPending(entry, _lastMusicKind ?? AudioSource.music);
+      try {
+        if (_ambient.isMuted) _resumeMusicOnUnmute = true;
+        // v1.9.0 — manual music start cancels ambient launch
+        // retries, so the bed can never fade in underneath it.
+        _ambient.cancelLaunchRetries();
+        await _music.play();
+        await _duckAmbient();
+        _lastPausedSource = null;
+      } finally {
+        if (generation >= 0) _endPending(generation);
+        _refreshState();
+      }
       return;
     }
     if (_ambient.isUserPaused) {
-      await _ambient.resumeByUser();
-      _lastPausedSource = null;
-      _refreshState();
+      final LibraryTrack entry =
+          _currentAmbientEntry ??
+          AudioLibrary.ambientForMood(effectiveMood.value);
+      final int generation = _beginPending(entry, AudioSource.ambient);
+      try {
+        await _ambient.resumeByUser();
+        _lastPausedSource = null;
+      } finally {
+        _endPending(generation);
+        _refreshState();
+      }
       return;
     }
     if (_music.hasLoadedTrack && _lastMusicEntry != null) {
-      if (_ambient.isMuted) _resumeMusicOnUnmute = true;
-      _ambient.cancelLaunchRetries(); // v1.9.0 — see above.
-      await _music.play();
-      await _duckAmbient();
-      _refreshState();
+      final int generation = _beginPending(
+        _lastMusicEntry!,
+        _lastMusicKind ?? AudioSource.music,
+      );
+      try {
+        if (_ambient.isMuted) _resumeMusicOnUnmute = true;
+        _ambient.cancelLaunchRetries(); // v1.9.0 — see above.
+        await _music.play();
+        await _duckAmbient();
+      } finally {
+        _endPending(generation);
+        _refreshState();
+      }
       return;
     }
     // Nothing to resume (muted, or never started): start the bed.
-    await _ambient.resumeByUser();
-    _refreshState();
+    final LibraryTrack entry =
+        _currentAmbientEntry ??
+        AudioLibrary.ambientForMood(effectiveMood.value);
+    final int generation = _beginPending(entry, AudioSource.ambient);
+    try {
+      await _ambient.resumeByUser();
+    } finally {
+      _endPending(generation);
+      _refreshState();
+    }
   }
 
   // ---------------------------------------------------------------
@@ -296,22 +444,30 @@ class AudioCoordinator {
   /// Music/Tilawat is playing, picking a bed sound pauses the
   /// music first — the two never play together.
   Future<void> playAmbientTrack(LibraryTrack entry) async {
-    if (_music.playing.value) {
-      await _music.pause();
-      _ducked = false;
-      _lastPausedSource = _lastMusicKind ?? AudioSource.music;
-    }
-    if (_currentAmbientEntry?.id == entry.id && _ambient.playing.value) {
+    if (_hasPendingPlay) return;
+    if (!_music.playing.value &&
+        _currentAmbientEntry?.id == entry.id &&
+        _ambient.playing.value) {
       await _ambient.pauseByUser();
       _lastPausedSource = AudioSource.ambient;
       _refreshState();
       return;
     }
-    _manualAmbient = entry;
-    _currentAmbientEntry = entry;
-    await _ambient.playTrack(entry.track);
-    _lastPausedSource = null;
-    _refreshState();
+    final int generation = _beginPending(entry, AudioSource.ambient);
+    try {
+      if (_music.playing.value) {
+        await _music.pause();
+        _ducked = false;
+        _lastPausedSource = _lastMusicKind ?? AudioSource.music;
+      }
+      _manualAmbient = entry;
+      _currentAmbientEntry = entry;
+      await _ambient.playTrack(entry.track);
+      _lastPausedSource = null;
+    } finally {
+      _endPending(generation);
+      _refreshState();
+    }
   }
 
   /// Tilawat / Calm Music row tap: plays that track on the music
@@ -319,6 +475,7 @@ class AudioCoordinator {
   /// currently-playing row pauses it and fades the bed back in.
   /// A paused long recitation resumes in place (position kept).
   Future<void> playLibraryTrack(LibraryTrack entry, AudioSource kind) async {
+    if (_hasPendingPlay) return;
     final bool isCurrentRow =
         _music.playing.value &&
         _music.currentTrack?.assetPath == entry.track.assetPath;
@@ -331,14 +488,19 @@ class AudioCoordinator {
     }
     _lastMusicEntry = entry;
     _lastMusicKind = kind;
-    if (_ambient.isMuted) _resumeMusicOnUnmute = true;
-    // v1.9.0 — manual Tilawat/Music start cancels ambient
-    // launch retries (bed must never fade in underneath).
-    _ambient.cancelLaunchRetries();
-    await _music.playTrack(entry.track);
-    await _duckAmbient();
-    _lastPausedSource = null;
-    _refreshState();
+    final int generation = _beginPending(entry, kind);
+    try {
+      if (_ambient.isMuted) _resumeMusicOnUnmute = true;
+      // v1.9.0 — manual Tilawat/Music start cancels ambient
+      // launch retries (bed must never fade in underneath).
+      _ambient.cancelLaunchRetries();
+      await _music.playTrack(entry.track);
+      await _duckAmbient();
+      _lastPausedSource = null;
+    } finally {
+      _endPending(generation);
+      _refreshState();
+    }
   }
 
   /// The Settings Music/Tilawat choice flipped: the explicit sheet
@@ -387,6 +549,7 @@ class AudioCoordinator {
   /// Music/Tilawat (the music player was the old gap: it kept
   /// playing after minimise).
   Future<void> pauseAllForBackground() async {
+    _prewarmBackgrounded = true;
     _ducked = false;
     await _ambient.pauseForBackground();
     await _music.pause();
@@ -397,6 +560,7 @@ class AudioCoordinator {
   /// and not pill-paused). Music/Tilawat NEVER auto-resumes — the
   /// user restarts it from the pill or the sheet.
   Future<void> resumeAfterBackground() async {
+    _prewarmBackgrounded = false;
     await _ambient.resumeFromBackground();
     _refreshState();
   }
@@ -446,14 +610,18 @@ class AudioCoordinator {
   /// a spinner on exactly that track instead of a stale icon.
   void _refreshState() {
     if (_disposed) return;
-    final bool loading = _music.loading.value || _ambient.loading.value;
-    final String? loadingTrackId = _music.loading.value
-        ? (_lastMusicEntry?.id ??
-              AudioLibrary.findMusicByAsset(_music.currentTrack?.assetPath)?.id)
-        : _ambient.loading.value
-        ? (_currentAmbientEntry?.id ??
-              AudioLibrary.ambientForMood(effectiveMood.value).id)
-        : null;
+    final bool loading =
+        _hasPendingPlay || _music.loading.value || _ambient.loading.value;
+    final String? loadingTrackId =
+        _pendingTrackId ??
+        (_music.loading.value
+            ? (_lastMusicEntry?.id ??
+                  AudioLibrary.findMusicByAsset(_music.currentTrack?.assetPath)
+                      ?.id)
+            : _ambient.loading.value
+            ? (_currentAmbientEntry?.id ??
+                  AudioLibrary.ambientForMood(effectiveMood.value).id)
+            : null);
     if (_music.playing.value) {
       final LibraryTrack? entry =
           _lastMusicEntry ??
@@ -472,6 +640,7 @@ class AudioCoordinator {
         pillPaused: false,
         loading: loading,
         loadingTrackId: loadingTrackId,
+        pending: _hasPendingPlay,
       );
       return;
     }
@@ -488,6 +657,7 @@ class AudioCoordinator {
         pillPaused: false,
         loading: loading,
         loadingTrackId: loadingTrackId,
+        pending: _hasPendingPlay,
       );
       return;
     }
@@ -510,6 +680,7 @@ class AudioCoordinator {
         pillPaused: false,
         loading: loading,
         loadingTrackId: loadingTrackId,
+        pending: _hasPendingPlay,
       );
       return;
     }
@@ -525,6 +696,7 @@ class AudioCoordinator {
       pillPaused: _ambient.isUserPaused,
       loading: loading,
       loadingTrackId: loadingTrackId,
+      pending: _hasPendingPlay,
     );
   }
 

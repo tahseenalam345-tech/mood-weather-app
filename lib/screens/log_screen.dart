@@ -112,10 +112,28 @@ class LogScreenState extends State<LogScreen> {
   ];
 
   final TextEditingController _searchController = TextEditingController();
+
+  /// Text currently in the search field (drives the clear button).
+  String _searchText = '';
+
+  /// Debounced query actually applied to the list (v1.15.0):
+  /// typing no longer rebuilds/filter the whole page per keystroke.
   String _searchQuery = '';
+  Timer? _searchDebounce;
   Mood? _moodFilter;
   bool _notesOnly = false;
   DateTime? _selectedDay;
+
+  /// Expanded long notes, keyed by entry id so lazy-list recycling
+  /// cannot lose or transfer the state (v1.15.0). Cleared when the
+  /// filter changes.
+  final Set<String> _expandedNoteIds = <String>{};
+
+  /// Entries swiped away whose Hive delete is still finishing.
+  /// Hiding them synchronously in onDismissed prevents the lazy
+  /// list's "dismissed Dismissible still in tree" failure; a failed
+  /// delete puts the card back.
+  final Set<String> _pendingDeleteIds = <String>{};
   DateTime _displayMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
   /// ONE voice-note player for the whole Log page (v1.6.0): a
@@ -145,31 +163,61 @@ class LogScreenState extends State<LogScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _voicePlayer.playing.removeListener(_onVoicePlayingChanged);
     _voicePlayer.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
+  void _onSearchChanged(String value) {
+    final bool clearVisibilityChanged = _searchText.isEmpty != value.isEmpty;
+    _searchText = value;
+    if (clearVisibilityChanged && mounted) setState(() {});
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted || _searchQuery == value) return;
+      setState(() {
+        _searchQuery = value;
+        _expandedNoteIds.clear();
+      });
+    });
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _searchText = '';
+      _searchQuery = '';
+      _expandedNoteIds.clear();
+    });
+  }
+
   List<MoodLogEntry> get _allEntries =>
       widget.logService?.allRichEntries() ?? <MoodLogEntry>[];
 
-  List<MoodLogEntry> get _filteredEntries {
+  /// Filters the already-decoded cached entries. Search uses the
+  /// service's cached lowercase note/tag text; the selected-day
+  /// key is computed once, not per entry.
+  List<MoodLogEntry> _filterEntries(List<MoodLogEntry> all) {
+    final MoodLogService? service = widget.logService;
     final String q = _searchQuery.trim().toLowerCase();
-    return _allEntries.where((e) {
+    final String? selectedDayKey = _selectedDay == null
+        ? null
+        : MoodLogService.dateKey(_selectedDay!);
+    return all.where((e) {
+      if (_pendingDeleteIds.contains(e.id)) return false;
       if (_moodFilter != null && e.mood != _moodFilter) return false;
       if (_notesOnly && e.note.trim().isEmpty && !e.hasVoiceNote) {
         return false;
       }
-      if (_selectedDay != null &&
-          MoodLogService.dateKey(e.timestamp) !=
-              MoodLogService.dateKey(_selectedDay!)) {
+      if (selectedDayKey != null &&
+          MoodLogService.dateKey(e.timestamp) != selectedDayKey) {
         return false;
       }
-      if (q.isNotEmpty) {
-        final bool inNote = e.note.toLowerCase().contains(q);
-        final bool inTags = e.tags.any((t) => t.toLowerCase().contains(q));
-        if (!inNote && !inTags) return false;
+      if (q.isNotEmpty && service != null && !service.matchesSearch(e, q)) {
+        return false;
       }
       return true;
     }).toList();
@@ -187,17 +235,30 @@ class LogScreenState extends State<LogScreen> {
   }
 
   Future<void> _deleteWithUndo(MoodLogEntry entry) async {
+    if (_pendingDeleteIds.contains(entry.id)) return;
+    // Synchronous removal first: in the lazy SliverList, awaiting
+    // Hive before rebuilding leaves a dismissed Dismissible in the
+    // tree. Persistence/Undo continue exactly as before.
+    setState(() {
+      _pendingDeleteIds.add(entry.id);
+      _expandedNoteIds.remove(entry.id);
+    });
     final MoodLogEntry? deleted = await widget.logService?.deleteEntry(
       entry.id,
     );
-    if (deleted == null) return;
+    if (deleted == null) {
+      if (mounted) {
+        setState(() => _pendingDeleteIds.remove(entry.id));
+      }
+      return;
+    }
     // Stop its voice note if it was playing (v1.6.0).
     if (deleted.hasVoiceNote &&
         _voicePlayer.currentPath.value == deleted.voiceNotePath) {
       await _voicePlayer.stop();
     }
     if (!mounted) return;
-    setState(() {});
+    setState(() => _pendingDeleteIds.remove(entry.id));
     _notifyChanged();
     final String? voicePath = deleted.voiceNotePath;
     ScaffoldMessenger.of(context)
@@ -735,15 +796,18 @@ class LogScreenState extends State<LogScreen> {
                                   // away from the filtered mood),
                                   // clear the filters instead of
                                   // letting it silently vanish.
-                                  final bool visible = _filteredEntries.any(
-                                    (e) => e.id == savedEntry.id,
-                                  );
+                                  final bool visible = _filterEntries(
+                                    _allEntries,
+                                  ).any((e) => e.id == savedEntry.id);
                                   if (!visible) {
                                     _moodFilter = null;
                                     _notesOnly = false;
                                     _selectedDay = null;
+                                    _searchDebounce?.cancel();
+                                    _searchText = '';
                                     _searchQuery = '';
                                     _searchController.clear();
+                                    _expandedNoteIds.clear();
                                   }
                                 });
                                 _notifyChanged(savedEntry.mood);
@@ -896,105 +960,152 @@ class LogScreenState extends State<LogScreen> {
       );
     }
 
-    final List<MoodLogEntry> entries = _filteredEntries;
+    // v1.15.0 performance: one cached decode per build (the
+    // service caches entries + derived maps), then a lazy sliver
+    // list. The old SingleChildScrollView + Column built, laid
+    // out and painted EVERY card on every build, and each build
+    // re-decoded/re-sorted all Hive JSON several times.
     final List<MoodLogEntry> all = _allEntries;
+    final List<MoodLogEntry> entries = _filterEntries(all);
     final int streak = widget.logService!.currentStreak();
     final bool hasSamples = widget.logService!.hasSamples;
+    final Map<String, List<Mood>> moodsByDay = widget.logService!.moodsByDay;
+    final int displayedTotal = all.length - _pendingDeleteIds.length;
+    final Map<String, int> entryIndexById = <String, int>{
+      for (int i = 0; i < entries.length; i++) entries[i].id: i,
+    };
+
+    final Widget header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title(ink, inkSoft),
+        const SizedBox(height: 18),
+        _headerCard(ink, inkSoft, inkFaint, streak, displayedTotal),
+        if (hasSamples) ...[const SizedBox(height: 10), _sampleRow(inkSoft)],
+        const SizedBox(height: 18),
+        _monthSwitcher(ink, inkSoft),
+        const SizedBox(height: 12),
+        _calendarStrip(ink, inkSoft, moodsByDay),
+        const SizedBox(height: 16),
+        _filterChips(ink),
+        const SizedBox(height: 18),
+        if (all.isEmpty)
+          GlassCard(
+            frosted: false,
+            accent: widget.accent,
+            theme: widget.theme,
+            child: Column(
+              children: [
+                Icon(Icons.eco_outlined, color: inkSoft, size: 36),
+                const SizedBox(height: 12),
+                Text(
+                  'No moods logged yet…',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(
+                    color: ink,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Use the + button below to log your first entry.',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(
+                    color: inkSoft,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (entries.isEmpty)
+          GlassCard(
+            frosted: false,
+            accent: widget.accent,
+            theme: widget.theme,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'Nothing matches these filters.',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: AppFonts.jakarta(color: inkSoft, fontSize: 14),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
 
     return SafeArea(
       top: false,
       child: Stack(
         children: [
-          SingleChildScrollView(
+          CustomScrollView(
             physics: kLightScrollPhysics,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _title(ink, inkSoft),
-                const SizedBox(height: 18),
-                _headerCard(ink, inkSoft, inkFaint, streak, all.length),
-                if (hasSamples) ...[
-                  const SizedBox(height: 10),
-                  _sampleRow(inkSoft),
-                ],
-                const SizedBox(height: 18),
-                _monthSwitcher(ink, inkSoft),
-                const SizedBox(height: 12),
-                _calendarStrip(ink, inkSoft),
-                const SizedBox(height: 16),
-                _filterChips(ink),
-                const SizedBox(height: 18),
-                if (all.isEmpty)
-                  GlassCard(
-                    frosted: false,
-                    accent: widget.accent,
-                    theme: widget.theme,
-                    child: Column(
-                      children: [
-                        Icon(Icons.eco_outlined, color: inkSoft, size: 36),
-                        const SizedBox(height: 12),
-                        Text(
-                          'No moods logged yet…',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: AppFonts.jakarta(
-                            color: ink,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+            // A little pre-build runway for smooth scrolling; card
+            // heights vary (notes/tags/voice), so no fixed extent.
+            scrollCacheExtent: const ScrollCacheExtent.pixels(500),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                sliver: SliverToBoxAdapter(child: header),
+              ),
+              if (entries.isNotEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final MoodLogEntry entry = entries[index];
+                        return Padding(
+                          key: ValueKey<String>(entry.id),
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: RepaintBoundary(
+                            child: _EntryCard(
+                              entry: entry,
+                              accent: widget.accent,
+                              theme: widget.theme,
+                              temperatureUnit: widget.temperatureUnit,
+                              voicePlayer: _voicePlayer,
+                              noteExpanded: _expandedNoteIds.contains(entry.id),
+                              onToggleNote: () => setState(() {
+                                if (!_expandedNoteIds.remove(entry.id)) {
+                                  _expandedNoteIds.add(entry.id);
+                                }
+                              }),
+                              onTap: () => _openEntrySheet(entry: entry),
+                              onDelete: () => _deleteWithUndo(entry),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Use the + button below to log your first entry.',
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: AppFonts.jakarta(
-                            color: inkSoft,
-                            fontSize: 13,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
+                        );
+                      },
+                      childCount: entries.length,
+                      addAutomaticKeepAlives: false,
+                      // Each card has its own explicit boundary above.
+                      addRepaintBoundaries: false,
+                      findChildIndexCallback: (Key key) {
+                        if (key is ValueKey<String>) {
+                          return entryIndexById[key.value];
+                        }
+                        return null;
+                      },
                     ),
-                  )
-                else if (entries.isEmpty)
-                  GlassCard(
-                    frosted: false,
-                    accent: widget.accent,
-                    theme: widget.theme,
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                          'Nothing matches these filters.',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: AppFonts.jakarta(color: inkSoft, fontSize: 14),
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  for (final MoodLogEntry entry in entries) ...[
-                    _EntryCard(
-                      entry: entry,
-                      accent: widget.accent,
-                      theme: widget.theme,
-                      temperatureUnit: widget.temperatureUnit,
-                      voicePlayer: _voicePlayer,
-                      onTap: () => _openEntrySheet(entry: entry),
-                      onDelete: () => _deleteWithUndo(entry),
-                    ),
-                    const SizedBox(height: 14),
-                  ],
+                  ),
+                ),
+              const SliverToBoxAdapter(
                 // Room for the FAB + the bottom nav.
-                const SizedBox(height: 96),
-              ],
-            ),
+                child: SizedBox(height: 96),
+              ),
+            ],
           ),
           Positioned(
             right: 20,
@@ -1161,20 +1272,17 @@ class LogScreenState extends State<LogScreen> {
             child: TextField(
               controller: _searchController,
               cursorColor: ink,
-              onChanged: (v) => setState(() => _searchQuery = v),
+              onChanged: _onSearchChanged,
               style: AppFonts.jakarta(color: ink, fontSize: 15),
               decoration: InputDecoration(
                 hintText: 'Search notes & tags…',
                 hintStyle: AppFonts.jakarta(color: inkFaint, fontSize: 14),
                 prefixIcon: Icon(Icons.search, color: inkSoft),
-                suffixIcon: _searchQuery.isEmpty
+                suffixIcon: _searchText.isEmpty
                     ? null
                     : IconButton(
                         icon: Icon(Icons.clear, color: inkSoft),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
+                        onPressed: _clearSearch,
                       ),
                 border: InputBorder.none,
               ),
@@ -1301,7 +1409,10 @@ class LogScreenState extends State<LogScreen> {
         ),
         if (_selectedDay != null)
           TextButton(
-            onPressed: () => setState(() => _selectedDay = null),
+            onPressed: () => setState(() {
+              _selectedDay = null;
+              _expandedNoteIds.clear();
+            }),
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               minimumSize: const Size(0, 40),
@@ -1348,26 +1459,19 @@ class LogScreenState extends State<LogScreen> {
     );
   }
 
-  Widget _calendarStrip(Color ink, Color inkSoft) {
+  Widget _calendarStrip(
+    Color ink,
+    Color inkSoft,
+    Map<String, List<Mood>> moodsByDay,
+  ) {
     final DateTime today = MoodLogService.dayOf(DateTime.now());
     final int daysInMonth = DateTime(
       _displayMonth.year,
       _displayMonth.month + 1,
       0,
     ).day;
-    // Moods per day in the displayed month.
-    final Map<String, List<Mood>> moodsByDay = <String, List<Mood>>{};
-    for (final MoodLogEntry e in _allEntries) {
-      if (e.timestamp.year != _displayMonth.year ||
-          e.timestamp.month != _displayMonth.month) {
-        continue;
-      }
-      final List<Mood> list = moodsByDay.putIfAbsent(
-        MoodLogService.dateKey(e.timestamp),
-        () => <Mood>[],
-      );
-      if (!list.contains(e.mood)) list.add(e.mood);
-    }
+    // Moods per day come from MoodLogService's cached map
+    // (v1.15.0) — no full-entry rescan on every build.
     final double textScale = MediaQuery.textScalerOf(context).scale(1);
     return SizedBox(
       // 76px at the normal scale; grows with the capped font
@@ -1392,6 +1496,7 @@ class LogScreenState extends State<LogScreen> {
           return GestureDetector(
             onTap: () => setState(() {
               _selectedDay = isSelected ? null : day;
+              _expandedNoteIds.clear();
             }),
             child: Container(
               width: 52,
@@ -1502,6 +1607,7 @@ class LogScreenState extends State<LogScreen> {
                     _moodFilter = _moodFilter == chip.mood ? null : chip.mood;
                     if (chip.mood == null) _moodFilter = null;
                   }
+                  _expandedNoteIds.clear();
                 }),
               ),
             ),
@@ -1758,6 +1864,8 @@ class _EntryCard extends StatelessWidget {
     required this.theme,
     required this.temperatureUnit,
     required this.voicePlayer,
+    required this.noteExpanded,
+    required this.onToggleNote,
     required this.onTap,
     required this.onDelete,
   });
@@ -1769,6 +1877,11 @@ class _EntryCard extends StatelessWidget {
 
   /// The Log page's ONE voice-note player (v1.6.0).
   final VoiceNotePlayer voicePlayer;
+
+  /// Long-note expanded state, owned by LogScreenState and keyed
+  /// by entry id (v1.15.0).
+  final bool noteExpanded;
+  final VoidCallback onToggleNote;
   final VoidCallback onTap;
   final VoidCallback onDelete;
 
@@ -2001,13 +2114,14 @@ class _EntryCard extends StatelessWidget {
               ],
               if (entry.note.trim().isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text(
-                  entry.note,
-                  style: AppFonts.jakarta(
-                    color: ink,
-                    fontSize: 14,
-                    height: 1.45,
-                  ),
+                _ExpandableNote(
+                  note: entry.note,
+                  expanded: noteExpanded,
+                  ink: ink,
+                  accent: (theme?.isDarkScene ?? false)
+                      ? accent
+                      : (theme?.filledAccent ?? accent),
+                  onToggle: onToggleNote,
                 ),
               ],
               if (entry.hasVoiceNote) ...[
@@ -2025,6 +2139,108 @@ class _EntryCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Long journal note on a timeline card (v1.15.0): collapsed to
+/// three lines with ellipsis, with Show more / Show less only
+/// when the note actually overflows at the card's real width and
+/// text scale. The toggle is a nested tap target, so it never
+/// opens the entry editor. AnimatedSize is cheap here because
+/// the lazy list only builds visible cards.
+class _ExpandableNote extends StatelessWidget {
+  const _ExpandableNote({
+    required this.note,
+    required this.expanded,
+    required this.ink,
+    required this.accent,
+    required this.onToggle,
+  });
+
+  final String note;
+  final bool expanded;
+  final Color ink;
+  final Color accent;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle style = AppFonts.jakarta(
+      color: ink,
+      fontSize: 14,
+      height: 1.45,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final TextPainter painter = TextPainter(
+          text: TextSpan(text: note, style: style),
+          maxLines: 3,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final bool overflows = painter.didExceedMaxLines;
+        painter.dispose();
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                note,
+                maxLines: expanded ? null : 3,
+                overflow: expanded
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+                style: style,
+              ),
+              if (overflows) ...[
+                const SizedBox(height: 4),
+                Semantics(
+                  button: true,
+                  label: expanded ? 'Show less' : 'Show more',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onToggle,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              expanded ? 'Show less' : 'Show more',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppFonts.jakarta(
+                                color: accent,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            expanded
+                                ? Icons.keyboard_arrow_up
+                                : Icons.keyboard_arrow_down,
+                            color: accent,
+                            size: 18,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -2511,10 +2727,14 @@ class _VoiceNoteRow extends StatelessWidget {
       listenable: Listenable.merge(<Listenable>[
         player.playing,
         player.currentPath,
+        player.loading,
+        player.loadingPath,
       ]),
       builder: (context, _) {
         final bool isThis = player.currentPath.value == path;
         final bool isPlaying = isThis && player.playing.value;
+        final bool isLoading =
+            player.loading.value && player.loadingPath.value == path;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () async {
@@ -2522,7 +2742,8 @@ class _VoiceNoteRow extends StatelessWidget {
             if (!context.mounted) return;
             // v1.10.3 — say exactly what happened: a missing
             // file and an unplayable file are different problems
-            // with different fixes.
+            // with different fixes. A tap during loading is
+            // ignored silently (the spinner already says why).
             final String? message = switch (result) {
               VoiceNoteToggle.missing =>
                 'Voice note file is no longer on this device.',
@@ -2552,11 +2773,20 @@ class _VoiceNoteRow extends StatelessWidget {
                     color: accent,
                   ),
                   alignment: Alignment.center,
-                  child: Icon(
-                    isPlaying ? Icons.pause : Icons.play_arrow,
-                    color: Colors.white,
-                    size: 20,
-                  ),
+                  child: isLoading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Icon(
+                          isPlaying ? Icons.pause : Icons.play_arrow,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -2574,13 +2804,51 @@ class _VoiceNoteRow extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 1),
-                      Text(
-                        isPlaying
-                            ? 'Playing… • ${formatVoiceSeconds(seconds)}'
-                            : 'Tap to listen • ${formatVoiceSeconds(seconds)}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppFonts.jakarta(color: inkSoft, fontSize: 12),
+                      // v1.15.0 — elapsed seconds counting up
+                      // (0:03 / 0:12). Only this label listens to
+                      // the position/duration notifiers, inside
+                      // its own repaint boundary, so the card and
+                      // list never rebuild per second.
+                      RepaintBoundary(
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge(<Listenable>[
+                            player.positionSeconds,
+                            player.durationSeconds,
+                          ]),
+                          builder: (context, _) {
+                            final int total = isThis
+                                ? (player.durationSeconds.value ?? seconds)
+                                : seconds;
+                            final int elapsed = isThis
+                                ? player.positionSeconds.value
+                                : 0;
+                            final String time = total > 0
+                                ? '${formatVoiceSeconds(elapsed)} / '
+                                      '${formatVoiceSeconds(total)}'
+                                : formatVoiceSeconds(elapsed);
+                            final String label;
+                            if (isLoading) {
+                              label = 'Loading… • $time';
+                            } else if (isPlaying) {
+                              label = 'Playing • $time';
+                            } else if (isThis && elapsed > 0) {
+                              label = 'Paused • $time';
+                            } else {
+                              label =
+                                  'Tap to listen • '
+                                  '${formatVoiceSeconds(total)}';
+                            }
+                            return Text(
+                              label,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppFonts.jakarta(
+                                color: inkSoft,
+                                fontSize: 12,
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ],
                   ),

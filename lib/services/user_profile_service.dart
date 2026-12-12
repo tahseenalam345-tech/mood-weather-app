@@ -80,6 +80,101 @@ enum WallpaperTarget {
   }
 }
 
+/// How long after backgrounding App Lock re-engages (v1.15.0).
+/// Cold start always locks; this only governs returning from the
+/// background while the process is still alive.
+enum AppLockAfter {
+  immediately,
+  seconds30,
+  minutes5,
+  minutes30;
+
+  String get id => name;
+
+  static AppLockAfter fromId(String? id) {
+    for (final AppLockAfter value in AppLockAfter.values) {
+      if (value.name == id) return value;
+    }
+    return AppLockAfter.immediately;
+  }
+
+  Duration get duration {
+    switch (this) {
+      case AppLockAfter.immediately:
+        return Duration.zero;
+      case AppLockAfter.seconds30:
+        return const Duration(seconds: 30);
+      case AppLockAfter.minutes5:
+        return const Duration(minutes: 5);
+      case AppLockAfter.minutes30:
+        return const Duration(minutes: 30);
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case AppLockAfter.immediately:
+        return 'Immediately';
+      case AppLockAfter.seconds30:
+        return '30 sec';
+      case AppLockAfter.minutes5:
+        return '5 min';
+      case AppLockAfter.minutes30:
+        return '30 min';
+    }
+  }
+}
+
+/// App Lock unlock-method choices (v1.15.0).
+///
+/// Android reality: the system prompt does not let an app allow
+/// fingerprint without face (or face without fingerprint). These
+/// toggles therefore map honestly to the two controls Android
+/// does offer — biometrics allowed at all, and device
+/// PIN/pattern/password fallback allowed ([deviceCredential]).
+/// If either biometric toggle is on, Android may offer any
+/// enrolled biometric; Settings says so plainly.
+class AppLockOptions {
+  const AppLockOptions({
+    this.fingerprint = true,
+    this.face = true,
+    this.deviceCredential = true,
+    this.lockAfter = AppLockAfter.immediately,
+  });
+
+  final bool fingerprint;
+  final bool face;
+
+  /// Device PIN / pattern / password fallback.
+  final bool deviceCredential;
+  final AppLockAfter lockAfter;
+
+  int get enabledMethodCount =>
+      (fingerprint ? 1 : 0) + (face ? 1 : 0) + (deviceCredential ? 1 : 0);
+
+  bool get anyBiometric => fingerprint || face;
+
+  /// True only when PIN/pattern is off and a biometric method is
+  /// on — the one case mapped to local_auth `biometricOnly: true`.
+  /// An invalid all-off state falls back to allowing the device
+  /// credential so the user can never be locked out by bad data.
+  bool get biometricOnly => !deviceCredential && anyBiometric;
+
+  AppLockOptions copyWith({
+    bool? fingerprint,
+    bool? face,
+    bool? deviceCredential,
+    AppLockAfter? lockAfter,
+  }) {
+    return AppLockOptions(
+      fingerprint: fingerprint ?? this.fingerprint,
+      face: face ?? this.face,
+      deviceCredential: deviceCredential ?? this.deviceCredential,
+      lockAfter: lockAfter ?? this.lockAfter,
+    );
+  }
+}
+
 /// The user's profile, collected once in onboarding (v2) and stored
 /// locally with Hive. Everything is a plain String in one box, so no
 /// TypeAdapter is needed. Onboarding answers are kept so Settings can
@@ -156,6 +251,19 @@ class UserProfileService {
   /// App Lock (v1.6.0 — Settings): 'true' when the biometric /
   /// device-PIN lock screen is on. Off by default.
   static const String _kAppLockEnabled = 'appLockEnabled';
+
+  /// App Lock options (v1.15.0): unlock methods + lock-after
+  /// timing. Unset means the pre-v1.15.0 behaviour — every method
+  /// allowed, lock immediately on backgrounding.
+  static const String _kAppLockFingerprint = 'appLockFingerprint';
+  static const String _kAppLockFace = 'appLockFace';
+  static const String _kAppLockDeviceCredential = 'appLockDeviceCredential';
+  static const String _kAppLockAfter = 'appLockAfter';
+
+  /// Tilawat/Calm Music prefix pre-warm completed once (v1.15.0).
+  /// The cache files are still checked every launch, so an OS
+  /// cache clear quietly re-warms even with this flag set.
+  static const String _kAudioPrefixPrewarmDone = 'audioPrefixPrewarmDone';
 
   /// Last known live weather (v1.6.0): one JSON [WeatherSnapshot],
   /// written whenever the shell loads live weather. The daily
@@ -450,6 +558,35 @@ class UserProfileService {
 
   Future<void> setAppLockEnabled(bool enabled) async {
     await _box.put(_kAppLockEnabled, enabled ? 'true' : 'false');
+  }
+
+  /// App Lock options (v1.15.0). Defaults preserve the old
+  /// behaviour exactly until the user changes something.
+  AppLockOptions get appLockOptions => AppLockOptions(
+    fingerprint: _box.get(_kAppLockFingerprint) != 'false',
+    face: _box.get(_kAppLockFace) != 'false',
+    deviceCredential: _box.get(_kAppLockDeviceCredential) != 'false',
+    lockAfter: AppLockAfter.fromId(_box.get(_kAppLockAfter)),
+  );
+
+  Future<void> setAppLockOptions(AppLockOptions options) async {
+    await _box.put(
+      _kAppLockFingerprint,
+      options.fingerprint ? 'true' : 'false',
+    );
+    await _box.put(_kAppLockFace, options.face ? 'true' : 'false');
+    await _box.put(
+      _kAppLockDeviceCredential,
+      options.deviceCredential ? 'true' : 'false',
+    );
+    await _box.put(_kAppLockAfter, options.lockAfter.id);
+  }
+
+  bool get audioPrefixPrewarmDone =>
+      _box.get(_kAudioPrefixPrewarmDone) == 'true';
+
+  Future<void> setAudioPrefixPrewarmDone() async {
+    await _box.put(_kAudioPrefixPrewarmDone, 'true');
   }
 
   /// Last known live weather for the weather-aware reminder

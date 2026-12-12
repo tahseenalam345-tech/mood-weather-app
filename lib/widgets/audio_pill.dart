@@ -174,11 +174,13 @@ class _AudioPillState extends State<AudioPill>
                     padding: const EdgeInsets.all(4),
                     // v1.3.1 — while a track is buffering and
                     // nothing is audible yet, show a spinner
-                    // instead of a stale Play/Pause icon. When
-                    // the bed is already audible, the pause icon
-                    // stays (the music load shows as a spinner
-                    // on its sheet row instead).
-                    child: audioState.loading && !audioState.playing
+                    // instead of a stale Play/Pause icon.
+                    // v1.15.0 — a pending play tap spins here too,
+                    // even while the bed is still audible, because
+                    // pill taps are ignored until the load lands.
+                    child:
+                        audioState.pending ||
+                            (audioState.loading && !audioState.playing)
                         ? SizedBox(
                             width: 26,
                             height: 26,

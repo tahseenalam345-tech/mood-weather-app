@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/mood_quotes.dart';
 import '../models/mood.dart';
+import '../services/audio_coordinator.dart';
 import '../services/mood_log_service.dart';
 import '../services/user_profile_service.dart';
 import '../services/weather_service.dart';
@@ -53,6 +55,8 @@ class HomeScreen extends StatelessWidget {
     required this.onLongPressOrb,
     this.showRescueCard = false,
     this.rescueTilawatTitle = '',
+    this.rescueTilawatId,
+    this.audioStateListenable,
     required this.onRescueBreathe,
     required this.onRescueTilawat,
     required this.onDismissRescue,
@@ -102,6 +106,14 @@ class HomeScreen extends StatelessWidget {
   /// Title of the mood-matched recitation for the Rescue card's
   /// play button (e.g. 'Surah Ad-Duha').
   final String rescueTilawatTitle;
+
+  /// Registry id of the rescue Tilawat, for its loading/playing
+  /// state (v1.15.0).
+  final String? rescueTilawatId;
+
+  /// Coordinator playback state; only the rescue card listens,
+  /// so audio changes never rebuild the whole Home screen.
+  final ValueListenable<AudioPlaybackState>? audioStateListenable;
 
   /// Rescue card: "1-Min Breathing" — starts breathing mode and
   /// auto-exits after ~1 minute.
@@ -414,14 +426,35 @@ class HomeScreen extends StatelessWidget {
                 if (showRescueCard) ...[
                   const SizedBox(height: 16),
                   _fade(
-                    _MoodRescueCard(
-                      mood: selected,
-                      tilawatTitle: rescueTilawatTitle,
-                      theme: theme,
-                      onBreathe: onRescueBreathe,
-                      onPlayTilawat: onRescueTilawat,
-                      onDismiss: onDismissRescue,
-                    ),
+                    audioStateListenable == null
+                        ? _MoodRescueCard(
+                            mood: selected,
+                            tilawatTitle: rescueTilawatTitle,
+                            theme: theme,
+                            onBreathe: onRescueBreathe,
+                            onPlayTilawat: onRescueTilawat,
+                            onDismiss: onDismissRescue,
+                          )
+                        : ValueListenableBuilder<AudioPlaybackState>(
+                            valueListenable: audioStateListenable!,
+                            builder: (context, audioState, _) {
+                              return _MoodRescueCard(
+                                mood: selected,
+                                tilawatTitle: rescueTilawatTitle,
+                                theme: theme,
+                                isLoading:
+                                    audioState.loading &&
+                                    audioState.loadingTrackId ==
+                                        rescueTilawatId,
+                                isPlaying:
+                                    audioState.playing &&
+                                    audioState.trackId == rescueTilawatId,
+                                onBreathe: onRescueBreathe,
+                                onPlayTilawat: onRescueTilawat,
+                                onDismiss: onDismissRescue,
+                              );
+                            },
+                          ),
                   ),
                 ],
                 const SizedBox(height: 16),
@@ -672,6 +705,8 @@ class _MoodRescueCard extends StatelessWidget {
     required this.mood,
     required this.tilawatTitle,
     required this.theme,
+    this.isLoading = false,
+    this.isPlaying = false,
     required this.onBreathe,
     required this.onPlayTilawat,
     required this.onDismiss,
@@ -680,6 +715,10 @@ class _MoodRescueCard extends StatelessWidget {
   final Mood mood;
   final String tilawatTitle;
   final MoodTheme theme;
+
+  /// Rescue Tilawat is loading / playing (v1.15.0 spinner).
+  final bool isLoading;
+  final bool isPlaying;
   final VoidCallback onBreathe;
   final VoidCallback onPlayTilawat;
   final VoidCallback onDismiss;
@@ -776,8 +815,15 @@ class _MoodRescueCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _RescueAction(
-                    label: 'Play $tilawatTitle',
-                    icon: Icons.menu_book_outlined,
+                    label: isLoading
+                        ? 'Loading…'
+                        : isPlaying
+                        ? 'Pause $tilawatTitle'
+                        : 'Play $tilawatTitle',
+                    icon: isPlaying
+                        ? Icons.pause_circle_filled
+                        : Icons.menu_book_outlined,
+                    isLoading: isLoading,
                     filled: false,
                     accent: theme.accent,
                     onTap: onPlayTilawat,
@@ -798,6 +844,7 @@ class _RescueAction extends StatelessWidget {
   const _RescueAction({
     required this.label,
     required this.icon,
+    this.isLoading = false,
     required this.filled,
     required this.accent,
     required this.onTap,
@@ -805,6 +852,7 @@ class _RescueAction extends StatelessWidget {
 
   final String label;
   final IconData icon;
+  final bool isLoading;
   final bool filled;
   final Color accent;
   final VoidCallback onTap;
@@ -831,7 +879,17 @@ class _RescueAction extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: Colors.white, size: 16),
+            if (isLoading)
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            else
+              Icon(icon, color: Colors.white, size: 16),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
