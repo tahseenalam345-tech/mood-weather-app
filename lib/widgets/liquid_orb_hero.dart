@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
@@ -11,11 +10,12 @@ import '../theme/mood_theme.dart';
 ///
 /// Each mood has its own 3D liquid splash in `assets/images/` (for
 /// example `hero_khush.webp`), rendered as STATIC artwork with a
-/// cheap scale pulse (v1.13.0 lightweight rendering — the v5
-/// real-time GPU fluid shader and its continuous ticker are
-/// gone; it repainted a fragment shader every frame on the Home
-/// scroll path). The pulse pauses while scrolling
-/// (PauseOnScroll in Home).
+/// lightweight "alive" float/breathe/tilt loop on the orb only
+/// (v1.13.1 — the v5 real-time GPU fluid shader and its
+/// continuous ticker stay gone; the background image stays
+/// static, so the only per-frame work is three cheap transforms
+/// on one RepaintBoundary-isolated image). The loop pauses
+/// while scrolling (PauseOnScroll in Home).
 ///
 /// Fallback chain, so the app never crashes or shows a broken
 /// image: mood artwork → `hero_liquid_orb.webp` → [_FallbackOrb].
@@ -65,7 +65,19 @@ class LiquidOrbHero extends StatefulWidget {
 }
 
 class _LiquidOrbHeroState extends State<LiquidOrbHero>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  /// v1.13.1 — "alive" idle loop for the center orb only: one
+  /// 4 s controller, repeating in reverse with easeInOut,
+  /// driving a gentle vertical float (-7 → +7 px), a subtle
+  /// breathing scale (0.97 → 1.03) and a slight organic tilt
+  /// (-0.025 → +0.025 rad) together. Replaces the v1.13.0
+  /// scale-only pulse — one controller, no stacked animations.
+  /// Pauses while scrolling via PauseOnScroll (TickerMode
+  /// mutes this state's tickers) and suspends during 4-7-8
+  /// breathing so the two scales never fight.
+  late final AnimationController _aliveController;
+  late final Animation<double> _aliveCurve;
+
   /// v1.5.0 — 4-7-8 breathing cycle: one 19 s loop (inhale 4 s,
   /// hold 7 s, exhale 8 s), repeating until breathing mode exits.
   /// The scale runs 1.0 → 1.18 → 1.0; the phase label + haptic
@@ -100,7 +112,19 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
       ),
     ]).animate(_breathController);
     _breathController.addListener(_onBreathTick);
-    if (widget.breathing) _breathController.repeat();
+    _aliveController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 4),
+    );
+    _aliveCurve = CurvedAnimation(
+      parent: _aliveController,
+      curve: Curves.easeInOut,
+    );
+    if (widget.breathing) {
+      _breathController.repeat();
+    } else {
+      _aliveController.repeat(reverse: true);
+    }
   }
 
   /// Phase tracking for the breathing cycle: the label updates
@@ -133,17 +157,22 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
     if (widget.breathing == oldWidget.breathing) return;
     if (widget.breathing) {
       // Fresh cycle from the inhale, so the phase label and the
-      // scale always start together.
+      // scale always start together. The alive loop suspends
+      // so it never fights the breathing scale.
+      _aliveController.stop();
       _breathPhase = 'Inhale…';
       _breathController.repeat();
     } else {
       _breathController.stop();
       _breathController.reset();
+      // Resume the alive loop from its current value — no jump.
+      _aliveController.repeat(reverse: true);
     }
   }
 
   @override
   void dispose() {
+    _aliveController.dispose();
     _breathController.removeListener(_onBreathTick);
     _breathController.dispose();
     super.dispose();
@@ -196,17 +225,28 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
                 Transform.scale(scale: _breathScale.value, child: child),
             child: orbView,
           )
-        // v1.13.0: one cheap scale pulse only (was moveY +
-        // scale + rotate over a live shader). Paused on scroll
-        // by PauseOnScroll in Home.
-        : orbView
-              .animate(onPlay: (controller) => controller.repeat(reverse: true))
-              .scaleXY(
-                begin: 0.98,
-                end: 1.02,
-                duration: 4000.ms,
-                curve: Curves.easeInOut,
+        // v1.13.1: lightweight "alive" loop on the center orb
+        // only — float + breathing scale + tilt from the one
+        // 4 s easeInOut controller, transforms around a
+        // RepaintBoundary-isolated static image. Paused on
+        // scroll by PauseOnScroll in Home (TickerMode).
+        : AnimatedBuilder(
+            animation: _aliveCurve,
+            builder: (context, child) {
+              final double t = _aliveCurve.value;
+              return Transform.translate(
+                offset: Offset(0, -7.0 + 14.0 * t),
+                child: Transform.scale(
+                  scale: 0.97 + 0.06 * t,
+                  child: Transform.rotate(
+                    angle: -0.025 + 0.05 * t,
+                    child: child,
+                  ),
+                ),
               );
+            },
+            child: RepaintBoundary(child: orbView),
+          );
 
     return SizedBox(
       width: 320,
@@ -230,9 +270,9 @@ class _LiquidOrbHeroState extends State<LiquidOrbHero>
               ),
             ),
           ),
-          // Cheap scale pulse + mood cross-fade around the
-          // static liquid orb artwork — or the 4-7-8 breathing
-          // scale in breathing mode (see above).
+          // Alive float/breathe/tilt + mood cross-fade around
+          // the static liquid orb artwork — or the 4-7-8
+          // breathing scale in breathing mode (see above).
           orbMotion,
           // v1.5.0 — breathing phase pill (top centre, clear of
           // the weather chip at bottom-right): Inhale… / Hold… /
