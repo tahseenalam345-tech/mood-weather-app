@@ -52,34 +52,6 @@ enum TemperatureUnit {
   String get label => this == TemperatureUnit.fahrenheit ? '°F' : '°C';
 }
 
-/// Which phone screen(s) Wallpaper Sync writes to (v1.10.0).
-/// Maps to Android WallpaperManager FLAG_SYSTEM (home),
-/// FLAG_LOCK (lock), or both flags together.
-enum WallpaperTarget {
-  home,
-  lock,
-  both;
-
-  String get id => name;
-
-  static WallpaperTarget fromId(String? id) {
-    if (id == 'home') return WallpaperTarget.home;
-    if (id == 'lock') return WallpaperTarget.lock;
-    return WallpaperTarget.both;
-  }
-
-  String get label {
-    switch (this) {
-      case WallpaperTarget.home:
-        return 'Home';
-      case WallpaperTarget.lock:
-        return 'Lock';
-      case WallpaperTarget.both:
-        return 'Both';
-    }
-  }
-}
-
 /// How long after backgrounding App Lock re-engages (v1.15.0).
 /// Cold start always locks; this only governs returning from the
 /// background while the process is still alive.
@@ -287,27 +259,16 @@ class UserProfileService {
   /// in any session — they have found the feature.
   static const String _kHoldHintDone = 'holdHintDone';
 
-  /// Wallpaper Sync (v1.10.0): 'true' when changing mood also
-  /// sets that mood's background artwork as the phone wallpaper.
-  /// ON by default since v1.11.0 (his order): an unset value
-  /// means on; only an explicitly stored 'false' turns it off.
-  static const String _kWallpaperSyncEnabled = 'wallpaperSyncEnabled';
-
-  /// Wallpaper Sync target (v1.10.0): 'home', 'lock' or 'both'
-  /// (default). See [WallpaperTarget].
-  static const String _kWallpaperTarget = 'wallpaperTarget';
-
   /// First-run setup prompts (v1.12.0): one persisted outcome
   /// per item, so the setup sheet is shown once and never nags.
   /// Empty means "not asked yet". Notifications store 'granted'
   /// or 'skipped'; the widget stores 'asked', 'pinned' or
-  /// 'skipped'; wallpaper and city store 'chosen' or 'skipped'.
+  /// 'skipped'; city stores 'chosen' or 'skipped'.
   /// Unsupported items are seeded 'skipped' by the shell, and an
   /// already-granted permission / already-pinned widget is seeded
   /// from the real device state instead of being asked again.
   static const String _kSetupNotificationsPrompt = 'setupNotificationsPrompt';
   static const String _kSetupWidgetPrompt = 'setupWidgetPrompt';
-  static const String _kSetupWallpaperPrompt = 'setupWallpaperPrompt';
   static const String _kSetupCityPrompt = 'setupCityPrompt';
 
   static Future<UserProfileService> open() async {
@@ -619,24 +580,6 @@ class UserProfileService {
     await _box.put(_kHoldHintDone, 'true');
   }
 
-  /// Wallpaper Sync enabled (v1.10.0, default ON since
-  /// v1.11.0). Read fresh on every mood change, so flipping
-  /// the Settings toggle takes effect on the very next mood
-  /// tap. An explicitly stored OFF is always respected.
-  bool get wallpaperSyncEnabled => _box.get(_kWallpaperSyncEnabled) != 'false';
-
-  Future<void> setWallpaperSyncEnabled(bool enabled) async {
-    await _box.put(_kWallpaperSyncEnabled, enabled ? 'true' : 'false');
-  }
-
-  /// Wallpaper Sync target (v1.10.0). Defaults to both screens.
-  WallpaperTarget get wallpaperTarget =>
-      WallpaperTarget.fromId(_box.get(_kWallpaperTarget));
-
-  Future<void> setWallpaperTarget(WallpaperTarget target) async {
-    await _box.put(_kWallpaperTarget, target.id);
-  }
-
   /// First-run setup outcome for daily reminders (v1.12.0):
   /// '' (not asked), 'granted' or 'skipped'.
   String get setupNotificationsPrompt =>
@@ -652,14 +595,6 @@ class UserProfileService {
 
   Future<void> setSetupWidgetPrompt(String state) async {
     await _box.put(_kSetupWidgetPrompt, state);
-  }
-
-  /// First-run setup outcome for Wallpaper Sync (v1.12.0):
-  /// '' (not asked), 'chosen' or 'skipped'.
-  String get setupWallpaperPrompt => _box.get(_kSetupWallpaperPrompt) ?? '';
-
-  Future<void> setSetupWallpaperPrompt(String state) async {
-    await _box.put(_kSetupWallpaperPrompt, state);
   }
 
   /// First-run setup outcome for the weather city (v1.12.0):
