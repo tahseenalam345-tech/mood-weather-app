@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../models/mood.dart';
 import '../services/mood_log_service.dart';
 import '../services/user_profile_service.dart';
-import '../widgets/mood_donut_card.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
@@ -221,6 +220,9 @@ class LogScreenState extends State<LogScreen> {
     if (!mounted) return;
     setState(() => _pendingDeleteIds.remove(entry.id));
     _notifyChanged();
+    // v1.18.0 — voice notes are gone from the Log UI; a legacy
+    // entry's stored voice fields simply stay untouched (Undo
+    // restores the entry exactly as it was).
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('${deleted.mood.labelRoman} entry deleted.'),
@@ -272,8 +274,6 @@ class LogScreenState extends State<LogScreen> {
     );
     final String draftId =
         entry?.id ?? 'entry-${DateTime.now().microsecondsSinceEpoch}';
-    // v1.10.4 — async recorder callbacks must never setState
-    // into this sheet after it starts closing.
     bool saving = false;
     showModalBottomSheet<void>(
       context: context,
@@ -626,6 +626,8 @@ class LogScreenState extends State<LogScreen> {
                                 final String note = noteController.text.trim();
                                 final MoodLogEntry savedEntry;
                                 if (isEdit) {
+                                  // copyWith keeps any legacy voice
+                                  // fields on the entry untouched.
                                   savedEntry = entry.copyWith(
                                     mood: selectedMood,
                                     intensity: intensity.round(),
@@ -869,8 +871,6 @@ class LogScreenState extends State<LogScreen> {
         _title(ink, inkSoft),
         const SizedBox(height: 18),
         _headerCard(ink, inkSoft, inkFaint, streak, displayedTotal),
-        const SizedBox(height: 18),
-        MoodDonutCard(entries: all, accent: widget.accent, theme: widget.theme),
         if (hasSamples) ...[const SizedBox(height: 10), _sampleRow(inkSoft)],
         const SizedBox(height: 18),
         _monthSwitcher(ink, inkSoft),
@@ -942,7 +942,7 @@ class LogScreenState extends State<LogScreen> {
           CustomScrollView(
             physics: kLightScrollPhysics,
             // A little pre-build runway for smooth scrolling; card
-            // heights vary (notes/tags/voice), so no fixed extent.
+            // heights vary (notes/tags), so no fixed extent.
             scrollCacheExtent: const ScrollCacheExtent.pixels(500),
             slivers: [
               SliverPadding(
@@ -1093,7 +1093,7 @@ class LogScreenState extends State<LogScreen> {
         const SizedBox(width: 40),
         Expanded(
           child: Text(
-            'Log & Report',
+            'Your Mood Log',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
@@ -1742,8 +1742,7 @@ class _MiniOrb extends StatelessWidget {
 
 /// One rich timeline card: orb, mood + intensity, exact date/time,
 /// live weather badge, context tags, journal note, Sample badge.
-/// Swipe left to delete (with Undo); tap to edit. A voice note
-/// (v1.6.0) plays back from the card through the shared player.
+/// Swipe left to delete (with Undo); tap to edit.
 class _EntryCard extends StatelessWidget {
   const _EntryCard({
     required this.entry,
