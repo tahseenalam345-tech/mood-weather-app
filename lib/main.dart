@@ -6,12 +6,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/app_shell.dart';
 import 'screens/auth_screen.dart';
+import 'screens/onboarding_screen.dart';
+import 'services/app_lock_service.dart';
 import 'services/auth_service.dart';
 import 'services/cloud_mood_log_service.dart';
 import 'services/mood_log_service.dart';
+import 'services/reminder_service.dart';
 import 'services/supabase_service.dart';
 import 'services/user_profile_service.dart';
 import 'services/weather_service.dart';
+import 'widgets/app_lock_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +51,12 @@ Future<void> main() async {
     authService = AuthService();
   }
 
+  // Daily mood reminder (v1.0.0): initialise the local
+  // notification plugin + timezone database before the app
+  // starts. Best-effort and never throws — on platforms without
+  // notifications (web) the reminder simply stays unavailable.
+  await ReminderService.initialize();
+
   runApp(
     MoodWeatherApp(
       moodLogService: logService,
@@ -60,7 +70,7 @@ Future<void> main() async {
 /// Root of the Mood Weather App.
 ///
 /// v2: onboarding (first launch) → app shell with bottom navigation
-/// (Home / Log / Report / Settings). Phase 1: home screen + mood
+/// (Home / Weather / Log / Report). Phase 1: home screen + mood
 /// system. Phase 2: animated weather. Phase 3: live Open-Meteo
 /// weather + quote polish. Phase 4: interactions (tap ripple, tilt,
 /// share card). Phase 5: daily mood log + weekly report. v2:
@@ -94,8 +104,7 @@ class MoodWeatherApp extends StatelessWidget {
 
   /// Injectable for tests — production passes the [AuthService]
   /// built in [main]. Null in older tests: the app runs in guest
-  /// mode and the Settings account card reports sign-in as
-  /// unavailable.
+  /// mode; no sign-out icon is shown.
   final AuthService? authService;
 
   /// Injectable for tests — production passes the cloud log service
@@ -217,8 +226,7 @@ class MoodWeatherApp extends StatelessWidget {
 /// onboarding on a single page (only when not done before) → app
 /// shell. A signed-in user (session restored at startup) skips the
 /// gate entirely; a returning user with onboarding done goes
-/// straight to Home after the gate. Re-shows onboarding when the
-/// user resets it from Settings.
+/// straight to Home after the gate.
 ///
 /// v1.8.0: onboarding is per-account. A brand-new account (email
 /// sign-up or first Google sign-in) always sees onboarding, even
@@ -244,10 +252,27 @@ class _Root extends StatefulWidget {
   State<_Root> createState() => _RootState();
 }
 
-// class _RootState extends State<_Root> with WidgetsBindingObserver {
-class _RootState extends State<_Root> {
+class _RootState extends State<_Root> with WidgetsBindingObserver {
   /// False until the user signs in or continues as a guest.
   bool _authDone = false;
+  bool _showOnboarding = false;
+
+  /// App Lock (v1.6.0): false until the user unlocks, when the
+  /// lock is enabled. The lock screen sits BEFORE
+  /// the login gate — a stranger holding the phone should not
+  /// even reach sign-in.
+  bool _unlocked = true;
+
+  /// When the app genuinely went to the background while
+  /// unlocked (v1.15.0 lock-after grace). Auth-prompt lifecycle
+  /// events never set this — the AppLockService guard covers
+  /// them — and cold start always locks regardless.
+  DateTime? _backgroundedAt;
+
+  /// The system-auth lifecycle guard lives in [AppLockService]
+  /// so the lock screen and the profile share it. It
+  /// covers the prompt itself plus the trailing lifecycle
+  /// events Android can deliver after dismissal/unlock.
 
   /// Which auth form the launch gate shows. Starts at sign-in;
   /// switches to set-new-password when a password-reset link is
@@ -259,10 +284,54 @@ class _RootState extends State<_Root> {
   @override
   void initState() {
     super.initState();
+    // Per-account onboarding migration (v1.8.0), once ever: a
+    // restored session on a device where onboarding was already
+    // done belongs to an existing user — seed their id so the
+    // update does not send them through onboarding again. New
+    // accounts created after this are never seeded; they always
+    // see onboarding.
+    final UserProfileService? profile = widget.profileService;
+    final String? restoredUserId = widget.authService?.currentUser?.id;
+    bool seededRestoredUser = false;
+    if (profile != null && !profile.onboardingPerAccountMigrated) {
+      if (profile.onboardingDone && restoredUserId != null) {
+        seededRestoredUser = true;
+        unawaited(profile.markOnboardingDoneForUser(restoredUserId));
+      }
+      unawaited(profile.setOnboardingPerAccountMigrated());
+    }
+    // Quick feature tour seeding (v1.9.0), once ever: a device
+    // where onboarding was already done belongs to an existing
+    // user — seed the tour as seen so the update does not
+    // ambush them with a walkthrough. A brand-new user has not
+    // done onboarding yet, so the tour stays unseen and runs
+    // once when they first reach Home after onboarding.
+    if (profile != null && !profile.appTourSeeded) {
+      final bool existingUser =
+          profile.onboardingDone ||
+          (restoredUserId != null &&
+              profile.onboardingDoneForUser(restoredUserId));
+      if (existingUser) {
+        unawaited(profile.setAppTourSeen());
+      }
+      unawaited(profile.setAppTourSeeded());
+    }
+    // First launch: onboarding, unless storage failed (then the app
+    // opens directly — onboarding cannot be saved anyway). Signed
+    // in: per-account (v1.8.0). Guest: the device flag, as before.
+    _showOnboarding =
+        profile != null &&
+        (restoredUserId != null
+            ? !(seededRestoredUser ||
+                  profile.onboardingDoneForUser(restoredUserId))
+            : !profile.onboardingDone);
     // Already signed in (session restored at startup) — or no auth
     // at all (older tests, Supabase unavailable) — skip the gate.
     _authDone = widget.authService == null || widget.authService!.isSignedIn;
-    // WidgetsBinding.instance.addObserver(this);
+    // App Lock (v1.6.0): locked on launch when enabled; the lock
+    // screen auto-prompts the system auth when it appears.
+    _unlocked = !(widget.profileService?.appLockEnabled ?? false);
+    WidgetsBinding.instance.addObserver(this);
     _authSubscription = widget.authService?.authStateChanges.listen(
       _handleAuthEvent,
     );
@@ -270,9 +339,61 @@ class _RootState extends State<_Root> {
 
   @override
   void dispose() {
-    // WidgetsBinding.instance.removeObserver(this);
+    WidgetsBinding.instance.removeObserver(this);
     _authSubscription?.cancel();
     super.dispose();
+  }
+
+  /// App Lock (v1.6.0; lock-after grace v1.15.0): a genuine
+  /// backgrounding re-locks the app — immediately, or after the
+  /// chosen grace (30 sec / 5 min / 30 min) measured from the
+  /// first genuine paused/hidden while unlocked. Returning
+  /// within the grace shows no lock screen; returning after it
+  /// locks. Cold start always locks (see initState).
+  ///
+  /// v1.14.0 loop fix preserved, tightened v1.15.1:
+  /// paused/hidden caused by the biometric/PIN prompt itself
+  /// (during the prompt, or within the 500 ms trailing window
+  /// after dismissal) are ignored while
+  /// [AppLockService.lifecycleGuardActive] is armed, so they
+  /// can neither re-lock nor start the grace timer. A genuine
+  /// backgrounding after that window — unlock → Home included —
+  /// records/locks per the lock-after setting instead of being
+  /// swallowed by the old 1500 ms fail-open guard.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AppLockService.noteAppResumed();
+      final DateTime? backgroundedAt = _backgroundedAt;
+      _backgroundedAt = null;
+      if (backgroundedAt != null &&
+          _unlocked &&
+          (widget.profileService?.appLockEnabled ?? false)) {
+        final Duration grace =
+            widget.profileService!.appLockOptions.lockAfter.duration;
+        if (DateTime.now().difference(backgroundedAt) >= grace) {
+          setState(() => _unlocked = false);
+        }
+      }
+      return;
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if ((widget.profileService?.appLockEnabled ?? false) &&
+          !AppLockService.lifecycleGuardActive &&
+          _unlocked) {
+        final Duration grace =
+            widget.profileService!.appLockOptions.lockAfter.duration;
+        if (grace == Duration.zero) {
+          _backgroundedAt = null;
+          setState(() => _unlocked = false);
+        } else {
+          // First genuine backgrounding starts the clock; the
+          // paired hidden/paused event must not restart it.
+          _backgroundedAt ??= DateTime.now();
+        }
+      }
+    }
   }
 
   /// Reacts to auth state changes while the gate is up.
@@ -280,7 +401,20 @@ class _RootState extends State<_Root> {
     if (!mounted) return;
     switch (event) {
       case AuthStateEvent.signedIn:
-        setState(() => _authDone = true);
+        // Sign-in from the gate, or a new account being
+        // created (email sign-up / first Google sign-in): proceed
+        // past the gate, and show onboarding when this account
+        // has never completed it on this device (v1.8.0). The
+        // same account signing back in skips it.
+        final String? userId = widget.authService?.currentUser?.id;
+        final bool needsOnboarding =
+            widget.profileService != null &&
+            userId != null &&
+            !widget.profileService!.onboardingDoneForUser(userId);
+        setState(() {
+          _authDone = true;
+          if (needsOnboarding) _showOnboarding = true;
+        });
       case AuthStateEvent.passwordRecovery:
         // A reset link was opened while the gate is up: show the
         // "set a new password" form. When the user is already past
@@ -290,7 +424,7 @@ class _RootState extends State<_Root> {
           setState(() => _gateMode = AuthMode.setNewPassword);
         }
       case AuthStateEvent.signedOut:
-        // Deliberate no-op: signing out from Settings stays in the
+        // Deliberate no-op: signing out from the app bar stays in the
         // app as a guest (v4.6 behaviour). The gate is launch-only.
         break;
     }
@@ -298,6 +432,33 @@ class _RootState extends State<_Root> {
 
   @override
   Widget build(BuildContext context) {
+    // v1.6.0 — App Lock FIRST, before the login gate: the lock
+    // protects the local journal, and a stranger holding the
+    // phone should not even reach sign-in. Sign-in / guest mode
+    // are untouched behind it.
+    if (!_unlocked) {
+      return AppLockScreen(
+        options:
+            widget.profileService?.appLockOptions ?? const AppLockOptions(),
+        // Lockout recovery (v1.15.1): biometrics could not
+        // answer and the device credential opened the app —
+        // re-enable PIN/pattern in the saved options so the
+        // next unlock is not a dead biometricOnly prompt.
+        onBiometricRecovery: () {
+          final UserProfileService? profile = widget.profileService;
+          if (profile == null) return;
+          unawaited(
+            profile.setAppLockOptions(
+              profile.appLockOptions.copyWith(deviceCredential: true),
+            ),
+          );
+        },
+        onUnlocked: () {
+          _backgroundedAt = null;
+          if (mounted) setState(() => _unlocked = true);
+        },
+      );
+    }
     // v4.7 launch gate: not signed in → login first, with a
     // "Continue as Guest" escape on the same screen. The key
     // rebuilds the form when the gate switches to set-new-password.
@@ -308,6 +469,22 @@ class _RootState extends State<_Root> {
         initialMode: _gateMode,
         onClose: () => setState(() => _authDone = true),
         onGuest: () => setState(() => _authDone = true),
+      );
+    }
+    if (_showOnboarding && widget.profileService != null) {
+      return OnboardingScreen(
+        profileService: widget.profileService!,
+        weatherService: widget.weatherService ?? WeatherService(),
+        onDone: () {
+          // Remember completion for this account too (v1.8.0), so
+          // it never repeats for them; the device flag for the
+          // guest flow is set inside the onboarding screen.
+          final String? userId = widget.authService?.currentUser?.id;
+          if (userId != null) {
+            unawaited(widget.profileService!.markOnboardingDoneForUser(userId));
+          }
+          setState(() => _showOnboarding = false);
+        },
       );
     }
     return AppShell(
