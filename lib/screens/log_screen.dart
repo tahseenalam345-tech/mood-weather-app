@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mood.dart';
 import '../services/mood_log_service.dart';
 import '../services/user_profile_service.dart';
-import '../services/voice_note_service.dart';
+import '../widgets/mood_donut_card.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
@@ -35,7 +34,6 @@ class LogScreen extends StatefulWidget {
     this.temperatureUnit = TemperatureUnit.celsius,
     this.snapshot,
     this.onLogChanged,
-    this.onVoicePlaybackChanged,
   });
 
   final MoodLogService? logService;
@@ -60,11 +58,6 @@ class LogScreen extends StatefulWidget {
   /// saved entry's mood (v1.11.0 — the home-screen widget syncs
   /// to it), or null for deletes / sample removal.
   final void Function(Mood? loggedMood)? onLogChanged;
-
-  /// v1.10.3 — reports voice-note playback start/stop so the
-  /// shell can duck the ambient bed under the note (and restore
-  /// it after), exactly like Music/Tilawat.
-  final ValueChanged<bool>? onVoicePlaybackChanged;
 
   @override
   State<LogScreen> createState() => LogScreenState();
@@ -136,36 +129,9 @@ class LogScreenState extends State<LogScreen> {
   final Set<String> _pendingDeleteIds = <String>{};
   DateTime _displayMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
-  /// ONE voice-note player for the whole Log page (v1.6.0): a
-  /// card's play button plays through this, so two notes never
-  /// talk over each other. Its play/pause state comes only from
-  /// the player's stream — never a local boolean.
-  final VoiceNotePlayer _voicePlayer = VoiceNotePlayer();
-
-  @override
-  void initState() {
-    super.initState();
-    // v1.10.3 — duck the ambient bed while a voice note plays;
-    // late playback errors say so plainly instead of the play
-    // button silently doing nothing.
-    _voicePlayer.playing.addListener(_onVoicePlayingChanged);
-    _voicePlayer.onPlaybackError = () {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not play this voice note.')),
-      );
-    };
-  }
-
-  void _onVoicePlayingChanged() {
-    widget.onVoicePlaybackChanged?.call(_voicePlayer.playing.value);
-  }
-
   @override
   void dispose() {
     _searchDebounce?.cancel();
-    _voicePlayer.playing.removeListener(_onVoicePlayingChanged);
-    _voicePlayer.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -209,7 +175,7 @@ class LogScreenState extends State<LogScreen> {
     return all.where((e) {
       if (_pendingDeleteIds.contains(e.id)) return false;
       if (_moodFilter != null && e.mood != _moodFilter) return false;
-      if (_notesOnly && e.note.trim().isEmpty && !e.hasVoiceNote) {
+      if (_notesOnly && e.note.trim().isEmpty) {
         return false;
       }
       if (selectedDayKey != null &&
@@ -252,40 +218,23 @@ class LogScreenState extends State<LogScreen> {
       }
       return;
     }
-    // Stop its voice note if it was playing (v1.6.0).
-    if (deleted.hasVoiceNote &&
-        _voicePlayer.currentPath.value == deleted.voiceNotePath) {
-      await _voicePlayer.stop();
-    }
     if (!mounted) return;
     setState(() => _pendingDeleteIds.remove(entry.id));
     _notifyChanged();
-    final String? voicePath = deleted.voiceNotePath;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(
-          SnackBar(
-            content: Text('${deleted.mood.labelRoman} entry deleted.'),
-            action: SnackBarAction(
-              label: 'Undo',
-              onPressed: () async {
-                await widget.logService?.upsertEntry(deleted);
-                if (!mounted) return;
-                setState(() {});
-                _notifyChanged();
-              },
-            ),
-          ),
-        )
-        .closed
-        .then((SnackBarClosedReason reason) {
-          // The delete is final only when the snackbar closes WITHOUT
-          // Undo: only then is the voice-note file deleted, so an
-          // undone delete never leaves an entry pointing at a gone
-          // file.
-          if (reason != SnackBarClosedReason.action && voicePath != null) {
-            unawaited(VoiceNoteStorage.deleteFile(voicePath));
-          }
-        });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${deleted.mood.labelRoman} entry deleted.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            await widget.logService?.upsertEntry(deleted);
+            if (!mounted) return;
+            setState(() {});
+            _notifyChanged();
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _removeSamples() async {
@@ -321,27 +270,10 @@ class LogScreenState extends State<LogScreen> {
     final TextEditingController noteController = TextEditingController(
       text: entry?.note ?? '',
     );
-    // v1.6.0 — the entry id is fixed up front so a voice note
-    // recorded in this sheet already has its file name, and
-    // the note survives a re-record (same id → same file).
     final String draftId =
         entry?.id ?? 'entry-${DateTime.now().microsecondsSinceEpoch}';
-    String? voiceNotePath = entry?.voiceNotePath;
-    int voiceNoteDurationSec = entry?.voiceNoteDurationSec ?? 0;
-    // v1.10.2 — lets Save collect a still-running recording
-    // instead of silently saving the entry without its voice
-    // note (the recorder only reports the path on stop).
-    // v1.10.4 — a plain controller instead of a GlobalKey: a
-    // keyed subtree inside this modal route (which rebuilds on
-    // every keyboard/MediaQuery change) can be grafted across
-    // the route during teardown, which is exactly the shape of
-    // the '_dependents.isEmpty' crash seen when recording
-    // failed with the mic busy in a call.
-    final _VoiceNoteRecorderController recorderController =
-        _VoiceNoteRecorderController();
     // v1.10.4 — async recorder callbacks must never setState
     // into this sheet after it starts closing.
-    bool sheetAlive = true;
     bool saving = false;
     showModalBottomSheet<void>(
       context: context,
@@ -679,38 +611,6 @@ class LogScreenState extends State<LogScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 20),
-                          Text(
-                            'VOICE NOTE (UP TO 30S)',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppFonts.jakarta(
-                              color: inkSoft,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          _VoiceNoteRecorderRow(
-                            controller: recorderController,
-                            entryId: draftId,
-                            initialPath: voiceNotePath,
-                            initialSeconds: voiceNoteDurationSec,
-                            accent: MoodTheme.byMood[selectedMood]!.filledOrb,
-                            danger:
-                                widget.theme?.dangerText ??
-                                const Color(0xFFC62828),
-                            ink: ink,
-                            inkSoft: inkSoft,
-                            onChanged: (String? path, int seconds) {
-                              if (!sheetAlive) return;
-                              setSheetState(() {
-                                voiceNotePath = path;
-                                voiceNoteDurationSec = seconds;
-                              });
-                            },
-                          ),
                           const SizedBox(height: 24),
                           SizedBox(
                             width: double.infinity,
@@ -723,11 +623,6 @@ class LogScreenState extends State<LogScreen> {
                                 saving = true;
                                 final NavigatorState sheetNavigator =
                                     Navigator.of(sheetContext);
-                                // v1.10.2 — if a take is still
-                                // recording, stop and collect it
-                                // first so the saved entry actually
-                                // carries its voice note.
-                                await recorderController.stopIfRecording();
                                 final String note = noteController.text.trim();
                                 final MoodLogEntry savedEntry;
                                 if (isEdit) {
@@ -736,9 +631,6 @@ class LogScreenState extends State<LogScreen> {
                                     intensity: intensity.round(),
                                     tags: tags.toList(),
                                     note: note,
-                                    voiceNotePath: voiceNotePath,
-                                    clearVoiceNote: voiceNotePath == null,
-                                    voiceNoteDurationSec: voiceNoteDurationSec,
                                   );
                                 } else {
                                   final WeatherSnapshot? snap = liveAvailable
@@ -754,9 +646,6 @@ class LogScreenState extends State<LogScreen> {
                                         intensity: intensity.round(),
                                         tags: tags.toList(),
                                         note: note,
-                                        voiceNotePath: voiceNotePath,
-                                        voiceNoteDurationSec:
-                                            voiceNoteDurationSec,
                                       );
                                 }
                                 try {
@@ -874,7 +763,6 @@ class LogScreenState extends State<LogScreen> {
         );
       },
     ).whenComplete(() {
-      sheetAlive = false;
       noteController.dispose();
     });
   }
@@ -981,6 +869,8 @@ class LogScreenState extends State<LogScreen> {
         _title(ink, inkSoft),
         const SizedBox(height: 18),
         _headerCard(ink, inkSoft, inkFaint, streak, displayedTotal),
+        const SizedBox(height: 18),
+        MoodDonutCard(entries: all, accent: widget.accent, theme: widget.theme),
         if (hasSamples) ...[const SizedBox(height: 10), _sampleRow(inkSoft)],
         const SizedBox(height: 18),
         _monthSwitcher(ink, inkSoft),
@@ -1075,7 +965,6 @@ class LogScreenState extends State<LogScreen> {
                               accent: widget.accent,
                               theme: widget.theme,
                               temperatureUnit: widget.temperatureUnit,
-                              voicePlayer: _voicePlayer,
                               noteExpanded: _expandedNoteIds.contains(entry.id),
                               onToggleNote: () => setState(() {
                                 if (!_expandedNoteIds.remove(entry.id)) {
@@ -1163,9 +1052,7 @@ class LogScreenState extends State<LogScreen> {
               'to edit it. Set an intensity from 1 to 10 (Mild 1–3, '
               'Moderate 4–7, Intense 8–10), add context tags and a '
               'journal note. Editing keeps the entry’s own weather '
-              'snapshot. You can also record a voice note of up to '
-              '30 seconds — it stays on this device only, is never '
-              'synced, and plays back from the card.',
+              'snapshot.',
         ),
         InfoSheetSection(
           icon: Icons.calendar_month_outlined,
@@ -1206,7 +1093,7 @@ class LogScreenState extends State<LogScreen> {
         const SizedBox(width: 40),
         Expanded(
           child: Text(
-            'Your Mood Log',
+            'Log & Report',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
@@ -1863,7 +1750,6 @@ class _EntryCard extends StatelessWidget {
     required this.accent,
     required this.theme,
     required this.temperatureUnit,
-    required this.voicePlayer,
     required this.noteExpanded,
     required this.onToggleNote,
     required this.onTap,
@@ -1874,9 +1760,6 @@ class _EntryCard extends StatelessWidget {
   final Color accent;
   final MoodTheme? theme;
   final TemperatureUnit temperatureUnit;
-
-  /// The Log page's ONE voice-note player (v1.6.0).
-  final VoiceNotePlayer voicePlayer;
 
   /// Long-note expanded state, owned by LogScreenState and keyed
   /// by entry id (v1.15.0).
@@ -2124,17 +2007,6 @@ class _EntryCard extends StatelessWidget {
                   onToggle: onToggleNote,
                 ),
               ],
-              if (entry.hasVoiceNote) ...[
-                const SizedBox(height: 12),
-                _VoiceNoteRow(
-                  player: voicePlayer,
-                  path: entry.voiceNotePath!,
-                  seconds: entry.voiceNoteDurationSec ?? 0,
-                  accent: moodTheme.filledOrb,
-                  ink: ink,
-                  inkSoft: inkSoft,
-                ),
-              ],
             ],
           ),
         ),
@@ -2238,628 +2110,6 @@ class _ExpandableNote extends StatelessWidget {
                 ),
               ],
             ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Voice-note recorder inside the entry sheet (v1.6.0).
-///
-/// Three states: idle (mic button + "Record Voice Note (up to
-/// 30s)"), recording (animated soundwave + live timer, stops
-/// itself at 30s), recorded (length + delete to re-record).
-///
-/// A denied mic permission shows a plain message under the
-/// button and never crashes. Deleting a recorded note here only
-/// clears the reference — the file is left alone, so closing the
-/// sheet without saving can never orphan an entry that still
-/// points at a deleted file (a re-record overwrites the same
-/// file, and a confirmed entry delete removes it).
-/// v1.10.4 — plain handle the sheet's Save button uses to
-/// collect a still-running take. Replaces a GlobalKey on the
-/// recorder row (see the note in _openEntrySheet).
-class _VoiceNoteRecorderController {
-  Future<void> Function()? _stopIfRecording;
-
-  Future<void> stopIfRecording() async {
-    await _stopIfRecording?.call();
-  }
-}
-
-class _VoiceNoteRecorderRow extends StatefulWidget {
-  const _VoiceNoteRecorderRow({
-    required this.controller,
-    required this.entryId,
-    required this.initialPath,
-    required this.initialSeconds,
-    required this.accent,
-    required this.danger,
-    required this.ink,
-    required this.inkSoft,
-    required this.onChanged,
-  });
-
-  final _VoiceNoteRecorderController controller;
-  final String entryId;
-  final String? initialPath;
-  final int initialSeconds;
-
-  /// Selected mood's filledOrb (v1.12.1) — mic circle fill,
-  /// soundwave bars, recorded-state icon.
-  final Color accent;
-
-  /// Scene-aware danger colour (theme.dangerText) — recording
-  /// dot/stop + delete icon.
-  final Color danger;
-  final Color ink;
-  final Color inkSoft;
-
-  /// Called with the note's path + length (or null / 0 when the
-  /// note is cleared). The sheet stores these and saves them
-  /// with the entry.
-  final void Function(String? path, int seconds) onChanged;
-
-  @override
-  State<_VoiceNoteRecorderRow> createState() => _VoiceNoteRecorderRowState();
-}
-
-class _VoiceNoteRecorderRowState extends State<_VoiceNoteRecorderRow>
-    with SingleTickerProviderStateMixin {
-  late final VoiceNoteRecorder _recorder;
-  late final AnimationController _waveController;
-
-  String? _path;
-  int _seconds = 0;
-  bool _denied = false;
-  bool _failed = false;
-  String? _hint;
-
-  @override
-  void initState() {
-    super.initState();
-    _path = widget.initialPath;
-    _seconds = widget.initialSeconds;
-    _recorder = VoiceNoteRecorder();
-    _recorder.onAutoStop = () {
-      // The 30s cap stopped the take: collect it like a manual
-      // stop (the result carries the full 30 seconds).
-      unawaited(_stop());
-    };
-    _waveController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
-    // v1.13.0: wave animates only while recording and not
-    // scrolling (was repeating forever, even idle in the sheet).
-    _recorder.recording.addListener(_syncWave);
-    scrollActiveNotifier.addListener(_syncWave);
-    widget.controller._stopIfRecording = stopIfRecording;
-  }
-
-  @override
-  void dispose() {
-    // Detach every callback before teardown so nothing can call
-    // back into this row (or the sheet) while it is deactivating.
-    widget.controller._stopIfRecording = null;
-    _recorder.recording.removeListener(_syncWave);
-    scrollActiveNotifier.removeListener(_syncWave);
-    _recorder.onAutoStop = null;
-    _waveController.dispose();
-    unawaited(_recorder.dispose());
-    super.dispose();
-  }
-
-  bool _busy = false;
-
-  void _syncWave() {
-    if (!mounted) return;
-    if (_recorder.recording.value && !scrollActiveNotifier.value) {
-      if (!_waveController.isAnimating) _waveController.repeat();
-    } else {
-      _waveController.stop();
-    }
-  }
-
-  Future<void> _start() async {
-    // v1.10.4 — ignore taps while a start/stop is in flight: a
-    // double-tap used to race two native recorder starts.
-    if (_busy) return;
-    _busy = true;
-    setState(() {
-      _denied = false;
-      _failed = false;
-      _hint = null;
-    });
-    final VoiceNoteStart result = await _recorder.start(widget.entryId);
-    _busy = false;
-    if (!mounted) return;
-    switch (result) {
-      case VoiceNoteStart.started:
-        break;
-      case VoiceNoteStart.denied:
-        setState(() => _denied = true);
-      case VoiceNoteStart.error:
-        setState(() => _failed = true);
-    }
-  }
-
-  Future<void> _stop() async {
-    if (_busy) return;
-    _busy = true;
-    final VoiceNoteResult? result = await _recorder.stop();
-    _busy = false;
-    if (!mounted) return;
-    if (result == null) {
-      // Sub-second tap, or the take did not capture (v1.10.3
-      // file validation): nothing was kept either way.
-      setState(
-        () => _hint = 'Recording too short or didn’t capture — try again.',
-      );
-      return;
-    }
-    setState(() {
-      _path = result.path;
-      _seconds = result.seconds;
-      _hint = null;
-    });
-    widget.onChanged(_path, _seconds);
-  }
-
-  /// v1.10.2 — Save calls this first: a take still recording is
-  /// stopped and collected (path reported via onChanged) so the
-  /// entry is saved WITH its voice note instead of silently
-  /// without it.
-  Future<void> stopIfRecording() async {
-    if (_recorder.recording.value) await _stop();
-  }
-
-  void _clear() {
-    setState(() {
-      _path = null;
-      _seconds = 0;
-      _hint = null;
-    });
-    widget.onChanged(null, 0);
-  }
-
-  String _elapsedLabel(Duration elapsed) {
-    final int total = elapsed.inSeconds;
-    return '${total ~/ 60}:${(total % 60).toString().padLeft(2, '0')}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: widget.inkSoft.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ValueListenableBuilder<bool>(
-            valueListenable: _recorder.recording,
-            builder: (context, recording, _) {
-              if (recording) return _recordingRow();
-              if (_path != null) return _recordedRow();
-              return _idleRow();
-            },
-          ),
-          if (_denied) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Microphone is off — allow it in your phone settings '
-              'to record voice notes.',
-              style: AppFonts.jakarta(
-                color: widget.inkSoft,
-                fontSize: 12.5,
-                height: 1.4,
-              ),
-            ),
-          ],
-          if (_failed) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Couldn’t start recording — the microphone may be '
-              'in use by another app (like a call). End it and '
-              'tap record again.',
-              style: AppFonts.jakarta(
-                color: widget.inkSoft,
-                fontSize: 12.5,
-                height: 1.4,
-              ),
-            ),
-          ],
-          if (_hint != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _hint!,
-              style: AppFonts.jakarta(
-                color: widget.inkSoft,
-                fontSize: 12.5,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _idleRow() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _start,
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: widget.accent,
-            ),
-            alignment: Alignment.center,
-            child: const Icon(Icons.mic, color: Colors.white, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Record Voice Note (up to 30s)',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFonts.jakarta(
-                    color: widget.ink,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Private — stays on this device only.',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFonts.jakarta(
-                    color: widget.inkSoft,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _recordingRow() {
-    return Row(
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: widget.danger,
-          ),
-        ),
-        const SizedBox(width: 10),
-        _Soundwave(
-          controller: _waveController,
-          level: _recorder.level,
-          color: widget.accent,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: ValueListenableBuilder<Duration>(
-            valueListenable: _recorder.elapsed,
-            builder: (context, elapsed, _) => FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '${_elapsedLabel(elapsed)} / 0:30',
-                maxLines: 1,
-                softWrap: false,
-                style: AppFonts.jakarta(
-                  color: widget.ink,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        GestureDetector(
-          onTap: _stop,
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: widget.danger.withValues(alpha: 0.15),
-            ),
-            alignment: Alignment.center,
-            child: Container(
-              width: 16,
-              height: 16,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(4),
-                color: widget.danger,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _recordedRow() {
-    return Row(
-      children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: widget.accent.withValues(alpha: 0.18),
-          ),
-          alignment: Alignment.center,
-          child: Icon(Icons.mic, color: widget.accent, size: 22),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Voice note • ${formatVoiceSeconds(_seconds)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppFonts.jakarta(
-                  color: widget.ink,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 2),
-              GestureDetector(
-                onTap: _start,
-                child: Text(
-                  'Tap to re-record',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppFonts.jakarta(
-                    color: widget.inkSoft,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          onPressed: _clear,
-          tooltip: 'Delete voice note',
-          icon: Icon(Icons.delete_outline, color: widget.danger),
-        ),
-      ],
-    );
-  }
-}
-
-/// Animated soundwave: 7 bars whose heights follow the live mic
-/// level, with a gentle idle sway so the row always feels alive
-/// while recording.
-class _Soundwave extends StatelessWidget {
-  const _Soundwave({
-    required this.controller,
-    required this.level,
-    required this.color,
-  });
-
-  final AnimationController controller;
-  final ValueNotifier<double> level;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge(<Listenable>[controller, level]),
-      builder: (context, _) {
-        final double t = controller.value * 2 * math.pi;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            for (int i = 0; i < 7; i++)
-              Container(
-                width: 3,
-                height:
-                    6 +
-                    (10 + level.value * 16) *
-                        (0.5 + 0.5 * math.sin(t + i * 0.9)),
-                margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// Voice-note playback row on a timeline card (v1.6.0).
-///
-/// Play / pause comes ONLY from the shared player's stream state
-/// (see [VoiceNotePlayer]) — the icon shows pause exactly while
-/// this note is the one playing, and play otherwise. A missing
-/// file says so plainly instead of crashing.
-class _VoiceNoteRow extends StatelessWidget {
-  const _VoiceNoteRow({
-    required this.player,
-    required this.path,
-    required this.seconds,
-    required this.accent,
-    required this.ink,
-    required this.inkSoft,
-  });
-
-  final VoiceNotePlayer player;
-  final String path;
-  final int seconds;
-  final Color accent;
-  final Color ink;
-  final Color inkSoft;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[
-        player.playing,
-        player.currentPath,
-        player.loading,
-        player.loadingPath,
-      ]),
-      builder: (context, _) {
-        final bool isThis = player.currentPath.value == path;
-        final bool isPlaying = isThis && player.playing.value;
-        final bool isLoading =
-            player.loading.value && player.loadingPath.value == path;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () async {
-            final VoiceNoteToggle result = await player.toggle(path);
-            if (!context.mounted) return;
-            // v1.10.3 — say exactly what happened: a missing
-            // file and an unplayable file are different problems
-            // with different fixes. A tap during loading is
-            // ignored silently (the spinner already says why).
-            final String? message = switch (result) {
-              VoiceNoteToggle.missing =>
-                'Voice note file is no longer on this device.',
-              VoiceNoteToggle.failed =>
-                'Could not play this voice note. '
-                    'Try recording a new one.',
-              _ => null,
-            };
-            if (message != null) {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(content: Text(message)));
-            }
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: accent,
-                  ),
-                  alignment: Alignment.center,
-                  child: isLoading
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Icon(
-                          isPlaying ? Icons.pause : Icons.play_arrow,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Voice note',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppFonts.jakarta(
-                          color: ink,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      // v1.15.0 — elapsed seconds counting up
-                      // (0:03 / 0:12). Only this label listens to
-                      // the position/duration notifiers, inside
-                      // its own repaint boundary, so the card and
-                      // list never rebuild per second.
-                      RepaintBoundary(
-                        child: ListenableBuilder(
-                          listenable: Listenable.merge(<Listenable>[
-                            player.positionSeconds,
-                            player.durationSeconds,
-                          ]),
-                          builder: (context, _) {
-                            final int total = isThis
-                                ? (player.durationSeconds.value ?? seconds)
-                                : seconds;
-                            final int elapsed = isThis
-                                ? player.positionSeconds.value
-                                : 0;
-                            final String time = total > 0
-                                ? '${formatVoiceSeconds(elapsed)} / '
-                                      '${formatVoiceSeconds(total)}'
-                                : formatVoiceSeconds(elapsed);
-                            final String label;
-                            if (isLoading) {
-                              label = 'Loading… • $time';
-                            } else if (isPlaying) {
-                              label = 'Playing • $time';
-                            } else if (isThis) {
-                              // v1.15.1 — this note is loaded and
-                              // held (completion clears currentPath),
-                              // so it is Paused even inside the
-                              // first second (elapsed still 0).
-                              label = 'Paused • $time';
-                            } else {
-                              label =
-                                  'Tap to listen • '
-                                  '${formatVoiceSeconds(total)}';
-                            }
-                            return Text(
-                              label,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFonts.jakarta(
-                                color: inkSoft,
-                                fontSize: 12,
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.mic_none_outlined, color: inkSoft, size: 18),
-              ],
-            ),
           ),
         );
       },

@@ -1,0 +1,150 @@
+name: mood_weather_app
+description: "Mood Weather App - your mood becomes the weather on screen."
+publish_to: 'none'
+version: 1.16.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # Material Design library (moved out of flutter/material.dart in 3.50).
+  material_ui: ^1.1.0
+
+  # Networking (live weather, Phase 3).
+  http: ^1.2.0
+  # Device location for the live weather city (Phase 3).
+  geolocator: ^13.0.0
+  # v1.13.0: sensors_plus removed with the tilt parallax.
+  # Share the mood card (Phase 4).
+  share_plus: ^10.0.0
+  # Render the share card to an image (Phase 4).
+  screenshot: ^3.0.0
+  # Save the share card PNG to the photo gallery (v1.4.0 —
+  # the preview sheet's "Save to Gallery" button).
+  gal: ^2.3.0
+  # Local storage for the daily mood log (Phase 5) + user profile (v2).
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  # UI transitions only — the liquid weather itself is CustomPainter
+  # + AnimationController (Phase 2).
+  flutter_animate: ^4.5.0
+  # Per-mood background music + Tilawat (v2). Plays a local asset
+  # first, falls back to a remote URL when the asset is missing.
+  just_audio: ^0.9.46
+  # v1.13.0: mesh_gradient removed — static gradient base.
+  google_fonts: ^9.0.0
+  # Crisp vector weather icons (v4.14.4 — official Meteocons
+  # @meteocons/svg-static fill SVGs in assets/icons/).
+  flutter_svg: ^2.5.1
+  supabase_flutter: ^2.18.4
+  # App version shown in Settings + About (v1.0.0 — read from
+  # pubspec at runtime, never hardcoded in the UI).
+  package_info_plus: ^8.0.0
+  # Daily mood reminder (v1.0.0): local notifications, scheduled
+  # daily at the time picked in Settings. Timezone support for the
+  # daily schedule; flutter_timezone resolves the device zone.
+  flutter_local_notifications: ^19.0.0
+  timezone: ^0.10.0
+  flutter_timezone: ^4.0.0
+  # Voice notes in the Log (v1.6.0): record captures the note,
+  # just_audio (above) plays it back from the timeline card
+  # (v1.10.3 — audioplayers removed, its silent-failure path made
+  # voice notes look dead); path_provider locates the app
+  # documents folder where notes live (local-only, never
+  # synced). local_auth is the biometric / device-PIN App Lock in
+  # Settings (v1.6.0).
+  record: ^7.2.0
+  local_auth: ^3.0.3
+  path_provider: ^2.1.6
+  # "Continue with Google" (v1.8.0): native Google account picker;
+  # the ID token is exchanged for a Supabase session. Needs the
+  # OAuth Web Client ID in lib/config/supabase_config.dart plus
+  # dashboard setup (Google Cloud + Supabase) before it can sign
+  # anyone in — until then the button shows a friendly message.
+  google_sign_in: ^7.2.0
+  # Native home-screen widget (v1.11.0): pushes mood / weather /
+  # quote to the Android AppWidgetProvider (obsidian card) and
+  # requests pinning it from Settings. Android is the target;
+  # calls are guarded so web/iOS never break.
+  home_widget: ^0.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Mocking platform interfaces in tests (fake SharePlatform).
+  plugin_platform_interface: ^2.1.8
+  share_plus_platform_interface: ^5.0.2
+  # Custom liquid-orb launcher icon (v2). The source image is
+  # assets/icon/app_icon.png (a binary file — it is NOT pushed to
+  # GitHub via the API; run the generator on a machine that has it).
+  flutter_launcher_icons: ^0.14.0
+
+flutter:
+  uses-material-design: true
+  # v1.13.0: no shaders — liquid_orb.frag removed with the
+  # static hero orb (file may remain in the repo, unbundled).
+  # v4.13 — khush_sunrise.frag + udaas_storm.frag are DELETED:
+  # Khush + Udaas are generated artwork (assets/images/
+  # bg_khush.webp + bg_udaas.webp) now, no shaders.
+  # v4.13.1 — ghussa_storm.frag is DELETED too: Ghussa is
+  # generated artwork (assets/images/bg_ghussa.webp) + a
+  # lightweight ember/wind particle overlay now, no shader.
+  # v4.13.5 — cosmos_night.frag is DELETED too: Thaka Hua is
+  # generated artwork (assets/images/bg_thaka.webp) + a
+  # lightweight moonlit halo + twinkling starlight overlay
+  # now, no shader. liquid_orb.frag is the user's own v5 orb
+  # shader and stays. venom_transition.frag was REMOVED in
+  # v1.8.0 on the user's order (it stuttered on mood switch);
+  # scenes now crossfade smoothly (600 ms) instead.
+  assets:
+    # Per-mood music + Tilawat (v2). The whole directory is declared
+    # (not each file), so the build succeeds even when the MP3s are
+    # absent — on a fresh clone the directory holds only .gitkeep.
+    # The MP3s are binary and are NOT pushed to GitHub via the API:
+    # place the delivered files in assets/audio/ and they are bundled
+    # automatically; until then the audio service streams the remote
+    # fallback URLs instead (it handles missing files).
+    - assets/audio/
+    # 3D transparent orb PNGs (v3 — the hero liquid orb + 6 glossy
+    # mood orbs). The PNGs are binary and are NOT pushed to GitHub
+    # via the API: place the delivered files in assets/images/ and
+    # they are bundled automatically. The whole directory is
+    # declared (not each file) so the build succeeds even when the
+    # PNGs are absent — on a fresh clone the directory holds only
+    # .gitkeep, and every widget that shows an orb has an
+    # errorBuilder fallback (a gradient orb) so the app still runs.
+    - assets/images/
+    # Real app logo for the share card header (v1.4.0 — the 3D
+    # liquid-orb launcher icon; the file IS on GitHub).
+    - assets/icon/app_icon.png
+    # Ambient 3D overlay PNGs (v4.2 — realistic transparent PNGs:
+    # storm clouds, flames, moon, fog, sakura branch +
+    # ember/star/petal sprites; v4.3 — the Khush sun is a pure
+    # gradient, no PNG, and the Udaas rain is a CustomPainter).
+    # The PNGs are binary and are NOT pushed to GitHub via the
+    # API: place the delivered files in assets/overlays/ and they
+    # are bundled automatically. The whole directory is declared
+    # (not each file) so the build succeeds even when the PNGs are
+    # absent — on a fresh clone the directory holds only .gitkeep,
+    # and every widget that shows an overlay has an errorBuilder
+    # fallback (mesh + gradients) so the app still runs.
+    - assets/overlays/
+    # Official Meteocons vector condition icons (v4.14.4 — the
+    # @meteocons/svg-static "fill" SVG set in assets/icons/,
+    # replacing the generated 3D PNGs that clashed with the
+    # glassmorphism UI). The SVGs are TEXT files and ARE pushed
+    # to GitHub via the API, so a fresh pull has them — the whole
+    # directory is declared (not each file) so the build succeeds
+    # even when they are absent, and WeatherConditionIcon falls
+    # back to the flat Material icon, so the app still runs.
+    - assets/icons/
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/app_icon.png"
+  min_sdk_android: 21

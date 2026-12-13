@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 1.16.0+1
+version: 1.17.0+1
 
 environment:
   sdk: ^3.14.0
@@ -19,12 +19,9 @@ dependencies:
   geolocator: ^13.0.0
   # v1.13.0: sensors_plus removed with the tilt parallax.
   # Share the mood card (Phase 4).
-  share_plus: ^10.0.0
   # Render the share card to an image (Phase 4).
-  screenshot: ^3.0.0
   # Save the share card PNG to the photo gallery (v1.4.0 —
   # the preview sheet's "Save to Gallery" button).
-  gal: ^2.3.0
   # Local storage for the daily mood log (Phase 5) + user profile (v2).
   hive: ^2.2.3
   hive_flutter: ^1.1.0
@@ -33,7 +30,6 @@ dependencies:
   flutter_animate: ^4.5.0
   # Per-mood background music + Tilawat (v2). Plays a local asset
   # first, falls back to a remote URL when the asset is missing.
-  just_audio: ^0.9.46
   # v1.13.0: mesh_gradient removed — static gradient base.
   google_fonts: ^9.0.0
   # Crisp vector weather icons (v4.14.4 — official Meteocons
@@ -42,13 +38,9 @@ dependencies:
   supabase_flutter: ^2.18.4
   # App version shown in Settings + About (v1.0.0 — read from
   # pubspec at runtime, never hardcoded in the UI).
-  package_info_plus: ^8.0.0
   # Daily mood reminder (v1.0.0): local notifications, scheduled
   # daily at the time picked in Settings. Timezone support for the
   # daily schedule; flutter_timezone resolves the device zone.
-  flutter_local_notifications: ^19.0.0
-  timezone: ^0.10.0
-  flutter_timezone: ^4.0.0
   # Voice notes in the Log (v1.6.0): record captures the note,
   # just_audio (above) plays it back from the timeline card
   # (v1.10.3 — audioplayers removed, its silent-failure path made
@@ -56,9 +48,6 @@ dependencies:
   # documents folder where notes live (local-only, never
   # synced). local_auth is the biometric / device-PIN App Lock in
   # Settings (v1.6.0).
-  record: ^7.2.0
-  local_auth: ^3.0.3
-  path_provider: ^2.1.6
   # "Continue with Google" (v1.8.0): native Google account picker;
   # the ID token is exchanged for a Supabase session. Needs the
   # OAuth Web Client ID in lib/config/supabase_config.dart plus
@@ -70,6 +59,13 @@ dependencies:
   # requests pinning it from Settings. Android is the target;
   # calls are guarded so web/iOS never break.
   home_widget: ^0.9.0
+
+  # Basic version (v1.17.0): share_plus, screenshot, gal, just_audio,
+  # record, local_auth, path_provider, package_info_plus,
+  # flutter_local_notifications, timezone and flutter_timezone were
+  # removed with their features — see extra/README.md to restore.
+  # home_widget stays: the Android MoodWeatherWidgetProvider
+  # (Kotlin) extends its HomeWidgetProvider class.
 
 dev_dependencies:
   flutter_test:
