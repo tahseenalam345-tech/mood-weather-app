@@ -765,7 +765,22 @@ class LogScreenState extends State<LogScreen> {
         );
       },
     ).whenComplete(() {
-      noteController.dispose();
+      // v1.18.1 — do NOT dispose synchronously here. The sheet
+      // route's future completes the moment pop() is called, but
+      // the sheet (and its note TextField) stays in the tree for
+      // the whole exit animation, and closing the keyboard
+      // rebuilds it via MediaQuery viewInsets during that exit.
+      // Disposing immediately left the still-mounted TextField
+      // holding a disposed controller — "A TextEditingController
+      // was used after being disposed" on Save, cascading into
+      // the framework's '_dependents.isEmpty' assertion
+      // (framework.dart:6286) on device. Defer disposal until
+      // the exit animation (and keyboard) have finished; each
+      // sheet opening creates its own controller, so a quick
+      // reopen never touches this one.
+      Future<void>.delayed(const Duration(milliseconds: 600), () {
+        noteController.dispose();
+      });
     });
   }
 
