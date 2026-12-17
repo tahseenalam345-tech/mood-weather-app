@@ -81,6 +81,28 @@ class ReminderService {
   /// entry sheet instead of just landing on Home.
   static const String payloadOpenLog = 'mood_log';
 
+  /// Payload carried by friend notifications (v1.20.0): tapping
+  /// one opens the Friends tab.
+  static const String payloadOpenFriends = 'friends';
+
+  static const String _friendChannelId = 'friend_updates';
+  static const String _friendChannelName = 'Friend updates';
+  static const String _friendChannelDescription =
+      'Friend requests and friends\' mood changes.';
+
+  /// Set by the app shell while mounted: called when the user
+  /// taps a friend notification. Null before the shell exists —
+  /// the tap is remembered in [_pendingFriendsTap] instead.
+  static void Function()? onFriendsTapRequested;
+
+  static bool _pendingFriendsTap = false;
+
+  static bool consumePendingFriendsTap() {
+    final bool pending = _pendingFriendsTap;
+    _pendingFriendsTap = false;
+    return pending;
+  }
+
   /// Set by the app shell while it is mounted: called when the
   /// user taps the reminder notification. Null before the shell
   /// exists (cold start, login gate, onboarding, app lock) —
@@ -100,12 +122,56 @@ class ReminderService {
   }
 
   static void _handleNotificationResponse(NotificationResponse response) {
+    if (response.payload == payloadOpenFriends) {
+      final void Function()? handler = onFriendsTapRequested;
+      if (handler != null) {
+        handler();
+      } else {
+        _pendingFriendsTap = true;
+      }
+      return;
+    }
     if (response.payload != payloadOpenLog) return;
     final void Function()? handler = onLogTapRequested;
     if (handler != null) {
       handler();
     } else {
       _pendingLogTap = true;
+    }
+  }
+
+  /// Shows a friend notification NOW (v1.20.0) — used when a
+  /// Realtime notification arrives while the app is open. Only
+  /// shows when notification permission is ALREADY granted; it
+  /// never prompts. Push while the app is fully closed needs
+  /// Firebase (later step). Never throws.
+  static Future<void> showFriendNotification({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    if (!isSupported) return;
+    try {
+      if (!await hasPermission()) return;
+      if (!_initialized) await initialize();
+      await _plugin.show(
+        id,
+        title,
+        body,
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            _friendChannelId,
+            _friendChannelName,
+            channelDescription: _friendChannelDescription,
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+        payload: payloadOpenFriends,
+      );
+    } catch (_) {
+      // Best-effort only; the in-app list still has it.
     }
   }
 
@@ -238,10 +304,13 @@ class ReminderService {
       try {
         final NotificationAppLaunchDetails? launch = await _plugin
             .getNotificationAppLaunchDetails();
-        if (launch != null &&
-            launch.didNotificationLaunchApp &&
-            launch.notificationResponse?.payload == payloadOpenLog) {
-          _pendingLogTap = true;
+        if (launch != null && launch.didNotificationLaunchApp) {
+          if (launch.notificationResponse?.payload == payloadOpenLog) {
+            _pendingLogTap = true;
+          } else if (launch.notificationResponse?.payload ==
+              payloadOpenFriends) {
+            _pendingFriendsTap = true;
+          }
         }
       } catch (_) {
         // Launch details unavailable: the app just opens normally.

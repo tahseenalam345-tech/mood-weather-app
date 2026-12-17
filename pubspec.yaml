@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 1.19.0+1
+version: 1.20.0+1
 
 environment:
   sdk: ^3.14.0

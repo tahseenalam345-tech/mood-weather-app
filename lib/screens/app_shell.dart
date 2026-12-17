@@ -12,6 +12,7 @@ import '../services/audio_library.dart';
 import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/cloud_mood_log_service.dart';
+import '../services/friends_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/mood_log_service.dart';
 import '../services/reminder_service.dart';
@@ -32,6 +33,7 @@ import '../widgets/scroll_activity.dart';
 import '../widgets/share_card.dart';
 import '../widgets/share_preview_sheet.dart';
 import 'auth_screen.dart';
+import 'friends_screen.dart';
 import 'home_screen.dart';
 import 'log_screen.dart';
 import 'report_screen.dart';
@@ -67,6 +69,7 @@ class AppShell extends StatefulWidget {
     this.ambientSoundService,
     this.authService,
     this.cloudLogService,
+    this.friendsService,
     this.onResetOnboarding,
   });
 
@@ -99,6 +102,10 @@ class AppShell extends StatefulWidget {
   /// Injectable for tests — production passes the cloud log service
   /// built in [main]. Null means mood logs stay local only.
   final CloudMoodLogService? cloudLogService;
+
+  /// Injectable for tests — production leaves it null and the
+  /// shell creates one over [authService] (v1.20.0 Friends).
+  final FriendsService? friendsService;
 
   /// Called when the user resets onboarding from Settings; the root
   /// shows the onboarding flow again.
@@ -286,6 +293,12 @@ class _AppShellState extends State<AppShell>
   /// when a password-reset link is opened.
   StreamSubscription<AuthStateEvent>? _authSubscription;
 
+  /// Friends + online mood status (v1.20.0). Owns the Realtime
+  /// channel, unread badge count and last-seen heartbeat.
+  late final FriendsService _friendsService;
+  StreamSubscription<AppNotification>? _friendNotificationSubscription;
+  Timer? _heartbeatTimer;
+
   /// Which auth form is shown as a full-screen overlay, or null
   /// when none is open. Set from Settings ("Sign in / Create
   /// account") or by a password-recovery deep link.
@@ -297,6 +310,30 @@ class _AppShellState extends State<AppShell>
     _authSubscription = widget.authService?.authStateChanges.listen(
       _handleAuthEvent,
     );
+    _friendsService =
+        widget.friendsService ??
+        FriendsService(authService: widget.authService);
+    // Live friend notifications also surface as a local
+    // notification (only when permission is already granted —
+    // never a new prompt). Tapping one opens the Friends tab.
+    _friendNotificationSubscription = _friendsService.liveNotifications.listen((
+      AppNotification notification,
+    ) {
+      unawaited(
+        ReminderService.showFriendNotification(
+          id: notification.id.hashCode & 0x7fffffff,
+          title: notification.title,
+          body: notification.body,
+        ),
+      );
+    });
+    ReminderService.onFriendsTapRequested = _openFriendsFromNotification;
+    unawaited(_friendsService.start());
+    // Lightweight online heartbeat: once a minute while the
+    // shell is alive (service no-ops when signed out).
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      unawaited(_friendsService.heartbeat());
+    });
 
     _weatherService = widget.weatherService ?? WeatherService();
     _weatherApiService = WeatherApiService(
@@ -365,6 +402,9 @@ class _AppShellState extends State<AppShell>
       if (ReminderService.consumePendingLogTap()) {
         _openLogEntrySheetFromNotification();
       }
+      if (ReminderService.consumePendingFriendsTap()) {
+        _openFriendsFromNotification();
+      }
     });
     // v1.9.0 — quick feature tour: a brand-new user (tour not
     // seen, not seeded as an existing install — see main.dart)
@@ -418,6 +458,12 @@ class _AppShellState extends State<AppShell>
       ReminderService.onLogTapRequested = null;
     }
     _authSubscription?.cancel();
+    _friendNotificationSubscription?.cancel();
+    _heartbeatTimer?.cancel();
+    if (ReminderService.onFriendsTapRequested == _openFriendsFromNotification) {
+      ReminderService.onFriendsTapRequested = null;
+    }
+    if (widget.friendsService == null) _friendsService.dispose();
     _breathingTimer?.cancel();
     _audioPrewarmTimer?.cancel();
     _hintTimer?.cancel();
@@ -448,6 +494,8 @@ class _AppShellState extends State<AppShell>
         unawaited(_coordinator.pauseAllForBackground());
       case AppLifecycleState.resumed:
         unawaited(_coordinator.resumeAfterBackground());
+        unawaited(_friendsService.heartbeat());
+        unawaited(_friendsService.refreshUnreadCount());
     }
   }
 
@@ -475,8 +523,10 @@ class _AppShellState extends State<AppShell>
         // Pull the user's cloud mood history into the local log
         // (only fills days with no local entry), then refresh.
         _syncCloudLogDown();
+        unawaited(_friendsService.start());
         setState(() {});
       case AuthStateEvent.signedOut:
+        unawaited(_friendsService.stop());
         setState(() {});
       case AuthStateEvent.passwordRecovery:
         // A reset link was opened: a recovery session is active.
@@ -561,10 +611,16 @@ class _AppShellState extends State<AppShell>
       _pendingNotificationLogTapAfterSetup = true;
       return;
     }
-    if (_tab != 2) _selectTab(2);
+    if (_tab != 3) _selectTab(3);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _logKey.currentState?.openNewEntrySheet();
     });
+  }
+
+  /// v1.20.0 — friend notification tap: land on the Friends tab.
+  void _openFriendsFromNotification() {
+    if (!mounted) return;
+    if (_tab != 2) _selectTab(2);
   }
 
   Future<void> _selectMood(Mood mood) async {
@@ -632,6 +688,9 @@ class _AppShellState extends State<AppShell>
     // Signed in: the same pick also goes to the cloud (v4.6).
     // Fire-and-forget — a cloud failure never blocks anything.
     unawaited(_saveMoodToCloud(mood));
+    // v1.20.0 — publish the pick as my online mood status so
+    // friends see it live (silent when signed out / SQL not run).
+    unawaited(_friendsService.updateMoodStatus(mood));
     if (!mounted) return;
     _refreshLog();
     // v1.11.0 — home-screen widget follows the mood change.
@@ -814,7 +873,7 @@ class _AppShellState extends State<AppShell>
       pillBar.width - 32,
       pillBar.height - 12,
     );
-    final double itemWidth = nav.width / 5;
+    final double itemWidth = nav.width / 6;
     Rect navItem(int index) => Rect.fromLTWH(
       nav.left + itemWidth * index,
       nav.top,
@@ -825,7 +884,7 @@ class _AppShellState extends State<AppShell>
       pill,
       hero,
       navItem(1),
-      navItem(2).expandToInclude(navItem(3)),
+      navItem(3).expandToInclude(navItem(4)),
     ];
   }
 
@@ -1417,7 +1476,7 @@ class _AppShellState extends State<AppShell>
     // background — the header text colour works on both because
     // it adapts per scene (dark ink on light scenes, luminous
     // white on dark ones).
-    final bool settingsTab = _tab == 4;
+    final bool settingsTab = _tab == 5;
     final MoodTheme settingsChrome = MoodTheme.byMood[Mood.thakaHua]!;
     final MoodTheme chromeTheme = _tab == 1
         ? MoodTheme.byMood[_weatherMood]!
@@ -1493,7 +1552,7 @@ class _AppShellState extends State<AppShell>
                   // v1.5.0 — routed through _selectTab (was a
                   // direct setState) so the tab-switch haptic
                   // fires here too.
-                  onPressed: () => _selectTab(4),
+                  onPressed: () => _selectTab(5),
                 ),
               ],
               // v1.2.0 — the header audio pill (live equalizer,
@@ -1588,6 +1647,14 @@ class _AppShellState extends State<AppShell>
                   _syncHomeWidget();
                 },
               ),
+              FriendsScreen(
+                friendsService: _friendsService,
+                authService: widget.authService,
+                theme: theme,
+                currentMood: _selected,
+                onOpenAuth: (AuthMode mode) =>
+                    setState(() => _authOverlayMode = mode),
+              ),
               LogScreen(
                 // v1.11.0 — reminder tap opens the entry sheet.
                 key: _logKey,
@@ -1671,6 +1738,7 @@ class _AppShellState extends State<AppShell>
             onTap: _selectTab,
             accent: chromeTheme.accent,
             theme: chromeTheme,
+            friendsUnread: _friendsService.unreadCount,
           ),
         ),
       ),
@@ -1854,6 +1922,7 @@ class _BottomNav extends StatelessWidget {
     required this.onTap,
     required this.accent,
     required this.theme,
+    this.friendsUnread,
   });
 
   final int currentIndex;
@@ -1864,6 +1933,9 @@ class _BottomNav extends StatelessWidget {
 
   /// Active mood's theme (v4) — bar glass + unselected labels.
   final MoodTheme theme;
+
+  /// Unread friend notifications (v1.20.0) — badge on Friends.
+  final ValueNotifier<int>? friendsUnread;
 
   @override
   Widget build(BuildContext context) {
@@ -1916,14 +1988,15 @@ class _BottomNav extends StatelessWidget {
                     in const <(int, IconData, IconData, String)>[
                       (0, Icons.home_outlined, Icons.home, 'Home'),
                       (1, Icons.cloud_outlined, Icons.cloud, 'Weather'),
+                      (2, Icons.people_outline, Icons.people, 'Friends'),
                       (
-                        2,
+                        3,
                         Icons.calendar_month_outlined,
                         Icons.calendar_month,
                         'Log',
                       ),
-                      (3, Icons.bar_chart_outlined, Icons.bar_chart, 'Report'),
-                      (4, Icons.settings_outlined, Icons.settings, 'Settings'),
+                      (4, Icons.bar_chart_outlined, Icons.bar_chart, 'Report'),
+                      (5, Icons.settings_outlined, Icons.settings, 'Settings'),
                     ])
                   Expanded(
                     child: Semantics(
@@ -1941,12 +2014,51 @@ class _BottomNav extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(
-                                index == currentIndex ? activeIcon : icon,
-                                color: index == currentIndex
-                                    ? accent
-                                    : theme.textPrimary.withValues(alpha: 0.78),
-                                size: 24,
+                              Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Icon(
+                                    index == currentIndex ? activeIcon : icon,
+                                    color: index == currentIndex
+                                        ? accent
+                                        : theme.textPrimary.withValues(
+                                            alpha: 0.78,
+                                          ),
+                                    size: 24,
+                                  ),
+                                  if (index == 2 && friendsUnread != null)
+                                    Positioned(
+                                      right: -9,
+                                      top: -5,
+                                      child: ValueListenableBuilder<int>(
+                                        valueListenable: friendsUnread!,
+                                        builder: (context, unread, _) {
+                                          if (unread == 0) {
+                                            return const SizedBox.shrink();
+                                          }
+                                          return Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                              vertical: 1,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: accent,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              unread > 99 ? '99+' : '$unread',
+                                              style: AppFonts.jakarta(
+                                                color: Colors.white,
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                ],
                               ),
                               const SizedBox(height: 2),
                               Row(
