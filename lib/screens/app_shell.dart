@@ -16,6 +16,7 @@ import '../services/home_widget_service.dart';
 import '../services/mood_log_service.dart';
 import '../services/reminder_service.dart';
 import '../services/user_profile_service.dart';
+import '../services/wallpaper_service.dart';
 import '../services/weather_api_service.dart';
 import '../services/weather_service.dart';
 import '../theme/app_fonts.dart';
@@ -28,22 +29,29 @@ import '../widgets/first_run_setup_sheet.dart';
 import '../widgets/glass_card.dart';
 import '../widgets/live_atmosphere_background.dart';
 import '../widgets/scroll_activity.dart';
+import '../widgets/share_card.dart';
+import '../widgets/share_preview_sheet.dart';
 import 'auth_screen.dart';
 import 'home_screen.dart';
 import 'log_screen.dart';
 import 'report_screen.dart';
+import 'settings_screen.dart';
 import 'weather_screen.dart';
 
-/// App shell — the real app frame (v1.18.0: four tabs).
+/// App shell (v2) — the real app frame.
 ///
 /// Owns all shared state (selected mood, live weather + forecast,
 /// mood log, user profile, audio) and renders the top app bar
-/// ("Mood Weather" + mute + sign-out when signed in) and the
-/// bottom navigation (Home, Weather, Log, Report). Each tab is
+/// ("Mood Weather" + music play/pause + settings) and the bottom
+/// navigation (Home, Weather, Log, Report, Settings). Each tab is
 /// its own page; the liquid background morphs with the mood across
-/// all of them. There is no Settings page: temperature stays °C
-/// and the ambient volume stays at its 0.35 default in code
-/// (any stored values are left unread).
+/// all of them. The home page is the mockup-faithful screen; Log
+/// and Report are the full Phase 5 views; Settings edits the
+/// profile; Weather (v4.14) is the live-weather page.
+///
+/// v3.1: the bottom nav's selected item is tinted with the active
+/// mood's accent colour, so the navigation visibly belongs to the
+/// current mood.
 ///
 /// v4.14: the Weather tab has its OWN mood ([_weatherMood]) mapped
 /// from the selected city's live condition. It is mirrored only
@@ -59,6 +67,7 @@ class AppShell extends StatefulWidget {
     this.ambientSoundService,
     this.authService,
     this.cloudLogService,
+    this.onResetOnboarding,
   });
 
   /// Injectable for tests — production leaves it null and the state
@@ -83,12 +92,17 @@ class AppShell extends StatefulWidget {
 
   /// Injectable for tests — production passes the [AuthService]
   /// built in [main]. Null in older tests: the shell runs in guest
-  /// mode; no sign-out icon is shown.
+  /// mode and the Settings account card reports sign-in as
+  /// unavailable.
   final AuthService? authService;
 
   /// Injectable for tests — production passes the cloud log service
   /// built in [main]. Null means mood logs stay local only.
   final CloudMoodLogService? cloudLogService;
+
+  /// Called when the user resets onboarding from Settings; the root
+  /// shows the onboarding flow again.
+  final VoidCallback? onResetOnboarding;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -130,8 +144,8 @@ class _AppShellState extends State<AppShell>
   /// flow (which itself falls back to Kharian).
   CityResult? _selectedCity;
 
-  /// Live city override for the Weather tab: set whenever a
-  /// city is picked anywhere, so the Weather tab
+  /// Live city override for the Weather tab (v1.0.0 — Settings):
+  /// set whenever a city is picked anywhere, so the Weather tab
   /// reloads for it at once instead of waiting for next launch.
   final ValueNotifier<CityResult?> _weatherCityOverride =
       ValueNotifier<CityResult?>(null);
@@ -148,9 +162,10 @@ class _AppShellState extends State<AppShell>
 
   late final AudioService _audioService;
 
-  /// Temperature unit (v1.18.0): fixed °C in code now that the
-  /// Settings page is gone — any stored °F value stays unread.
-  final TemperatureUnit _tempUnit = TemperatureUnit.celsius;
+  /// Temperature unit (v1.0.0 — Settings). Owned by the shell so
+  /// the Weather tab and the Home weather pill convert together
+  /// the moment the Settings toggle moves.
+  TemperatureUnit _tempUnit = TemperatureUnit.celsius;
 
   /// Ambient nature soundscapes (v4.10) — a second player,
   /// separate from the music, following the mood with a 600 ms
@@ -164,6 +179,13 @@ class _AppShellState extends State<AppShell>
   /// ambient-only resume. The shell, pill and sheet all talk to
   /// this; nobody drives the two players directly anymore.
   late final AudioCoordinator _coordinator;
+
+  /// Wallpaper Sync (v1.10.0): debounces rapid mood taps so
+  /// only the latest mood becomes the phone wallpaper. The
+  /// toggle + target are read fresh from the profile on every
+  /// mood change, so Settings changes apply on the next tap.
+  /// Works the same for guest and signed-in users.
+  final WallpaperSyncDebouncer _wallpaperSync = WallpaperSyncDebouncer();
 
   /// v1.11.0 — Log tab key, so a daily-reminder notification tap
   /// can open the entry sheet directly.
@@ -206,10 +228,11 @@ class _AppShellState extends State<AppShell>
 
   /// v1.9.0 — quick feature tour: spotlight target keys (audio
   /// pill, centre orb, bottom nav — the nav items are sliced
-  /// from the bar's own rect, four equal quarters) and the
+  /// from the bar's own rect, five equal fifths) and the
   /// current step. Null step = tour inactive. The tour runs
   /// once for new users after onboarding (existing installs
-  /// are seeded as seen in main.dart).
+  /// are seeded as seen in main.dart) and on demand from
+  /// Settings → Replay App Guide.
   final GlobalKey _tourPillKey = GlobalKey();
   final GlobalKey _tourHeroKey = GlobalKey();
   final GlobalKey _tourNavKey = GlobalKey();
@@ -226,8 +249,8 @@ class _AppShellState extends State<AppShell>
         'atmosphere.',
     'Check detailed hourly & daily forecasts with live '
         'weather-synced atmospheres.',
-    'Track your daily mood journal and discover how weather '
-        'affects your mood.',
+    'Track your daily mood journal, voice notes, and discover '
+        'how weather affects your mood.',
   ];
 
   /// v1.9.0 — hold-to-admire hint pill: fades in after 10 s on
@@ -241,7 +264,7 @@ class _AppShellState extends State<AppShell>
   Timer? _hintHideTimer;
 
   /// v1.12.0 — one-time first-run setup sheet (notifications,
-  /// widget, city). It runs after onboarding + tour
+  /// widget, wallpaper, city). It runs after onboarding + tour
   /// for new users and once after the update for existing users,
   /// only on a settled, unlocked Home — never stacked over the
   /// tour, auth overlay, app lock, login gate or onboarding
@@ -253,14 +276,19 @@ class _AppShellState extends State<AppShell>
   bool _setupResolvedThisSession = false;
   bool _pendingNotificationLogTapAfterSetup = false;
 
+  /// Bumped when the setup sheet closes so Settings (kept alive
+  /// in the IndexedStack) re-mirrors reminder/wallpaper choices.
+  int _setupRevision = 0;
+
   /// Auth state subscription (v4.6). Rebuilds the shell (and the
-  /// app-bar sign-out icon) on sign-in / sign-out, pulls the cloud
+  /// Settings account card) on sign-in / sign-out, pulls the cloud
   /// log down on sign-in, and opens the "set a new password" screen
   /// when a password-reset link is opened.
   StreamSubscription<AuthStateEvent>? _authSubscription;
 
   /// Which auth form is shown as a full-screen overlay, or null
-  /// when none is open. Set by a password-recovery deep link.
+  /// when none is open. Set from Settings ("Sign in / Create
+  /// account") or by a password-recovery deep link.
   AuthMode? _authOverlayMode;
 
   @override
@@ -284,12 +312,14 @@ class _AppShellState extends State<AppShell>
     // state persists in the user profile).
     _ambientService =
         widget.ambientSoundService ??
-        // v1.18.0 — ambient volume is the fixed 0.35 code
-        // default (AmbientSoundService.targetVolume); any stored
-        // Settings slider value stays unread.
         AmbientSoundService(
           muted: widget.profileService?.ambientMuted ?? false,
+          volume:
+              widget.profileService?.ambientVolume ??
+              AmbientSoundService.targetVolume,
         );
+    _tempUnit =
+        widget.profileService?.temperatureUnit ?? TemperatureUnit.celsius;
     _coordinator = AudioCoordinator(
       ambient: _ambientService,
       music: _audioService,
@@ -318,6 +348,20 @@ class _AppShellState extends State<AppShell>
       // Home-screen widget: push the current mood + quote once
       // at launch (weather line joins when live weather loads).
       _syncHomeWidget();
+      // Wallpaper Sync is ON by default (v1.11.0): apply the
+      // current mood's artwork once at launch, silently (no
+      // snackbar — mood-change sync keeps its own). An
+      // explicitly stored OFF is respected.
+      final UserProfileService? profile = widget.profileService;
+      if (profile != null &&
+          profile.wallpaperSyncEnabled &&
+          WallpaperService.isSupported) {
+        _wallpaperSync.schedule(
+          _selected,
+          profile.wallpaperTarget,
+          onResult: (_) {},
+        );
+      }
       if (ReminderService.consumePendingLogTap()) {
         _openLogEntrySheetFromNotification();
       }
@@ -381,6 +425,7 @@ class _AppShellState extends State<AppShell>
     _setupTimer?.cancel();
     _weatherCityOverride.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    _wallpaperSync.dispose();
     _coordinator.errorEvents.removeListener(_onAudioError);
     _coordinator.dispose();
     _audioService.dispose();
@@ -543,6 +588,28 @@ class _AppShellState extends State<AppShell>
       // same first quote twice in a row across taps).
       _quoteIndex = _random.nextInt(moodQuotes[mood]!.length);
     });
+
+    // Wallpaper Sync (v1.10.0): when the Settings toggle is on,
+    // the new mood's artwork becomes the phone wallpaper.
+    // Scheduled, never awaited — the debounce + native decode
+    // run off the tap's hot path, so animation, audio and
+    // haptics are untouched. Rapid taps collapse to the latest
+    // mood only, with one friendly snackbar for the result.
+    final UserProfileService? profile = widget.profileService;
+    if (profile != null &&
+        profile.wallpaperSyncEnabled &&
+        WallpaperService.isSupported) {
+      _wallpaperSync.schedule(
+        mood,
+        profile.wallpaperTarget,
+        onResult: (WallpaperResult result) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(result.message)));
+        },
+      );
+    }
 
     // Follow the mood with audio (v1.2.0 — via the coordinator):
     // the ambient bed cross-fades to the new loop (a no-op when
@@ -732,7 +799,7 @@ class _AppShellState extends State<AppShell>
 
   /// Measures the four spotlight targets: audio pill, centre
   /// orb, Weather tab, Log + Report tabs (the nav items are
-  /// four equal quarters of the bar's own rect). Null when any
+  /// five equal fifths of the bar's own rect). Null when any
   /// target cannot be measured.
   List<Rect>? _measureTourRects() {
     final Rect? pillBar = _rectFor(_tourPillKey);
@@ -747,7 +814,7 @@ class _AppShellState extends State<AppShell>
       pillBar.width - 32,
       pillBar.height - 12,
     );
-    final double itemWidth = nav.width / 4;
+    final double itemWidth = nav.width / 5;
     Rect navItem(int index) => Rect.fromLTWH(
       nav.left + itemWidth * index,
       nav.top,
@@ -801,7 +868,7 @@ class _AppShellState extends State<AppShell>
   }
 
   /// Skip / finish: the tour never reappears on its own after
-  /// this. The
+  /// this (Settings → Replay App Guide runs it on demand). The
   /// one-time setup sheet follows the tour; the hint countdown
   /// starts only once setup is resolved.
   void _endTour() {
@@ -824,6 +891,16 @@ class _AppShellState extends State<AppShell>
     }
   }
 
+  /// Settings → Replay App Guide: jump to Home first (the pill
+  /// and orb live there), then run the tour once layout has
+  /// settled.
+  void _replayTour() {
+    if (_tab != 0) _selectTab(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _startTour();
+    });
+  }
+
   /// Schedules the one-time setup check (v1.12.0). Safe to call
   /// from every retry point (launch, tour end, returning Home,
   /// auth overlay close, admire release): it no-ops once setup
@@ -838,6 +915,23 @@ class _AppShellState extends State<AppShell>
     _setupTimer = Timer(delay, () {
       unawaited(_maybeShowFirstRunSetup());
     });
+  }
+
+  /// Wallpaper choice from the setup sheet was saved: apply the
+  /// current mood's artwork right away when sync is on (the
+  /// debouncer collapses rapid On/target flips to the latest).
+  void _onSetupWallpaperChanged(bool enabled, WallpaperTarget target) {
+    if (!enabled || !WallpaperService.isSupported) return;
+    _wallpaperSync.schedule(
+      _selected,
+      target,
+      onResult: (WallpaperResult result) {
+        if (!mounted || _setupSheetOpen) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(result.message)));
+      },
+    );
   }
 
   /// Shows the setup sheet when every gate holds and at least
@@ -891,6 +985,14 @@ class _AppShellState extends State<AppShell>
           showWidget = true;
         }
       }
+      bool showWallpaper = false;
+      if (profile.setupWallpaperPrompt.isEmpty) {
+        if (!WallpaperService.isSupported) {
+          await profile.setSetupWallpaperPrompt('skipped');
+        } else {
+          showWallpaper = true;
+        }
+      }
       final bool showCity = profile.setupCityPrompt.isEmpty;
 
       if (!mounted) return;
@@ -904,7 +1006,7 @@ class _AppShellState extends State<AppShell>
           _admire) {
         return;
       }
-      if (!showNotifications && !showWidget && !showCity) {
+      if (!showNotifications && !showWidget && !showWallpaper && !showCity) {
         _setupResolvedThisSession = true;
         _maybeScheduleHint();
         return;
@@ -926,8 +1028,10 @@ class _AppShellState extends State<AppShell>
           weatherService: _weatherService,
           showNotifications: showNotifications,
           showWidget: showWidget,
+          showWallpaper: showWallpaper,
           showCity: showCity,
           onCitySelected: _loadWeatherForCity,
+          onWallpaperChanged: _onSetupWallpaperChanged,
         ),
       );
       // Dismissed without choosing (close button / barrier /
@@ -940,13 +1044,18 @@ class _AppShellState extends State<AppShell>
       if (showWidget && profile.setupWidgetPrompt.isEmpty) {
         await profile.setSetupWidgetPrompt('skipped');
       }
+      if (showWallpaper && profile.setupWallpaperPrompt.isEmpty) {
+        await profile.setSetupWallpaperPrompt('skipped');
+      }
       if (showCity && profile.setupCityPrompt.isEmpty) {
         await profile.setSetupCityPrompt('skipped');
       }
       _setupSheetOpen = false;
       _setupResolvedThisSession = true;
       if (!mounted) return;
-      setState(() {});
+      // Refresh Settings mirrors (reminder / wallpaper / city)
+      // from the profile the sheet just wrote.
+      setState(() => _setupRevision++);
       if (_pendingNotificationLogTapAfterSetup) {
         _pendingNotificationLogTapAfterSetup = false;
         _openLogEntrySheetFromNotification();
@@ -1185,6 +1294,44 @@ class _AppShellState extends State<AppShell>
     }
   }
 
+  /// Opens the live preview sheet for the mood card (v1.4.0):
+  /// the user sees the exact card, then taps Share Image or
+  /// Save to Gallery. The card shows the ACTIVE quote and the
+  /// live weather pill only for a real live snapshot.
+  Future<void> _shareMoodCard() async {
+    // v1.5.0 — one light pulse per button press.
+    unawaited(HapticFeedback.lightImpact());
+    final MoodTheme theme = MoodTheme.byMood[_selected]!;
+    final MoodQuote quote = moodQuotes[_selected]![_quoteIndex];
+    final WeatherSnapshot? live = (_snapshot != null && _snapshot!.isLive)
+        ? _snapshot
+        : null;
+    final String city =
+        _snapshot?.city ??
+        widget.profileService?.cityName ??
+        WeatherService.kharianName;
+    await showShareCardPreview(
+      context: context,
+      card: ShareCard(
+        mood: _selected,
+        theme: theme,
+        quote: quote,
+        snapshot: _snapshot,
+        cityName: city,
+        weatherLine: live == null
+            ? null
+            : '${_tempUnit.format(live.temperatureC)} • '
+                  '${live.condition.label}',
+      ),
+      cardSize: const Size(kShareCardWidth, kShareCardHeight),
+      fileName: 'mood-weather-${_selected.id}.png',
+      shareText: 'My mood today: ${_selected.labelRoman} — "${quote.text}"',
+      subject: 'Mood Weather',
+      accent: theme.accent,
+      theme: theme,
+    );
+  }
+
   void _openCitySearch() {
     showModalBottomSheet<void>(
       context: context,
@@ -1198,6 +1345,15 @@ class _AppShellState extends State<AppShell>
         onUseDefault: _loadDefaultCity,
       ),
     );
+  }
+
+  Future<void> _setAudioChoice(AudioChoice choice) async {
+    await widget.profileService?.setAudioChoice(choice);
+    await _audioService.setChoice(choice);
+    // v1.2.0: the choice flip clears any explicit Audio Studio
+    // pick — the coordinator re-names the pill for the new default.
+    _coordinator.onAudioChoiceChanged();
+    if (mounted) setState(() {});
   }
 
   /// Opens the Audio Studio sheet (v1.2.0): Mood Sounds | Tilawat |
@@ -1229,68 +1385,20 @@ class _AppShellState extends State<AppShell>
     await _coordinator.setMuted(muted);
   }
 
-  /// Sign out (v1.18.0): the app-bar corner icon, signed-in
-  /// only. Same confirmation + behaviour as the old Settings
-  /// sign-out — the app stays open as a guest and the login
-  /// gate is NOT re-shown.
-  Future<void> _confirmSignOut() async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1B1F32),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: Text(
-          'Sign out?',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppFonts.jakarta(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        content: Text(
-          'Your moods stay saved on this device. Cloud sync pauses '
-          'until you sign in again.',
-          style: AppFonts.jakarta(
-            color: const Color(0xFFB9BED6),
-            fontSize: 14,
-            height: 1.5,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text(
-              'Cancel',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Color(0xFFB9BED6)),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text(
-              'Sign out',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Color(0xFFFF8A80)),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await widget.authService?.signOut();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Signed out — you are browsing as a guest.'),
-        ),
-      );
-    setState(() {});
+  /// Temperature unit picked in Settings (v1.0.0): persist it and
+  /// rebuild so the Weather tab + Home pill convert together.
+  Future<void> _onTempUnitChanged(TemperatureUnit unit) async {
+    await widget.profileService?.setTemperatureUnit(unit);
+    if (mounted) setState(() => _tempUnit = unit);
+    // v1.11.0 — widget weather line follows the unit.
+    _syncHomeWidget();
+  }
+
+  /// Ambient volume picked in Settings (v1.0.0): persist it and
+  /// apply it to the live ambient player.
+  Future<void> _onAmbientVolumeChanged(double volume) async {
+    await widget.profileService?.setAmbientVolume(volume);
+    await _ambientService.setVolume(volume);
   }
 
   @override
@@ -1299,18 +1407,35 @@ class _AppShellState extends State<AppShell>
     final MoodQuote quote = moodQuotes[_selected]![_quoteIndex];
     final String greeting = widget.profileService?.greeting() ?? 'Good day';
 
+    // v1.0.0 — the Settings tab (4) is visually independent: it
+    // paints its OWN calm twilight-slate background and never the
+    // mood / weather scene. The chrome (nav + app bar) follows
+    // the deep Thaka Hua theme there, so white text stays crisp
+    // over the dark Settings background. The AppBar stays
+    // home-themed: it sits over the home background on every tab
+    // except Weather, and on Weather it sits over the weather
+    // background — the header text colour works on both because
+    // it adapts per scene (dark ink on light scenes, luminous
+    // white on dark ones).
+    final bool settingsTab = _tab == 4;
+    final MoodTheme settingsChrome = MoodTheme.byMood[Mood.thakaHua]!;
     final MoodTheme chromeTheme = _tab == 1
         ? MoodTheme.byMood[_weatherMood]!
+        : settingsTab
+        ? settingsChrome
         : theme;
-    final MoodTheme appBarTheme = chromeTheme;
+    final MoodTheme appBarTheme = settingsTab ? settingsChrome : theme;
 
-    // The scaffold is built once, then wrapped in the
-    // mood/weather atmosphere.
+    // The scaffold is built once, then wrapped: the mood/weather
+    // atmosphere everywhere except Settings, a plain dark base
+    // under Settings (the screen paints its own gradient on top,
+    // and its top colour matches this base so the seam is
+    // invisible under the transparent app bar).
     final Widget scaffold = Scaffold(
       backgroundColor: Colors.transparent,
       extendBody: true,
       // v1.9.0 — hold-to-admire fades the whole header
-      // (title, mute, sign-out, audio pill) out over
+      // (title, mute, settings, audio pill) out over
       // 250 ms and stops it taking touches while hidden.
       // PreferredSize keeps the exact AppBar height
       // (toolbar + 54 px pill bar on Home/Weather), so
@@ -1359,23 +1484,23 @@ class _AppShellState extends State<AppShell>
                   theme: appBarTheme,
                   onToggle: _toggleAmbientMuted,
                 ),
-                // v1.18.0 — sign-out corner icon, signed-in only
-                // (Settings page removed). Guests see no icon.
-                if (widget.authService?.isSignedIn ?? false)
-                  IconButton(
-                    icon: Icon(
-                      Icons.logout,
-                      color: appBarTheme.headerTextColor,
-                    ),
-                    tooltip: 'Sign out',
-                    onPressed: _confirmSignOut,
+                IconButton(
+                  icon: Icon(
+                    Icons.settings_outlined,
+                    color: appBarTheme.headerTextColor,
                   ),
+                  tooltip: 'Settings',
+                  // v1.5.0 — routed through _selectTab (was a
+                  // direct setState) so the tab-switch haptic
+                  // fires here too.
+                  onPressed: () => _selectTab(4),
+                ),
               ],
               // v1.2.0 — the header audio pill (live equalizer,
               // track name, play/pause, Sounds & Tilawat button)
               // sits under the title row on the Home and Weather
               // tabs only. It replaces the old standalone music
-              // button; the mute toggle + sign-out icon stay.
+              // button; the mute toggle + settings icon stay.
               bottom: (_tab == 0 || _tab == 1)
                   ? AudioPillBar(
                       // v1.9.0 — tour step 1 spotlight target.
@@ -1413,6 +1538,7 @@ class _AppShellState extends State<AppShell>
                 onNextQuote: _nextQuote,
                 onReloadWeather: _reloadWeather,
                 onOpenCitySearch: _openCitySearch,
+                onShare: _shareMoodCard,
                 temperatureUnit: _tempUnit,
                 // v1.5.0 — breathing mode + Mood Rescue card.
                 breathingMode: _breathing,
@@ -1477,6 +1603,15 @@ class _AppShellState extends State<AppShell>
                   _refreshLog();
                   _syncHomeWidget(moodOverride: loggedMood);
                 },
+                // v1.10.3 — duck the ambient bed under voice-note
+                // playback, restore it after (like Music/Tilawat).
+                onVoicePlaybackChanged: (bool playing) {
+                  if (playing) {
+                    unawaited(_coordinator.duckForVoiceNote());
+                  } else {
+                    unawaited(_coordinator.unduckAfterVoiceNote());
+                  }
+                },
               ),
               ReportScreen(
                 logService: _logService,
@@ -1484,6 +1619,38 @@ class _AppShellState extends State<AppShell>
                 logUnavailable: _logUnavailable,
                 accent: theme.accent,
                 theme: theme,
+                // v1.4.0 — the share card's date & city pill.
+                cityName:
+                    _snapshot?.city ??
+                    widget.profileService?.cityName ??
+                    WeatherService.kharianName,
+              ),
+              SettingsScreen(
+                profileService: widget.profileService,
+                audioChoice: _audioService.choice,
+                onAudioChoice: _setAudioChoice,
+                onCitySelected: _loadWeatherForCity,
+                onUseMyLocation: _loadWeather,
+                onUseDefault: _loadDefaultCity,
+                onResetOnboarding: widget.onResetOnboarding,
+                weatherService: _weatherService,
+                theme: theme,
+                authService: widget.authService,
+                onOpenAuth: (AuthMode mode) =>
+                    setState(() => _authOverlayMode = mode),
+                ambientService: _ambientService,
+                onToggleAmbientMuted: _toggleAmbientMuted,
+                onAmbientVolumeChanged: _onAmbientVolumeChanged,
+                temperatureUnit: _tempUnit,
+                onTempUnitChanged: _onTempUnitChanged,
+                moodLogService: _logService,
+                // v1.9.0 — Settings → Replay App Guide.
+                onReplayTour: _replayTour,
+                // v1.10.0 — manual "Set current mood as
+                // wallpaper" in Settings acts on this mood.
+                currentMood: _selected,
+                // v1.12.0 — re-mirror setup-sheet choices.
+                setupRevision: _setupRevision,
               ),
             ].asMap().entries.map((entry) {
               return TickerMode(enabled: _tab == entry.key, child: entry.value);
@@ -1491,8 +1658,8 @@ class _AppShellState extends State<AppShell>
       ),
       // v1.9.0 — hold-to-admire fades the nav out with
       // the rest of the foreground; the key is the tour
-      // steps 3–4 spotlight measurement (four equal
-      // item quarters of this bar's rect).
+      // steps 3–4 spotlight measurement (five equal
+      // item fifths of this bar's rect).
       bottomNavigationBar: IgnorePointer(
         ignoring: _admire,
         child: AnimatedOpacity(
@@ -1517,16 +1684,19 @@ class _AppShellState extends State<AppShell>
           // v1.8.0 — no Venom overlay and no capture boundary: the
           // scene crossfades inside LiveAtmosphereBackground
           // (600 ms easeInOut) when the mood changes.
-          LiveAtmosphereBackground(
-            mood: _tab == 1 ? _weatherMood : _selected,
-            theme: chromeTheme,
-            // v4.12 — the thunder clap fires at the exact
-            // moment an Udaas lightning flash starts, so
-            // the thunder lands in perfect sync with the
-            // bolt.
-            onLightningStrike: () => unawaited(_ambientService.playThunder()),
-            child: scaffold,
-          ),
+          settingsTab
+              ? Container(color: const Color(0xFF11131F), child: scaffold)
+              : LiveAtmosphereBackground(
+                  mood: _tab == 1 ? _weatherMood : _selected,
+                  theme: chromeTheme,
+                  // v4.12 — the thunder clap fires at the exact
+                  // moment an Udaas lightning flash starts, so
+                  // the thunder lands in perfect sync with the
+                  // bolt.
+                  onLightningStrike: () =>
+                      unawaited(_ambientService.playThunder()),
+                  child: scaffold,
+                ),
           // v1.9.0 — hold-to-admire hint pill: fades in after
           // 10 s on Home (once per session, never during the
           // tour, never again once the hold has been used),
@@ -1618,7 +1788,7 @@ class _AppShellState extends State<AppShell>
 }
 
 /// Ambient-sound mute/unmute toggle in the app bar (v4.10).
-/// Sits next to the sign-out icon; the icon follows the ambient
+/// Sits next to the settings icon; the icon follows the ambient
 /// service's persisted mute state.
 class _AmbientMuteButton extends StatelessWidget {
   const _AmbientMuteButton({
@@ -1652,8 +1822,8 @@ class _AmbientMuteButton extends StatelessWidget {
   }
 }
 
-/// Glassy bottom navigation: Home, Weather, Log, Report
-/// (v1.18.0 — four items; Settings removed).
+/// Glassy bottom navigation: Home, Weather, Log, Report,
+/// Settings (v4.14 — five items).
 ///
 /// v3.1: the selected item is tinted with the active mood's accent
 /// colour, so the navigation visibly belongs to the current mood.
@@ -1663,7 +1833,7 @@ class _AmbientMuteButton extends StatelessWidget {
 /// scenes, light glass + dark ink on the light ones.
 ///
 /// v4.2: the bar sits inside a [SafeArea] (bottom) so the labels
-/// (Log, Report) are never cut off by the system
+/// (Log, Report, Settings) are never cut off by the system
 /// gesture area at the bottom of the screen.
 ///
 /// v4.3: the bar is SOLID frosted glass — the theme's
@@ -1672,7 +1842,7 @@ class _AmbientMuteButton extends StatelessWidget {
 /// embers read as a warm glow *behind* the bar, never a wash
 /// over the icons and labels.
 ///
-/// Four items, so the labels are compact (10.5 pt) and the
+/// v4.14: five items, so the labels are compact (10.5 pt) and the
 /// font sizes are pinned — no selected-item growth, no clipping
 /// on small screens. On the Weather tab the bar follows the
 /// weather mood's theme (the shell passes the weather chrome
@@ -1725,11 +1895,11 @@ class _BottomNav extends StatelessWidget {
         top: false,
         bottom: true,
         minimum: const EdgeInsets.only(bottom: 4),
-        // v1.14.0: custom equal-quarter row (same gradient,
+        // v1.14.0: custom equal-fifth row (same gradient,
         // border, icons, colours and 10.5 pt labels) so every
         // label can use Flexible + FittedBox(scaleDown) and can
         // never cut off or wrap on a 320 px phone. Equal
-        // Expanded quarters keep the tour spotlight measurement
+        // Expanded fifths keep the tour spotlight measurement
         // identical to the old BottomNavigationBar.
         child: Material(
           type: MaterialType.transparency,
@@ -1753,6 +1923,7 @@ class _BottomNav extends StatelessWidget {
                         'Log',
                       ),
                       (3, Icons.bar_chart_outlined, Icons.bar_chart, 'Report'),
+                      (4, Icons.settings_outlined, Icons.settings, 'Settings'),
                     ])
                   Expanded(
                     child: Semantics(

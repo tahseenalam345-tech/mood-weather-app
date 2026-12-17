@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 1.18.1+1
+version: 1.19.0+1
 
 environment:
   sdk: ^3.14.0
@@ -18,6 +18,13 @@ dependencies:
   # Device location for the live weather city (Phase 3).
   geolocator: ^13.0.0
   # v1.13.0: sensors_plus removed with the tilt parallax.
+  # Share the mood card (Phase 4).
+  share_plus: ^10.0.0
+  # Render the share card to an image (Phase 4).
+  screenshot: ^3.0.0
+  # Save the share card PNG to the photo gallery (v1.4.0 —
+  # the preview sheet's "Save to Gallery" button).
+  gal: ^2.3.0
   # Local storage for the daily mood log (Phase 5) + user profile (v2).
   hive: ^2.2.3
   hive_flutter: ^1.1.0
@@ -33,17 +40,23 @@ dependencies:
   # @meteocons/svg-static fill SVGs in assets/icons/).
   flutter_svg: ^2.5.1
   supabase_flutter: ^2.18.4
+  # App version shown in Settings + About (v1.0.0 — read from
+  # pubspec at runtime, never hardcoded in the UI).
+  package_info_plus: ^8.0.0
   # Daily mood reminder (v1.0.0): local notifications, scheduled
-  # daily (default 8:30 PM, via the first-run setup sheet).
-  # Timezone support for the
+  # daily at the time picked in Settings. Timezone support for the
   # daily schedule; flutter_timezone resolves the device zone.
   flutter_local_notifications: ^19.0.0
   timezone: ^0.10.0
   flutter_timezone: ^4.0.0
-  # local_auth is the biometric / device-PIN App Lock (v1.6.0;
-  # configured state is kept, Settings page removed in v1.18.0).
-  # path_provider locates the app documents/cache folders for
-  # the audio prefix cache (still used — keep it).
+  # Voice notes in the Log (v1.6.0): record captures the note,
+  # just_audio (above) plays it back from the timeline card
+  # (v1.10.3 — audioplayers removed, its silent-failure path made
+  # voice notes look dead); path_provider locates the app
+  # documents folder where notes live (local-only, never
+  # synced). local_auth is the biometric / device-PIN App Lock in
+  # Settings (v1.6.0).
+  record: ^7.2.0
   local_auth: ^3.0.3
   path_provider: ^2.1.6
   # "Continue with Google" (v1.8.0): native Google account picker;
@@ -53,8 +66,8 @@ dependencies:
   # anyone in — until then the button shows a friendly message.
   google_sign_in: ^7.2.0
   # Native home-screen widget (v1.11.0): pushes mood / weather /
-  # quote to the Android AppWidgetProvider (obsidian card);
-  # pinning is offered by the first-run setup sheet. Android;
+  # quote to the Android AppWidgetProvider (obsidian card) and
+  # requests pinning it from Settings. Android is the target;
   # calls are guarded so web/iOS never break.
   home_widget: ^0.9.0
 
@@ -62,6 +75,9 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Mocking platform interfaces in tests (fake SharePlatform).
+  plugin_platform_interface: ^2.1.8
+  share_plus_platform_interface: ^5.0.2
   # Custom liquid-orb launcher icon (v2). The source image is
   # assets/icon/app_icon.png (a binary file — it is NOT pushed to
   # GitHub via the API; run the generator on a machine that has it).
@@ -102,8 +118,8 @@ flutter:
     # .gitkeep, and every widget that shows an orb has an
     # errorBuilder fallback (a gradient orb) so the app still runs.
     - assets/images/
-    # Real app logo (the 3D liquid-orb launcher icon; the file
-    # IS on GitHub).
+    # Real app logo for the share card header (v1.4.0 — the 3D
+    # liquid-orb launcher icon; the file IS on GitHub).
     - assets/icon/app_icon.png
     # Ambient 3D overlay PNGs (v4.2 — realistic transparent PNGs:
     # storm clouds, flames, moon, fog, sakura branch +

@@ -11,6 +11,7 @@ import 'ambient_sound_service.dart';
 import 'audio_library.dart';
 import 'audio_prefix_cache_service.dart';
 import 'audio_service.dart';
+import 'voice_note_service.dart';
 
 /// Which layer is (or was) the foreground sound.
 enum AudioSource { ambient, music, tilawat }
@@ -224,7 +225,7 @@ class AudioCoordinator {
   /// Starts the silent first-seconds pre-warm for all 7 Tilawat
   /// + 12 Calm Music tracks. Called by the shell a few seconds
   /// after Home settles; runs sequentially in the background,
-  /// pauses while Music/Tilawat is playing or the
+  /// pauses while Music/Tilawat/a voice note is playing or the
   /// app is backgrounded, and never blocks the UI. Cache files
   /// are checked every launch, so an OS cache clear re-warms
   /// quietly. Tracks that fail get one same-session retry pass
@@ -331,6 +332,10 @@ class AudioCoordinator {
   Future<void> setMuted(bool muted) async {
     if (muted) {
       if (_music.playing.value) _resumeMusicOnUnmute = true;
+      // A voice note already playing is paused too — mute is
+      // absolute, no layer stays audible (v1.14.1). Its pause
+      // fires the Log page's unduck, which respects the mute.
+      await VoiceNotePlayer.pauseAllForMute();
       await _music.setMuted(true);
       await _ambient.setMuted(true);
     } else {
@@ -365,7 +370,7 @@ class AudioCoordinator {
   /// Tab-aware bed (v4.14.3): the Weather tab's city mood while
   /// tab 1 is active, the Home mood everywhere else. A real change
   /// of the effective mood clears the manual bed override; merely
-  /// visiting another tab (Log, Report) with the same
+  /// visiting another tab (Log, Report, Settings) with the same
   /// effective mood keeps a manual pick playing.
   Future<void> setTabMood(Mood mood) async {
     final bool changed = mood != effectiveMood.value;
@@ -550,12 +555,41 @@ class AudioCoordinator {
     }
   }
 
-  /// The Music/Tilawat choice flipped: the explicit sheet
+  /// The Settings Music/Tilawat choice flipped: the explicit sheet
   /// pick is cleared (the choice is authoritative for the default
   /// track) and the pill re-names whatever is now loaded.
   void onAudioChoiceChanged() {
     _lastMusicEntry = null;
     _lastMusicKind = null;
+    _refreshState();
+  }
+
+  // ---------------------------------------------------------------
+  // Voice notes (v1.10.3): the Log page reports voice playback
+  // through these so a note is never buried under the bed.
+  // ---------------------------------------------------------------
+
+  /// A voice note started playing: fade-pause the bed under it,
+  /// exactly like Music/Tilawat. If the bed is not currently
+  /// audible but would be (unmuted, not pill-paused) — e.g. it
+  /// was just paused by the audio-focus loss when the voice
+  /// player requested focus — still remember to restore it.
+  Future<void> duckForVoiceNote() async {
+    _ambient.cancelLaunchRetries();
+    if (_ambient.playing.value) {
+      _ducked = true;
+      await _ambient.duck();
+    } else if (!_ambient.isMuted && !_ambient.isUserPaused) {
+      _ducked = true;
+    }
+    _refreshState();
+  }
+
+  /// Voice playback paused/finished/stopped: fade the bed back
+  /// in (only when it was ducked for the note — a pill-pause or
+  /// mute is never overridden).
+  Future<void> unduckAfterVoiceNote() async {
+    await _unduckAmbient();
     _refreshState();
   }
 

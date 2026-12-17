@@ -29,8 +29,8 @@ import '../widgets/weekly_report_card.dart';
 /// height, the greeting / stats / quote paddings are tightened, and
 /// the mood orbs are 70 px, so ALL 6 mood orbs sit above the bottom
 /// navigation bar with zero scrolling on standard mobile screens.
-/// The feeling card and weekly report below still scroll,
-/// exactly as before.
+/// The feeling card, weekly report and share button below still
+/// scroll, exactly as before.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -48,6 +48,7 @@ class HomeScreen extends StatelessWidget {
     required this.onNextQuote,
     required this.onReloadWeather,
     required this.onOpenCitySearch,
+    required this.onShare,
     this.temperatureUnit = TemperatureUnit.celsius,
     this.breathingMode = false,
     required this.onToggleBreathing,
@@ -79,8 +80,9 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback onNextQuote;
   final VoidCallback onReloadWeather;
   final VoidCallback onOpenCitySearch;
+  final VoidCallback onShare;
 
-  /// Temperature unit (fixed °C since v1.18.0). The Home pill
+  /// Temperature unit (v1.0.0 — Settings). The Home weather pill
   /// converts its Celsius snapshot at display time only.
   final TemperatureUnit temperatureUnit;
 
@@ -458,6 +460,16 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 // Weekly report — real shares of logged days (Phase 5).
                 _fade(_weeklyReportSection()),
+                const SizedBox(height: 16),
+                // Share button (Phase 4): renders the mood card to PNG
+                // and opens the platform share sheet.
+                _fade(
+                  _ShareButton(
+                    onTap: onShare,
+                    accent: theme.accent,
+                    theme: theme,
+                  ),
+                ),
                 const SizedBox(height: 24),
               ],
             ),
@@ -892,6 +904,76 @@ class _RescueAction extends StatelessWidget {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Glossy liquid-glass share pill (v3 spec: borderRadius 40, share
+/// icon, "Share Mood & Weather Card", right chevron). Tapping it
+/// renders the mood card to PNG and opens the platform share sheet.
+class _ShareButton extends StatelessWidget {
+  const _ShareButton({
+    required this.onTap,
+    required this.accent,
+    required this.theme,
+  });
+
+  final VoidCallback onTap;
+
+  /// Active mood's accent colour (v3.1) — share pill border tint.
+  final Color accent;
+
+  /// Active mood's theme (v4) — adaptive text + glass.
+  final MoodTheme theme;
+
+  /// v4.12 — same dark-scene drop shadow as the home screen
+  /// texts, so the share label stays crisp over the dark storm
+  /// valley (and the other dark scenes).
+  List<Shadow>? get _textShadow => theme.isDarkScene
+      ? const <Shadow>[
+          Shadow(color: Color(0x40000000), blurRadius: 6, offset: Offset(0, 1)),
+        ]
+      : null;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        // v1.5.0 — one light pulse per button press.
+        unawaited(HapticFeedback.lightImpact());
+        onTap();
+      },
+      child: GlassCard(
+        borderRadius: 40,
+        accent: accent,
+        theme: theme,
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.share_outlined, color: theme.textPrimary, size: 20),
+            const SizedBox(width: 10),
+            // Flexible + ellipsis (v4.5): on a narrow screen
+            // (or with a large system font) the label must
+            // shrink instead of overflowing the pill.
+            Flexible(
+              child: Text(
+                'Share Mood & Weather Card',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.jakarta(
+                  color: theme.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  shadows: _textShadow,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right, color: theme.textPrimary, size: 20),
           ],
         ),
       ),

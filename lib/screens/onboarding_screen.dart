@@ -1526,7 +1526,7 @@ class _AudioStep extends StatelessWidget {
         const SizedBox(height: 8),
         const Text(
           'Pick what plays in the background with each mood. '
-          'You can play any track anytime from Audio Studio.',
+          'You can change this anytime in Settings.',
           maxLines: 4,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: Color(0xE6FFFFFF), fontSize: 15, height: 1.4),

@@ -139,7 +139,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
   /// plain "biometrics" — no "fingerprint or face" overpromise.
   String get _unlockCopy {
     const String prefix =
-        'Your mood journal is private. ';
+        'Your mood journal and voice notes are private. ';
     if (_recoveryMode) {
       return '${prefix}Biometrics aren’t available on this '
           'device right now. Unlock with your device PIN or '

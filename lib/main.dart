@@ -70,7 +70,7 @@ Future<void> main() async {
 /// Root of the Mood Weather App.
 ///
 /// v2: onboarding (first launch) → app shell with bottom navigation
-/// (Home / Weather / Log / Report). Phase 1: home screen + mood
+/// (Home / Log / Report / Settings). Phase 1: home screen + mood
 /// system. Phase 2: animated weather. Phase 3: live Open-Meteo
 /// weather + quote polish. Phase 4: interactions (tap ripple, tilt,
 /// share card). Phase 5: daily mood log + weekly report. v2:
@@ -104,7 +104,8 @@ class MoodWeatherApp extends StatelessWidget {
 
   /// Injectable for tests — production passes the [AuthService]
   /// built in [main]. Null in older tests: the app runs in guest
-  /// mode; no sign-out icon is shown.
+  /// mode and the Settings account card reports sign-in as
+  /// unavailable.
   final AuthService? authService;
 
   /// Injectable for tests — production passes the cloud log service
@@ -226,7 +227,8 @@ class MoodWeatherApp extends StatelessWidget {
 /// onboarding on a single page (only when not done before) → app
 /// shell. A signed-in user (session restored at startup) skips the
 /// gate entirely; a returning user with onboarding done goes
-/// straight to Home after the gate.
+/// straight to Home after the gate. Re-shows onboarding when the
+/// user resets it from Settings.
 ///
 /// v1.8.0: onboarding is per-account. A brand-new account (email
 /// sign-up or first Google sign-in) always sees onboarding, even
@@ -258,7 +260,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   bool _showOnboarding = false;
 
   /// App Lock (v1.6.0): false until the user unlocks, when the
-  /// lock is enabled. The lock screen sits BEFORE
+  /// lock is enabled in Settings. The lock screen sits BEFORE
   /// the login gate — a stranger holding the phone should not
   /// even reach sign-in.
   bool _unlocked = true;
@@ -270,7 +272,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   DateTime? _backgroundedAt;
 
   /// The system-auth lifecycle guard lives in [AppLockService]
-  /// so the lock screen and the profile share it. It
+  /// so the lock screen and the Settings toggle share it. It
   /// covers the prompt itself plus the trailing lifecycle
   /// events Android can deliver after dismissal/unlock.
 
@@ -303,7 +305,8 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     // Quick feature tour seeding (v1.9.0), once ever: a device
     // where onboarding was already done belongs to an existing
     // user — seed the tour as seen so the update does not
-    // ambush them with a walkthrough. A brand-new user has not
+    // ambush them with a walkthrough (Settings → Replay App
+    // Guide still runs it on demand). A brand-new user has not
     // done onboarding yet, so the tour stays unseen and runs
     // once when they first reach Home after onboarding.
     if (profile != null && !profile.appTourSeeded) {
@@ -401,7 +404,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     if (!mounted) return;
     switch (event) {
       case AuthStateEvent.signedIn:
-        // Sign-in from the gate, or a new account being
+        // Sign-in from the gate, Settings, or a new account being
         // created (email sign-up / first Google sign-in): proceed
         // past the gate, and show onboarding when this account
         // has never completed it on this device (v1.8.0). The
@@ -424,7 +427,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
           setState(() => _gateMode = AuthMode.setNewPassword);
         }
       case AuthStateEvent.signedOut:
-        // Deliberate no-op: signing out from the app bar stays in the
+        // Deliberate no-op: signing out from Settings stays in the
         // app as a guest (v4.6 behaviour). The gate is launch-only.
         break;
     }
@@ -493,6 +496,17 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
       weatherService: widget.weatherService,
       authService: widget.authService,
       cloudLogService: widget.cloudLogService,
+      onResetOnboarding: () async {
+        // Reset the flags so the flow can run again, then show it.
+        // The per-account record for the signed-in user goes too
+        // (v1.8.0), so completion state stays consistent.
+        await widget.profileService?.setOnboardingDone(false);
+        final String? userId = widget.authService?.currentUser?.id;
+        if (userId != null) {
+          await widget.profileService?.clearOnboardingDoneForUser(userId);
+        }
+        if (mounted) setState(() => _showOnboarding = true);
+      },
     );
   }
 }

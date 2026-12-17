@@ -13,17 +13,18 @@ import 'city_search_sheet.dart';
 import 'glass_card.dart';
 import 'scroll_activity.dart';
 
-/// One-time first-run setup sheet (v1.12.0; wallpaper item
-/// removed in v1.18.0).
+/// One-time first-run setup sheet (v1.12.0).
 ///
-/// The app proactively asks about daily reminder notifications,
-/// the home-screen widget, and the weather city. The shell shows
+/// The app proactively asks about the four things that otherwise
+/// hide in Settings: daily reminder notifications, the home-screen
+/// widget, Wallpaper Sync, and the weather city. The shell shows
 /// this only after onboarding + the Quick Tour (new users) or once
 /// on the first launch after the update (existing users), and only
 /// for items whose Hive outcome flag is still unset — already
 /// granted permission and an already-pinned widget are seeded by
 /// the shell and never asked again. Every choice here saves
-/// immediately and records its outcome, so the sheet never nags.
+/// immediately and records its outcome, so the sheet never nags;
+/// Settings remains the permanent home for all four controls.
 class FirstRunSetupSheet extends StatefulWidget {
   const FirstRunSetupSheet({
     super.key,
@@ -32,8 +33,10 @@ class FirstRunSetupSheet extends StatefulWidget {
     required this.weatherService,
     required this.showNotifications,
     required this.showWidget,
+    required this.showWallpaper,
     required this.showCity,
     required this.onCitySelected,
+    required this.onWallpaperChanged,
   });
 
   final UserProfileService profile;
@@ -43,11 +46,16 @@ class FirstRunSetupSheet extends StatefulWidget {
   /// Which items are still unasked (the shell seeds the rest).
   final bool showNotifications;
   final bool showWidget;
+  final bool showWallpaper;
   final bool showCity;
 
   /// A city was picked (GPS or search) and saved: the shell
   /// reloads Home weather and points the Weather tab at it.
   final ValueChanged<CityResult> onCitySelected;
+
+  /// Wallpaper choice saved: the shell applies the current
+  /// mood's artwork when sync is on.
+  final void Function(bool enabled, WallpaperTarget target) onWallpaperChanged;
 
   @override
   State<FirstRunSetupSheet> createState() => _FirstRunSetupSheetState();
@@ -62,6 +70,11 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
   bool _widgetWorking = false;
   String? _widgetMessage;
 
+  bool _wallpaperResolved = false;
+  late bool _wallpaperEnabled;
+  late WallpaperTarget _wallpaperTarget;
+  String? _wallpaperMessage;
+
   bool _cityResolved = false;
   bool _cityWorking = false;
   String? _cityMessage;
@@ -70,6 +83,8 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
   @override
   void initState() {
     super.initState();
+    _wallpaperEnabled = widget.profile.wallpaperSyncEnabled;
+    _wallpaperTarget = widget.profile.wallpaperTarget;
     _cityLabel = _currentCityLabel();
   }
 
@@ -78,6 +93,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
   bool get _allResolved =>
       (!widget.showNotifications || _notificationsResolved) &&
       (!widget.showWidget || _widgetResolved) &&
+      (!widget.showWallpaper || _wallpaperResolved) &&
       (!widget.showCity || _cityResolved);
 
   String _currentCityLabel() {
@@ -120,8 +136,8 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
         _notificationsWorking = false;
         _notificationsResolved = true;
         _notificationsMessage =
-            'Notifications are off, so the daily reminder '
-            'stays off.';
+            'Notifications are off. You can turn the daily '
+            'reminder on later in Settings.';
       });
       return;
     }
@@ -139,7 +155,8 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
         _notificationsWorking = false;
         _notificationsMessage =
             'Permission allowed, but the reminder could not be '
-            'scheduled on this device. Please try again.';
+            'scheduled on this device. Try again, or set it in '
+            'Settings.';
       });
       return;
     }
@@ -164,7 +181,7 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
     if (!mounted) return;
     setState(() {
       _notificationsResolved = true;
-      _notificationsMessage = 'Skipped — the daily reminder stays off.';
+      _notificationsMessage = 'Skipped — turn it on anytime in Settings.';
     });
   }
 
@@ -199,17 +216,51 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
     if (!mounted) return;
     setState(() {
       _widgetResolved = true;
-      _widgetMessage =
-          'Skipped — you can add it later from your home screen widgets.';
+      _widgetMessage = 'Skipped — add it anytime from Settings.';
     });
+  }
+
+  // -----------------------------------------------------------------
+  // Wallpaper Sync
+  // -----------------------------------------------------------------
+
+  Future<void> _saveWallpaperChoice() async {
+    await widget.profile.setWallpaperSyncEnabled(_wallpaperEnabled);
+    await widget.profile.setWallpaperTarget(_wallpaperTarget);
+    await widget.profile.setSetupWallpaperPrompt('chosen');
+    widget.onWallpaperChanged(_wallpaperEnabled, _wallpaperTarget);
+  }
+
+  Future<void> _chooseWallpaperEnabled(bool enabled) async {
+    setState(() {
+      _wallpaperEnabled = enabled;
+      _wallpaperResolved = true;
+      _wallpaperMessage = enabled
+          ? 'On — your background will follow your mood '
+                '(${_wallpaperTarget.label}).'
+          : 'Off — your wallpaper stays as you set it.';
+    });
+    await _saveWallpaperChoice();
+  }
+
+  Future<void> _chooseWallpaperTarget(WallpaperTarget target) async {
+    setState(() {
+      _wallpaperTarget = target;
+      _wallpaperResolved = true;
+      _wallpaperMessage = _wallpaperEnabled
+          ? 'On — your background will follow your mood '
+                '(${target.label}).'
+          : 'Off — your wallpaper stays as you set it.';
+    });
+    await _saveWallpaperChoice();
   }
 
   // -----------------------------------------------------------------
   // Weather city
   // -----------------------------------------------------------------
 
-  /// Saves a picked city: onboarding city + Weather-tab
-  /// recents + last
+  /// Saves a picked city exactly like Settings → Default
+  /// Weather City: onboarding city + Weather-tab recents + last
   /// city, then the shell reloads Home and the Weather tab.
   Future<void> _saveCity(CityResult city) async {
     if (_cityWorking || _cityResolved) return;
@@ -363,7 +414,8 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                               const SizedBox(height: 4),
                               Text(
                                 'A few quick choices — each one '
-                                'saves right away.',
+                                'saves right away, and you can '
+                                'change them anytime in Settings.',
                                 maxLines: 4,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppFonts.jakarta(
@@ -431,6 +483,63 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
                           onSecondary: _widgetWorking || _widgetResolved
                               ? null
                               : _skipWidget,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (widget.showWallpaper) ...[
+                      _item(
+                        icon: Icons.wallpaper_outlined,
+                        title: 'Wallpaper sync with mood',
+                        subtitle:
+                            'Your phone background changes '
+                            'with your mood.',
+                        message: _wallpaperMessage,
+                        resolved: _wallpaperResolved,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _segmented<bool>(
+                              options: const <bool>[true, false],
+                              labels: const <String>['On', 'Off'],
+                              selected: _wallpaperEnabled,
+                              onSelected: _chooseWallpaperEnabled,
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Apply to',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppFonts.jakarta(
+                                      color: theme.textPrimary,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _segmented<WallpaperTarget>(
+                                    options: const <WallpaperTarget>[
+                                      WallpaperTarget.home,
+                                      WallpaperTarget.lock,
+                                      WallpaperTarget.both,
+                                    ],
+                                    labels: const <String>[
+                                      'Home',
+                                      'Lock',
+                                      'Both',
+                                    ],
+                                    selected: _wallpaperTarget,
+                                    onSelected: _chooseWallpaperTarget,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -679,6 +788,56 @@ class _FirstRunSetupSheetState extends State<FirstRunSetupSheet> {
           ],
         );
       },
+    );
+  }
+
+  Widget _segmented<T>({
+    required List<T> options,
+    required List<String> labels,
+    required T selected,
+    required ValueChanged<T> onSelected,
+  }) {
+    final MoodTheme theme = widget.theme;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: theme.textPrimary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: theme.textPrimary.withValues(alpha: 0.10)),
+      ),
+      child: Row(
+        children: [
+          for (int i = 0; i < options.length; i++)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onSelected(options[i]),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  decoration: BoxDecoration(
+                    color: options[i] == selected
+                        ? theme.filledAccent
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    labels[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppFonts.jakarta(
+                      color: options[i] == selected
+                          ? Colors.white
+                          : theme.textPrimary.withValues(alpha: 0.9),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
