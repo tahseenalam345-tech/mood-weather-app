@@ -43,6 +43,10 @@
 	<string>Record a short private voice note with your mood entry. Voice notes stay on this device only.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlock Mood Weather with Face ID to keep your private mood journal safe.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a profile picture for your Mood Weather profile.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a profile picture for your Mood Weather profile.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save your Mood Weather cards to your photo library.</string>
 	<key>UIApplicationSceneManifest</key>

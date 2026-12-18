@@ -159,6 +159,7 @@ class AppNotification {
     required this.isRead,
     required this.createdAt,
     this.actorId,
+    this.actorAvatarUrl,
     this.payload = const <String, dynamic>{},
   });
 
@@ -180,6 +181,10 @@ class AppNotification {
 
   final String id;
   final String? actorId;
+
+  /// Actor's profile picture, filled in by
+  /// [FriendsService.notifications] when visible.
+  final String? actorAvatarUrl;
 
   /// 'friend_request' | 'friend_accepted' | 'mood_changed'
   final String type;
@@ -208,6 +213,18 @@ class FriendsSetupNeeded extends FriendsException {
         'Friends setup is not finished yet. Run the '
         '002_friends_mood_status.sql file in the Supabase SQL '
         'Editor, then come back here.',
+      );
+}
+
+/// The avatars storage bucket (003 SQL) has not been created yet.
+/// Only profile-picture upload/remove is affected — everything
+/// else keeps working.
+class AvatarSetupNeeded extends FriendsException {
+  const AvatarSetupNeeded()
+    : super(
+        'Profile pictures need one setup step: run the '
+        '003_avatar_storage.sql file in the Supabase SQL Editor, '
+        'then try again.',
       );
 }
 
@@ -372,6 +389,21 @@ class FriendsService {
         );
       }
     }
+    if (error is StorageException) {
+      final String message = error.message.toLowerCase();
+      if (message.contains('bucket not found') ||
+          message.contains('bucket does not exist')) {
+        return const AvatarSetupNeeded();
+      }
+      if (message.contains('row-level security') ||
+          message.contains('unauthorized') ||
+          message.contains('permission')) {
+        return const FriendsException(
+          'That photo could not be saved. If the 003 SQL was just '
+          'run, wait a moment and try again.',
+        );
+      }
+    }
     return const FriendsException(
       'Something went wrong. Check your connection and try again.',
     );
@@ -491,6 +523,98 @@ class FriendsService {
   }
 
   // ---------------------------------------------------------------
+  // Profile picture (Supabase Storage bucket `avatars`, 003 SQL)
+  // ---------------------------------------------------------------
+
+  /// Uploads [bytes] as my profile picture to
+  /// `avatars/<my-id>/avatar.<ext>` (upsert), then saves the
+  /// public URL (cache-busted) on my profile. Throws
+  /// [AvatarSetupNeeded] when the bucket does not exist yet.
+  Future<FriendProfile> uploadAvatar(
+    Uint8List bytes, {
+    required String fileExtension,
+  }) async {
+    final String myId = _requireUser();
+    String ext = fileExtension.toLowerCase().replaceAll('.', '');
+    if (ext == 'jpeg') ext = 'jpg';
+    if (!<String>{'jpg', 'png', 'webp'}.contains(ext)) ext = 'jpg';
+    final String contentType = ext == 'png'
+        ? 'image/png'
+        : ext == 'webp'
+        ? 'image/webp'
+        : 'image/jpeg';
+    return _guard(() async {
+      final String path = '$myId/avatar.$ext';
+      await _client.storage
+          .from('avatars')
+          .uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(upsert: true, contentType: contentType),
+          );
+      // Best-effort: drop a previous picture saved under a
+      // different extension so only one avatar object remains.
+      try {
+        final List<FileObject> existing = await _client.storage
+            .from('avatars')
+            .list(path: myId);
+        final List<String> stale = existing
+            .map((FileObject f) => '$myId/${f.name}')
+            .where((String p) => p != path)
+            .toList();
+        if (stale.isNotEmpty) {
+          await _client.storage.from('avatars').remove(stale);
+        }
+      } catch (_) {
+        // Cleanup failure never blocks the new picture.
+      }
+      final String publicUrl = _client.storage
+          .from('avatars')
+          .getPublicUrl(path);
+      final String bustedUrl =
+          '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
+      final Map<String, dynamic> row = await _client
+          .from('profiles')
+          .update(<String, dynamic>{'avatar_url': bustedUrl})
+          .eq('id', myId)
+          .select()
+          .single();
+      return FriendProfile.fromMap(row);
+    });
+  }
+
+  /// Removes my profile picture: clears avatar_url first (so the
+  /// app falls back to the initial avatar immediately), then
+  /// deletes the storage object best-effort.
+  Future<FriendProfile> removeAvatar() async {
+    final String myId = _requireUser();
+    return _guard(() async {
+      final Map<String, dynamic> row = await _client
+          .from('profiles')
+          .update(<String, dynamic>{'avatar_url': null})
+          .eq('id', myId)
+          .select()
+          .single();
+      try {
+        final List<FileObject> existing = await _client.storage
+            .from('avatars')
+            .list(path: myId);
+        if (existing.isNotEmpty) {
+          await _client.storage
+              .from('avatars')
+              .remove(
+                existing.map((FileObject f) => '$myId/${f.name}').toList(),
+              );
+        }
+      } catch (_) {
+        // Bucket missing / already gone: the profile is cleared,
+        // which is what the user sees.
+      }
+      return FriendProfile.fromMap(row);
+    });
+  }
+
+  // ---------------------------------------------------------------
   // Search + friendships
   // ---------------------------------------------------------------
 
@@ -579,12 +703,49 @@ class FriendsService {
           .eq('user_id', myId)
           .order('created_at', ascending: false)
           .limit(100);
-      return rows
+      final List<AppNotification> items = rows
           .map(
             (dynamic row) =>
                 AppNotification.fromMap(Map<String, dynamic>.from(row as Map)),
           )
           .toList();
+      // Best-effort actor pictures: RLS only returns profiles
+      // whose mood is visible to me, so hidden users simply keep
+      // the icon fallback in the UI.
+      try {
+        final Set<String> actorIds = items
+            .map((AppNotification n) => n.actorId)
+            .whereType<String>()
+            .toSet();
+        if (actorIds.isNotEmpty) {
+          final List<dynamic> profiles = await _client
+              .from('profiles')
+              .select('id, avatar_url')
+              .inFilter('id', actorIds.toList());
+          final Map<String, String?> avatars = <String, String?>{
+            for (final dynamic row in profiles)
+              (row as Map)['id'] as String: row['avatar_url'] as String?,
+          };
+          return items
+              .map(
+                (AppNotification n) => AppNotification(
+                  id: n.id,
+                  actorId: n.actorId,
+                  actorAvatarUrl: avatars[n.actorId],
+                  type: n.type,
+                  title: n.title,
+                  body: n.body,
+                  isRead: n.isRead,
+                  createdAt: n.createdAt,
+                  payload: n.payload,
+                ),
+              )
+              .toList();
+        }
+      } catch (_) {
+        // Pictures are decoration; the list itself already loaded.
+      }
+      return items;
     });
   }
 

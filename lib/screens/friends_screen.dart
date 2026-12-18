@@ -8,10 +8,14 @@ import '../services/friends_service.dart';
 import '../theme/app_fonts.dart';
 import '../theme/mood_theme.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/profile_avatar.dart';
+import 'profile_screen.dart';
 import 'auth_screen.dart';
 
-/// Friends tab (v1.20.0): my online mood status, friend search,
-/// requests, friends with their live mood, and notifications.
+/// Friends tab (v1.20.0, profile header v1.21.0): compact
+/// WhatsApp-style profile header (tap -> separate Profile page,
+/// no always-visible text fields), friend search, requests,
+/// friends with their live mood, and notifications.
 ///
 /// Guest mode shows a sign-in prompt (the rest of the app is
 /// untouched). When the 002 SQL has not been run in Supabase yet,
@@ -46,14 +50,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   FriendProfile? _myProfile;
   List<Friendship> _friendships = const <Friendship>[];
 
-  final TextEditingController _usernameController = TextEditingController();
-  final TextEditingController _displayNameController = TextEditingController();
-  final TextEditingController _moodNoteController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
-  String _visibility = 'friends';
-  bool _notifyMoodChanges = true;
-  bool _savingProfile = false;
-  bool _profileDirty = false;
 
   List<FriendProfile>? _searchResults;
   bool _searching = false;
@@ -86,7 +83,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
     // (The AuthService object is the same; compare user ids.)
     if (_loadedUserId != _myId) {
       _loadedUserId = _myId;
-      _profileDirty = false;
       _searchResults = null;
       _load();
     }
@@ -96,9 +92,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
   void dispose() {
     _changedSubscription?.cancel();
     _reloadDebounce?.cancel();
-    _usernameController.dispose();
-    _displayNameController.dispose();
-    _moodNoteController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -126,13 +119,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
         _loading = false;
         _error = null;
         _setupNeeded = false;
-        if (!_profileDirty) {
-          _usernameController.text = profile.username ?? '';
-          _displayNameController.text = profile.displayName ?? '';
-          _moodNoteController.text = profile.moodNote ?? '';
-          _visibility = profile.moodVisibility;
-          _notifyMoodChanges = profile.notifyMoodChanges;
-        }
       });
       unawaited(_service.refreshUnreadCount());
     } on FriendsSetupNeeded {
@@ -173,40 +159,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
       _showMessage(e.message);
     } finally {
       if (mounted) setState(() => _busyIds.remove(busyKey));
-    }
-  }
-
-  Future<void> _saveProfile() async {
-    setState(() => _savingProfile = true);
-    try {
-      final FriendProfile saved = await _service.saveMyProfile(
-        username: _usernameController.text,
-        displayName: _displayNameController.text,
-        moodVisibility: _visibility,
-        notifyMoodChanges: _notifyMoodChanges,
-        moodNote: _moodNoteController.text,
-      );
-      // Saving the profile also publishes the current Home mood,
-      // so friends see a fresh status right away.
-      await _service.updateMoodStatus(
-        widget.currentMood,
-        moodNote: _moodNoteController.text,
-      );
-      if (!mounted) return;
-      setState(() {
-        _myProfile = saved;
-        _profileDirty = false;
-      });
-      _showMessage(
-        saved.username == null
-            ? 'Profile saved. Set a username so friends can find you.'
-            : 'Profile saved. Your mood status is live.',
-      );
-      await _load(silent: true);
-    } on FriendsException catch (e) {
-      _showMessage(e.message);
-    } finally {
-      if (mounted) setState(() => _savingProfile = false);
     }
   }
 
@@ -281,7 +233,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             else if (_error != null)
               _errorCard(theme)
             else ...[
-              _myProfileCard(theme),
+              _profileHeaderCard(theme),
               const SizedBox(height: 14),
               _searchCard(theme),
               ..._requestsSections(theme),
@@ -475,128 +427,129 @@ class _FriendsScreenState extends State<FriendsScreen> {
     );
   }
 
-  Widget _myProfileCard(MoodTheme theme) {
+  /// Compact profile header (v1.21.0): picture, name, username,
+  /// mood + status line — read-only. Tapping opens the separate
+  /// Profile page where details are edited row by row.
+  Widget _profileHeaderCard(MoodTheme theme) {
     final FriendProfile? profile = _myProfile;
-    final Mood? sharedMood = profile?.currentMood;
+    if (profile == null) return const SizedBox.shrink();
+    final Mood sharedMood = profile.currentMood ?? widget.currentMood;
+    final String statusLine = (profile.moodNote ?? '').trim();
+    final String visibilityLabel = switch (profile.moodVisibility) {
+      'everyone' => 'Visible to everyone',
+      'nobody' => 'Mood private',
+      _ => 'Visible to friends',
+    };
     return GlassCard(
       accent: theme.accent,
       theme: theme,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _moodOrb(sharedMood ?? widget.currentMood, size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'My mood status',
-                      style: AppFonts.jakarta(
-                        color: theme.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
+      padding: const EdgeInsets.all(16),
+      child: InkWell(
+        onTap: _openProfile,
+        borderRadius: BorderRadius.circular(18),
+        child: Row(
+          children: [
+            ProfileAvatar(
+              profile: profile,
+              size: 62,
+              fallbackMood: widget.currentMood,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    profile.displayLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppFonts.jakarta(
+                      color: theme.textPrimary,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
                     ),
-                    Text(
-                      sharedMood == null
-                          ? 'Not shared yet — save to publish '
-                                '${widget.currentMood.labelRoman}.'
-                          : '${sharedMood.labelRoman} • '
-                                '${timeAgo(profile?.moodUpdatedAt)}',
-                      style: AppFonts.jakarta(
-                        color: theme.textSecondary,
-                        fontSize: 12.5,
-                      ),
+                  ),
+                  Text(
+                    profile.username == null
+                        ? 'Set a username so friends can find you'
+                        : '@${profile.username}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppFonts.jakarta(
+                      color: theme.textSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Icon(sharedMood.icon, size: 15, color: theme.accent),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          profile.currentMood == null
+                              ? '${sharedMood.labelRoman} • not shared yet'
+                              : '${sharedMood.labelRoman} • '
+                                    '${timeAgo(profile.moodUpdatedAt)}'
+                                    '${statusLine.isEmpty ? '' : ' — $statusLine'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppFonts.jakarta(
+                            color: theme.textPrimary,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    visibilityLabel,
+                    style: AppFonts.jakarta(
+                      color: theme.textFaint,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _displayNameController,
-            onChanged: (_) => _profileDirty = true,
-            style: AppFonts.jakarta(color: theme.textPrimary),
-            decoration: _fieldDecoration(theme, 'Display name'),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _usernameController,
-            onChanged: (_) => _profileDirty = true,
-            autocorrect: false,
-            style: AppFonts.jakarta(color: theme.textPrimary),
-            decoration: _fieldDecoration(
-              theme,
-              'Username',
-              hint: 'e.g. tahseen_alam',
-              prefix: '@',
             ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _moodNoteController,
-            onChanged: (_) => _profileDirty = true,
-            maxLength: 80,
-            style: AppFonts.jakarta(color: theme.textPrimary),
-            decoration: _fieldDecoration(
-              theme,
-              'Status line (optional)',
-              hint: 'e.g. Exam week, need chai',
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Who can see my mood?',
-            style: AppFonts.jakarta(
-              color: theme.textPrimary,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final (String value, String label) in const [
-                ('friends', 'Friends'),
-                ('everyone', 'Everyone'),
-                ('nobody', 'Nobody'),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: _visibility == value,
-                  onSelected: (_) => setState(() {
-                    _visibility = value;
-                    _profileDirty = true;
-                  }),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.edit_outlined, color: theme.accent, size: 20),
+                const SizedBox(height: 3),
+                Text(
+                  'Edit profile',
+                  style: AppFonts.jakarta(
+                    color: theme.accent,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-            ],
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'Notify me when a friend\'s mood changes',
-              style: AppFonts.jakarta(color: theme.textPrimary, fontSize: 13.5),
+              ],
             ),
-            value: _notifyMoodChanges,
-            activeThumbColor: theme.accent,
-            onChanged: (bool value) => setState(() {
-              _notifyMoodChanges = value;
-              _profileDirty = true;
-            }),
-          ),
-          FilledButton(
-            onPressed: _savingProfile ? null : _saveProfile,
-            style: FilledButton.styleFrom(backgroundColor: theme.accent),
-            child: Text(_savingProfile ? 'Saving…' : 'Save & share my mood'),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _openProfile() async {
+    final FriendProfile? profile = _myProfile;
+    if (profile == null) return;
+    await Navigator.of(context).push<FriendProfile>(
+      MaterialPageRoute<FriendProfile>(
+        builder: (_) => ProfileScreen(
+          friendsService: _service,
+          theme: widget.theme,
+          currentMood: widget.currentMood,
+          initialProfile: profile,
+        ),
+      ),
+    );
+    // Whatever was edited there, show it fresh here.
+    if (mounted) await _load(silent: true);
   }
 
   Widget _searchCard(MoodTheme theme) {
@@ -876,40 +829,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
     ];
   }
 
-  Widget _moodOrb(Mood? mood, {double size = 40}) {
-    if (mood == null) {
-      return CircleAvatar(
-        radius: size / 2,
-        backgroundColor: Colors.white.withValues(alpha: 0.18),
-        child: Icon(
-          Icons.person_outline,
-          size: size * 0.55,
-          color: Colors.white70,
-        ),
-      );
-    }
-    final MoodTheme moodTheme = MoodTheme.byMood[mood]!;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          center: const Alignment(-0.35, -0.35),
-          colors: <Color>[moodTheme.orbGlow, moodTheme.orbBase],
-        ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: moodTheme.orbGlow.withValues(alpha: 0.55),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Icon(mood.icon, size: size * 0.5, color: Colors.white),
-    );
-  }
-
   Widget _personRow(
     MoodTheme theme,
     FriendProfile person, {
@@ -919,7 +838,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
         children: [
-          _moodOrb(person.currentMood),
+          ProfileAvatar(profile: person, size: 44),
           const SizedBox(width: 11),
           Expanded(
             child: Column(
@@ -972,26 +891,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              _moodOrb(mood, size: 46),
-              if (friend.isOnline)
-                Positioned(
-                  right: -1,
-                  bottom: -1,
-                  child: Container(
-                    width: 13,
-                    height: 13,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2ECC71),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          ProfileAvatar(profile: friend, size: 48, showOnlineDot: true),
           const SizedBox(width: 11),
           Expanded(
             child: Column(
@@ -1229,19 +1129,31 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            CircleAvatar(
-                              radius: 20,
-                              backgroundColor:
-                                  (mood == null
-                                          ? theme.accent
-                                          : MoodTheme.byMood[mood]!.orbBase)
-                                      .withValues(alpha: 0.85),
-                              child: Icon(
-                                mood?.icon ?? _iconFor(item.type),
-                                color: Colors.white,
-                                size: 20,
+                            if (item.actorAvatarUrl != null &&
+                                item.actorAvatarUrl!.isNotEmpty)
+                              ProfileAvatar(
+                                profile: FriendProfile(
+                                  id: item.actorId ?? item.id,
+                                  avatarUrl: item.actorAvatarUrl,
+                                  displayName: item.title,
+                                  currentMood: mood,
+                                ),
+                                size: 40,
+                              )
+                            else
+                              CircleAvatar(
+                                radius: 20,
+                                backgroundColor:
+                                    (mood == null
+                                            ? theme.accent
+                                            : MoodTheme.byMood[mood]!.orbBase)
+                                        .withValues(alpha: 0.85),
+                                child: Icon(
+                                  mood?.icon ?? _iconFor(item.type),
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
                               ),
-                            ),
                             const SizedBox(width: 11),
                             Expanded(
                               child: Column(

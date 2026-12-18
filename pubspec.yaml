@@ -1,7 +1,7 @@
 name: mood_weather_app
 description: "Mood Weather App - your mood becomes the weather on screen."
 publish_to: 'none'
-version: 1.20.0+1
+version: 1.21.0+1
 
 environment:
   sdk: ^3.14.0
@@ -40,6 +40,10 @@ dependencies:
   # @meteocons/svg-static fill SVGs in assets/icons/).
   flutter_svg: ^2.5.1
   supabase_flutter: ^2.18.4
+  # Profile picture picker (v1.21.0): gallery/camera, downscaled
+  # on pick, uploaded to the Supabase Storage `avatars` bucket
+  # (003_avatar_storage.sql).
+  image_picker: ^1.1.2
   # App version shown in Settings + About (v1.0.0 — read from
   # pubspec at runtime, never hardcoded in the UI).
   package_info_plus: ^8.0.0
